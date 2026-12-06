@@ -1,0 +1,31 @@
+# Apply engine settings. Copy to JOBPILOT_HOME/settings.yaml; every key is
+# optional and falls back to the values below.
+
+# Attempts per platform per local day, dry runs included. "default" covers
+# platforms not listed.
+daily_caps:
+  default: 20
+  linkedin: 12
+  gupy: 15
+
+# An adapter submits only when its switch is true here and the command was
+# not given --dry-run. Turn one on after its dry runs look right.
+live:
+  greenhouse: false
+  lever: false
+  ashby: false
+
+# Human pacing.
+pacing:
+  keystroke_ms: {min: 40, max: 140}
+  between_fields_ms: {min: 400, max: 1500}
+  between_applications_s: {min: 45, max: 120}
+
+# A platform that shows a captcha, a checkpoint, an "unusual activity" page
+# or a login wall is paused this long.
+pause_hours: 72
+
+# Resume used when out/<job-id>/ has no tailored one. Relative paths are
+# resolved against this file's folder.
+resume_default_pdf: resume.pdf
+resume_default_docx: resume.docx
