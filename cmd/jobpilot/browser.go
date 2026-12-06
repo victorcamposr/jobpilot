@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
@@ -65,18 +64,22 @@ type site struct {
 	in *regexp.Regexp
 	// out matches the final URL of a signed-out visit (besides login walls).
 	out *regexp.Regexp
+	// outText matches the top of a page that stays on the same URL signed
+	// out (Gupy shows its public home with an "Entrar" button).
+	outText *regexp.Regexp
 }
 
 var sites = []site{
-	{"linkedin", "https://www.linkedin.com/feed/", regexp.MustCompile(`linkedin\.com/feed`), regexp.MustCompile(`linkedin\.com/(login|authwall|signup|uas/)|linkedin\.com/?$`)},
-	{"gupy", "https://portal.gupy.io/applications", regexp.MustCompile(`portal\.gupy\.io/(applications|my-applications|profile|curriculum)`), regexp.MustCompile(`login\.gupy\.io|/signin|/login`)},
-	{"indeed", "https://secure.indeed.com/settings/account", regexp.MustCompile(`secure\.indeed\.com/settings`), regexp.MustCompile(`/auth|/account/login`)},
-	{"glassdoor", "https://www.glassdoor.com.br/member/profile/index.htm", regexp.MustCompile(`glassdoor\.[a-z.]+/member/`), regexp.MustCompile(`/profile/login|/index\.htm$|/Job/|/member/home`)},
-	{"catho", "https://www.catho.com.br/area-candidato/", regexp.MustCompile(`catho\.com\.br/area-candidato`), regexp.MustCompile(`/signin|/login|seguro\.catho`)},
-	{"infojobs", "https://www.infojobs.com.br/candidate/", regexp.MustCompile(`infojobs\.com\.br/candidate`), regexp.MustCompile(`login|acesso`)},
-	{"programathor", "https://programathor.com.br/dashboard", regexp.MustCompile(`programathor\.com\.br/dashboard`), regexp.MustCompile(`sign_in|/users/`)},
-	{"geekhunter", "https://www.geekhunter.com.br/candidates/dashboard", regexp.MustCompile(`geekhunter\.com\.br/(candidates?|app)/`), regexp.MustCompile(`login|sign_in|cadastro`)},
-	{"outlook", "https://outlook.live.com/mail/0/", regexp.MustCompile(`outlook\.live\.com/mail`), regexp.MustCompile(`login\.live\.com|microsoft\.com/.*outlook|outlook\.live\.com/owa/?$`)},
+	{"linkedin", "https://www.linkedin.com/feed/", regexp.MustCompile(`linkedin\.com/feed`), regexp.MustCompile(`linkedin\.com/(login|authwall|signup|uas/)|linkedin\.com/?$`), nil},
+	{"gupy", "https://portal.gupy.io/applications", regexp.MustCompile(`portal\.gupy\.io/(applications|my-applications|profile|curriculum)`), regexp.MustCompile(`login\.gupy\.io|/signin|/login`),
+		regexp.MustCompile(`(?i)cadastrar cv gr[aá]tis`)},
+	{"indeed", "https://secure.indeed.com/settings/account", regexp.MustCompile(`secure\.indeed\.com/settings`), regexp.MustCompile(`/auth|/account/login`), nil},
+	{"glassdoor", "https://www.glassdoor.com.br/member/profile/index.htm", regexp.MustCompile(`glassdoor\.[a-z.]+/member/`), regexp.MustCompile(`/profile/login|/index\.htm$|/Job/|/member/home`), nil},
+	{"catho", "https://www.catho.com.br/area-candidato/", regexp.MustCompile(`catho\.com\.br/area-candidato`), regexp.MustCompile(`/signin|/login|seguro\.catho`), nil},
+	{"infojobs", "https://www.infojobs.com.br/candidate/", regexp.MustCompile(`infojobs\.com\.br/candidate`), regexp.MustCompile(`login|acesso`), nil},
+	{"programathor", "https://programathor.com.br/users/edit", regexp.MustCompile(`programathor\.com\.br/users/edit`), regexp.MustCompile(`sign_in`), nil},
+	{"geekhunter", "https://www.geekhunter.com.br/candidates/dashboard", regexp.MustCompile(`geekhunter\.com\.br/(candidates?|app)/`), regexp.MustCompile(`login|sign_in|cadastro`), nil},
+	{"outlook", "https://outlook.live.com/mail/0/", regexp.MustCompile(`outlook\.live\.com/mail`), regexp.MustCompile(`login\.live\.com|microsoft\.com/.*outlook|outlook\.live\.com/owa/?$`), nil},
 }
 
 // Session states reported by the check.
@@ -98,6 +101,15 @@ func classify(st site, snap guard.Snapshot) (string, string) {
 	final := snap.URL
 	if st.out != nil && st.out.MatchString(final) {
 		return sessionOut, "redirected to " + shortURL(final)
+	}
+	if st.outText != nil {
+		head := snap.Text
+		if len(head) > 1500 {
+			head = head[:1500]
+		}
+		if m := st.outText.FindString(head); m != "" {
+			return sessionOut, "page shows " + strings.ToLower(m)
+		}
 	}
 	if st.in.MatchString(final) {
 		return sessionIn, shortURL(final)
@@ -145,8 +157,9 @@ func cmdBrowserCheck(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer b.Close()
 
-	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "SITE\tSESSION\tDETAIL")
+	// One line per site as soon as it is checked: fixed columns.
+	const row = "%-13s %-11s %s\n"
+	fmt.Fprintf(out, row, "SITE", "SESSION", "DETAIL")
 	checked := 0
 	for _, s := range sites {
 		if *only != "" && s.name != *only {
@@ -165,8 +178,7 @@ func cmdBrowserCheck(ctx context.Context, args []string, out io.Writer) error {
 				detail += "; paused until " + until.Format("2006-01-02 15:04")
 			}
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", s.name, state, detail)
-		tw.Flush()
+		fmt.Fprintf(out, row, s.name, state, detail)
 	}
 	return nil
 }

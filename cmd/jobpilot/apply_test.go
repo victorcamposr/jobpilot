@@ -69,4 +69,14 @@ func TestClassify(t *testing.T) {
 			t.Errorf("%s: %s (%s), want %s", c.snap.URL, got, why, c.want)
 		}
 	}
+	gupy := sites[1]
+	home := guard.Snapshot{URL: "https://portal.gupy.io/applications", Title: "Portal Gupy",
+		Text: "Central de Empregabilidade Cadastrar CV grátis Entrar Buscar vagas"}
+	if got, _ := classify(gupy, home); got != sessionOut {
+		t.Errorf("gupy public home: %s, want %s", got, sessionOut)
+	}
+	blocked := guard.Snapshot{URL: "https://www.catho.com.br/area-candidato/", Title: "403 Forbidden", Text: "403 Forbidden"}
+	if got, _ := classify(sites[4], blocked); got != sessionChallenge {
+		t.Errorf("catho 403: %s, want %s", got, sessionChallenge)
+	}
 }

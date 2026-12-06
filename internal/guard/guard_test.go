@@ -99,6 +99,11 @@ func TestDetectChallenge(t *testing.T) {
 		{"unusual activity", Snapshot{URL: "https://www.linkedin.com/feed/", Text: "We've detected unusual activity from your account"}, KindUnusual},
 		{"atividade incomum", Snapshot{URL: "https://www.linkedin.com/feed/", Text: "Detectamos atividade incomum na sua conta"}, KindUnusual},
 		{"cloudflare", Snapshot{URL: "https://www.glassdoor.com.br/", Title: "Just a moment..."}, KindCaptcha},
+		{"cloudflare block", Snapshot{URL: "https://secure.indeed.com/settings/account", Title: "Blocked - Indeed.com",
+			Text: "Solicitação bloqueada O sistema bloqueou você."}, KindBlocked},
+		{"403", Snapshot{URL: "https://www.catho.com.br/area-candidato/", Title: "403 Forbidden", Text: "403 Forbidden"}, KindBlocked},
+		{"blocked in text", Snapshot{URL: "https://x.test/", Title: "x.test", Text: "Sorry, you have been blocked"}, KindBlocked},
+		{"job about blocking", Snapshot{URL: "https://x.test/", Title: "Blockchain Engineer", Text: "Work on blocked transactions"}, ""},
 	}
 	for _, c := range cases {
 		got, ok := DetectChallenge(c.s)
