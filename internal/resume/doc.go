@@ -1,0 +1,220 @@
+// Package resume builds a resume tailored to one job from the facts of the
+// profile, checks every generated sentence against those facts, renders it to
+// HTML, PDF and DOCX and lints what an applicant tracking system would read.
+//
+// The truth rule: a bullet only ever says what the facts it cites say. The
+// deterministic mode selects and reorders the original fact texts; the LLM
+// mode rephrases them, and the validator replaces any rephrased bullet it
+// cannot trace back to its facts with the original text.
+package resume
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Lang is the language of the resume.
+type Lang string
+
+const (
+	PT Lang = "pt"
+	EN Lang = "en"
+)
+
+// ParseLang accepts "pt", "en" or "" (detect from the job).
+func ParseLang(s string) (Lang, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "":
+		return "", nil
+	case "pt", "pt-br", "portuguese":
+		return PT, nil
+	case "en", "english":
+		return EN, nil
+	}
+	return "", fmt.Errorf("unknown language %q (want pt or en)", s)
+}
+
+// Bullet is one sentence of the resume and the facts it came from.
+type Bullet struct {
+	Text    string   `json:"text"`
+	FactIDs []string `json:"fact_ids"`
+	// Original is true when Text is the fact text as written in the profile.
+	Original bool `json:"original,omitempty"`
+}
+
+// Entry is a role or a project.
+type Entry struct {
+	ID    string
+	Title string // role title, or project name
+	Org   string // company, or the project's stack
+	URL   string
+	Start string // YYYY-MM
+	End   string // YYYY-MM, empty: current
+	Line  string // one-line description (summary_line)
+	// Bullets in order of relevance to the job.
+	Bullets []Bullet
+}
+
+// SkillGroup is one line of the skills section.
+type SkillGroup struct {
+	Label  string
+	Skills []string
+}
+
+// EducationLine is one course.
+type EducationLine struct {
+	Course, Institution, Start, End, Status string
+}
+
+// Rejection is a generated sentence the validator refused.
+type Rejection struct {
+	Where   string   `json:"where"`
+	Text    string   `json:"text"`
+	FactIDs []string `json:"fact_ids"`
+	Reason  string   `json:"reason"`
+}
+
+// Doc is a tailored resume plus what the report needs to explain it.
+type Doc struct {
+	Lang     Lang
+	Name     string
+	Headline string
+	Location string
+	Email    string
+	Phone    string
+	LinkedIn string
+	GitHub   string
+
+	Summary    []Bullet
+	Skills     []SkillGroup
+	Studying   []string // studying skills the job asks for
+	Experience []Entry
+	Projects   []Entry
+	Education  []EducationLine
+	Languages  []string
+
+	// Mode is "deterministic" or "llm".
+	Mode string
+	// JobTerms are the technologies recognized in the job, most weighted
+	// first; Gaps are the ones the profile lacks.
+	JobTerms   []string
+	Gaps       []string
+	Rejections []Rejection
+	Notes      []string
+}
+
+// Contact returns the contact items in display order, empty ones dropped.
+func (d *Doc) Contact() []string {
+	var out []string
+	for _, s := range []string{d.Location, d.Email, d.Phone, d.LinkedIn, d.GitHub} {
+		if strings.TrimSpace(s) != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// Headings returns the section headings of the document, in order.
+func (d *Doc) Headings() []string {
+	t := labels[d.Lang]
+	var out []string
+	add := func(ok bool, h string) {
+		if ok {
+			out = append(out, h)
+		}
+	}
+	add(len(d.Summary) > 0, t.summary)
+	add(len(d.Skills) > 0 || len(d.Studying) > 0, t.skills)
+	add(len(d.Experience) > 0, t.experience)
+	add(len(d.Projects) > 0, t.projects)
+	add(len(d.Education) > 0, t.education)
+	add(len(d.Languages) > 0, t.languages)
+	return out
+}
+
+// DateRange formats an entry's dates as MM/YYYY.
+func (d *Doc) DateRange(start, end string) string {
+	t := labels[d.Lang]
+	e := t.present
+	if end != "" {
+		e = Month(end)
+	}
+	return Month(start) + t.dateSep + e
+}
+
+// Month turns YYYY-MM into MM/YYYY.
+func Month(ym string) string {
+	if len(ym) == 7 && ym[4] == '-' {
+		return ym[5:] + "/" + ym[:4]
+	}
+	return ym
+}
+
+type labelSet struct {
+	summary, skills, experience, projects, education, languages string
+	studying, present, dateSep                                  string
+}
+
+var labels = map[Lang]labelSet{
+	PT: {
+		summary: "Resumo", skills: "Competências", experience: "Experiência", projects: "Projetos",
+		education: "Formação", languages: "Idiomas", studying: "Em estudo", present: "atual", dateSep: " a ",
+	},
+	EN: {
+		summary: "Summary", skills: "Skills", experience: "Experience", projects: "Projects",
+		education: "Education", languages: "Languages", studying: "Currently learning", present: "present", dateSep: " - ",
+	},
+}
+
+// categoryLabels names the skill categories; categories that share a label
+// share a line.
+var categoryLabels = map[string][2]string{ // [pt, en]
+	"language":      {"Linguagens", "Programming languages"},
+	"languages":     {"Linguagens", "Programming languages"},
+	"api":           {"Integrações e APIs", "APIs and integration"},
+	"apis":          {"Integrações e APIs", "APIs and integration"},
+	"security":      {"Segurança", "Security"},
+	"messaging":     {"Mensageria e eventos", "Messaging and events"},
+	"data":          {"Bancos de dados", "Databases"},
+	"databases":     {"Bancos de dados", "Databases"},
+	"cloud":         {"Cloud e infraestrutura", "Cloud and infrastructure"},
+	"infra":         {"Cloud e infraestrutura", "Cloud and infrastructure"},
+	"observability": {"Observabilidade", "Observability"},
+	"quality":       {"Qualidade", "Quality"},
+	"architecture":  {"Arquitetura", "Architecture"},
+}
+
+func categoryLabel(cat string, lang Lang) string {
+	if l, ok := categoryLabels[strings.ToLower(strings.TrimSpace(cat))]; ok {
+		if lang == EN {
+			return l[1]
+		}
+		return l[0]
+	}
+	if cat == "" {
+		if lang == EN {
+			return "Other"
+		}
+		return "Outras"
+	}
+	return strings.ToUpper(cat[:1]) + cat[1:]
+}
+
+var statusLabels = map[string][2]string{
+	"completed":   {"concluído", "completed"},
+	"concluído":   {"concluído", "completed"},
+	"concluido":   {"concluído", "completed"},
+	"in progress": {"em andamento", "in progress"},
+	"cursando":    {"em andamento", "in progress"},
+	"ongoing":     {"em andamento", "in progress"},
+}
+
+func statusLabel(s string, lang Lang) string {
+	if l, ok := statusLabels[strings.ToLower(strings.TrimSpace(s))]; ok {
+		if lang == EN {
+			return l[1]
+		}
+		return l[0]
+	}
+	return s
+}

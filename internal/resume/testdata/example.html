@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ana Example</title>
+<style>
+  @page { size: A4; margin: 9mm 12mm 8mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #1f2933; font-size: 9.3pt; line-height: 1.3; margin: 0;
+         font-variant-ligatures: none; }
+  h1 { font-size: 20pt; margin: 0; color: #0f2a3d; }
+  .role { font-size: 11.3pt; color: #1d5f8a; font-weight: bold; margin: 2px 0 4px; }
+  .contact { font-size: 9.2pt; color: #3e4c59; }
+  h2 { font-size: 10.5pt; text-transform: uppercase; color: #0f2a3d;
+       border-bottom: 1.5px solid #1d5f8a; padding-bottom: 2px; margin: 7px 0 3px; }
+  p { margin: 0 0 3px; }
+  ul { margin: 2px 0 0 0; padding-left: 16px; }
+  li { margin-bottom: 1px; }
+  .job { margin-bottom: 5px; }
+  .job-title { font-weight: bold; color: #0f2a3d; }
+  .date { color: #52606d; }
+  .skills p { margin: 0 0 1.5px; }
+  .skills b { color: #0f2a3d; }
+</style>
+</head>
+<body>
+
+<h1>Ana Example</h1>
+<div class="role">Backend Engineer (Go)</div>
+<div class="contact">Belo Horizonte, Brazil | ana@example.com | &#43;55 31 90000-0000 | https://www.linkedin.com/in/ana-example | https://github.com/ana-example</div>
+
+<h2>Summary</h2>
+<p>Built the settlement service in Go that moves merchant payouts every night. Cut the p99 latency of the checkout API from 800 ms to 120 ms by caching merchant data in Redis. Wrote a small job queue in Go with a gRPC API and Prometheus metrics.</p>
+
+<h2>Skills</h2>
+<div class="skills">
+  <p><b>Databases:</b> PostgreSQL, Redis, SQL, MySQL</p>
+  <p><b>Cloud and infrastructure:</b> Docker, Kubernetes, CI/CD, Linux</p>
+  <p><b>APIs and integration:</b> REST, gRPC</p>
+  <p><b>Programming languages:</b> Go, Python</p>
+  <p><b>Architecture:</b> Microservices</p>
+  <p><b>Observability:</b> Prometheus, Grafana</p>
+  <p><b>Currently learning:</b> Kafka</p>
+</div>
+
+<h2>Experience</h2>
+
+<div class="job">
+  <p><span class="job-title">Backend Engineer</span> | Acme Payments | <span class="date">03/2022 - present</span></p>
+  <p>Payments platform for small merchants.</p>
+  <ul>
+    <li>Built the settlement service in Go that moves merchant payouts every night.</li>
+    <li>Cut the p99 latency of the checkout API from 800 ms to 120 ms by caching merchant data in Redis.</li>
+    <li>Moved the build and deploy of 12 services to GitHub Actions.</li>
+  </ul>
+</div>
+
+<div class="job">
+  <p><span class="job-title">Python Developer</span> | Globex Software | <span class="date">06/2019 - 02/2022</span></p>
+  <p>Internal tools for a logistics company.</p>
+  <ul>
+    <li>Wrote the nightly import of carrier rates in Python and MySQL.</li>
+    <li>Maintained the Linux servers that ran the import jobs.</li>
+  </ul>
+</div>
+
+<h2>Projects</h2>
+
+<div class="job">
+  <p><span class="job-title">tinyqueue</span> | Go, gRPC, Kubernetes, Prometheus | https://github.com/ana-example/tinyqueue | <span class="date">01/2024 - present</span></p>
+  <ul>
+    <li>Wrote a small job queue in Go with a gRPC API and Prometheus metrics.</li>
+    <li>Runs on a local Kubernetes cluster with three replicas.</li>
+  </ul>
+</div>
+
+<h2>Education</h2>
+<p><span class="job-title">Computer Science</span> | Example State University | <span class="date">02/2015 - 12/2019</span> (completed)</p>
+
+<h2>Languages</h2>
+<p>Portuguese (native), English (intermediate)</p>
+
+</body>
+</html>

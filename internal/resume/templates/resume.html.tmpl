@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="{{.HTMLLang}}">
+<head>
+<meta charset="utf-8">
+<title>{{.Doc.Name}}</title>
+<style>
+  @page { size: A4; margin: 9mm 12mm 8mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #1f2933; font-size: 9.3pt; line-height: 1.3; margin: 0;
+         font-variant-ligatures: none; }
+  h1 { font-size: 20pt; margin: 0; color: #0f2a3d; }
+  .role { font-size: 11.3pt; color: #1d5f8a; font-weight: bold; margin: 2px 0 4px; }
+  .contact { font-size: 9.2pt; color: #3e4c59; }
+  h2 { font-size: 10.5pt; text-transform: uppercase; color: #0f2a3d;
+       border-bottom: 1.5px solid #1d5f8a; padding-bottom: 2px; margin: 7px 0 3px; }
+  p { margin: 0 0 3px; }
+  ul { margin: 2px 0 0 0; padding-left: 16px; }
+  li { margin-bottom: 1px; }
+  .job { margin-bottom: 5px; }
+  .job-title { font-weight: bold; color: #0f2a3d; }
+  .date { color: #52606d; }
+  .skills p { margin: 0 0 1.5px; }
+  .skills b { color: #0f2a3d; }
+</style>
+</head>
+<body>
+
+<h1>{{.Doc.Name}}</h1>
+{{- with .Doc.Headline}}
+<div class="role">{{.}}</div>
+{{- end}}
+<div class="contact">{{join .Doc.Contact " | "}}</div>
+{{- if .Doc.Summary}}
+
+<h2>{{.L.Summary}}</h2>
+<p>{{range $i, $b := .Doc.Summary}}{{if $i}} {{end}}{{sentence $b.Text}}{{end}}</p>
+{{- end}}
+{{- if or .Doc.Skills .Doc.Studying}}
+
+<h2>{{.L.Skills}}</h2>
+<div class="skills">
+{{- range .Doc.Skills}}
+  <p><b>{{.Label}}:</b> {{join .Skills ", "}}</p>
+{{- end}}
+{{- with .Doc.Studying}}
+  <p><b>{{$.L.Studying}}:</b> {{join . ", "}}</p>
+{{- end}}
+</div>
+{{- end}}
+{{- if .Doc.Experience}}
+
+<h2>{{.L.Experience}}</h2>
+{{- range .Doc.Experience}}
+
+<div class="job">
+  <p><span class="job-title">{{.Title}}</span> | {{.Org}} | <span class="date">{{$.Doc.DateRange .Start .End}}</span></p>
+  {{- with .Line}}
+  <p>{{sentence .}}</p>
+  {{- end}}
+  {{- if .Bullets}}
+  <ul>
+  {{- range .Bullets}}
+    <li>{{.Text}}</li>
+  {{- end}}
+  </ul>
+  {{- end}}
+</div>
+{{- end}}
+{{- end}}
+{{- if .Doc.Projects}}
+
+<h2>{{.L.Projects}}</h2>
+{{- range .Doc.Projects}}
+
+<div class="job">
+  <p><span class="job-title">{{.Title}}</span>{{with .Org}} | {{.}}{{end}}{{with .URL}} | {{.}}{{end}} | <span class="date">{{$.Doc.DateRange .Start .End}}</span></p>
+  {{- if .Bullets}}
+  <ul>
+  {{- range .Bullets}}
+    <li>{{.Text}}</li>
+  {{- end}}
+  </ul>
+  {{- end}}
+</div>
+{{- end}}
+{{- end}}
+{{- if .Doc.Education}}
+
+<h2>{{.L.Education}}</h2>
+{{- range .Doc.Education}}
+<p><span class="job-title">{{.Course}}</span> | {{.Institution}} | <span class="date">{{$.Doc.DateRange .Start .End}}</span>{{with .Status}} ({{.}}){{end}}</p>
+{{- end}}
+{{- end}}
+{{- if .Doc.Languages}}
+
+<h2>{{.L.Languages}}</h2>
+<p>{{join .Doc.Languages ", "}}</p>
+{{- end}}
+
+</body>
+</html>
