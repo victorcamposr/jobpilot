@@ -1,0 +1,87 @@
+# Fake profile used by the examples and the smoke test. Copy it to your data
+# dir (JOBPILOT_HOME, default ~/.jobpilot) and replace every value with your own.
+# Every fact has an id; later phases build the resume only from these facts.
+name: Ana Example
+headline: Backend Engineer (Go)
+location: Belo Horizonte, Brazil
+email: ana@example.com
+phone: "+55 31 90000-0000"
+linkedin: https://www.linkedin.com/in/ana-example
+github: https://github.com/ana-example
+summary: [acme-payments, acme-latency, side-queue]
+
+skills:
+  - {name: Go, aliases: [Golang], evidence: work, category: language}
+  - {name: Python, evidence: work, category: language}
+  - {name: SQL, evidence: work, category: data}
+  - {name: PostgreSQL, aliases: [Postgres], evidence: work, category: data}
+  - {name: MySQL, aliases: [MariaDB], evidence: work, category: data}
+  - {name: Redis, evidence: work, category: data}
+  - {name: Docker, evidence: work, category: infra}
+  - {name: REST, aliases: [RESTful], evidence: work, category: api}
+  - {name: Microservices, aliases: [microsserviços], evidence: work, category: architecture}
+  - {name: CI/CD, aliases: [GitHub Actions], evidence: work, category: infra}
+  - {name: Linux, evidence: work, category: infra}
+  - {name: Prometheus, evidence: project, category: observability}
+  - {name: Grafana, evidence: project, category: observability}
+  - {name: gRPC, evidence: project, category: api}
+  - {name: Kubernetes, aliases: [k8s], evidence: project, category: infra}
+  - {name: AWS, evidence: studying, category: cloud}
+  - {name: Kafka, evidence: studying, category: messaging}
+
+experience:
+  - id: acme
+    company: Acme Payments
+    title: Backend Engineer
+    start: "2022-03"
+    end: ""
+    summary_line: Payments platform for small merchants.
+    facts:
+      - id: acme-payments
+        text: Built the settlement service in Go that moves merchant payouts every night.
+        skills: [Go, PostgreSQL, Docker]
+      - id: acme-latency
+        text: Cut the p99 latency of the checkout API from 800 ms to 120 ms by caching merchant data in Redis.
+        skills: [Go, Redis, REST]
+      - id: acme-ci
+        text: Moved the build and deploy of 12 services to GitHub Actions.
+        skills: [CI/CD, Docker, Microservices]
+  - id: globex
+    company: Globex Software
+    title: Python Developer
+    start: "2019-06"
+    end: "2022-02"
+    summary_line: Internal tools for a logistics company.
+    facts:
+      - id: globex-etl
+        text: Wrote the nightly import of carrier rates in Python and MySQL.
+        skills: [Python, MySQL, SQL]
+      - id: globex-linux
+        text: Maintained the Linux servers that ran the import jobs.
+        skills: [Linux]
+
+projects:
+  - id: side
+    name: tinyqueue
+    url: https://github.com/ana-example/tinyqueue
+    stack: [Go, gRPC, Kubernetes, Prometheus]
+    start: "2024-01"
+    end: ""
+    facts:
+      - id: side-queue
+        text: Wrote a small job queue in Go with a gRPC API and Prometheus metrics.
+        skills: [Go, gRPC, Prometheus, Grafana]
+      - id: side-k8s
+        text: Runs on a local Kubernetes cluster with three replicas.
+        skills: [Kubernetes]
+
+education:
+  - institution: Example State University
+    course: Computer Science
+    start: "2015-02"
+    end: "2019-12"
+    status: completed
+
+languages:
+  - {name: Portuguese, level: native}
+  - {name: English, level: intermediate}

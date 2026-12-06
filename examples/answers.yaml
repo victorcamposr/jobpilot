@@ -1,0 +1,18 @@
+# Fake answers used by the examples. Salary values are monthly amounts in the
+# currency below; replace them with your own.
+contracts: [clt, pj]
+salary:
+  currency: BRL
+  clt: {floor: 1000, default_min: 1200, default_max: 1500}
+  pj: {floor: 1300, default_min: 1500, default_max: 1800}
+notice_period_days: 30
+years_go: 3
+years_backend: 6
+work_authorization_brazil: true
+english_level: intermediate
+international: false
+custom:
+  - match: "(?i)how did you hear"
+    answer: Job board
+  - match: "(?i)(relocat|mudan[cç]a)"
+    answer: "No, remote only."

@@ -1,0 +1,105 @@
+# jobpilot: plan
+
+A personal job-search pipeline in Go: find remote Go jobs, score them against a
+profile of verified facts, render a tailored ATS-friendly resume per job and
+submit the application through a real browser.
+
+## Principles
+
+1. **Truth only.** The resume is assembled from `profile.yaml`, a list of facts
+   with ids. The tailoring step may select, reorder and rephrase facts and pick
+   which keywords to surface; it may never add a claim. A validator rejects any
+   bullet that does not cite a fact id and any skill that is not in the profile.
+   Skills the candidate is still learning go to a `Studying` line, never to
+   experience.
+2. **Data stays out of Git.** Everything personal lives in the data dir
+   (`JOBPILOT_HOME`, default `~/.jobpilot`): profile, answers, SQLite database,
+   browser profile, generated PDFs, screenshots. The repo ships only
+   `examples/` with fake data.
+3. **Polite automation.** Per-platform daily caps, human-paced input, one
+   browser at a time, and a hard stop when a platform shows a challenge
+   (captcha, "unusual activity", login wall): the platform is paused for 72 h
+   and the report says why. No fingerprint spoofing.
+4. **Dry run first.** Every apply adapter has `--dry-run`: fill the form, take a
+   screenshot, do not submit. An adapter is switched to live only after its dry
+   runs look right.
+
+## Layout
+
+```
+cmd/jobpilot/          CLI: fetch, list, show, tailor, apply, run, login, report
+internal/source/       Source interface + one file per board
+internal/store/        SQLite (modernc.org/sqlite, no cgo): jobs, applications, events
+internal/match/        normalize, filter, score, gaps
+internal/profile/      profile.yaml + answers.yaml schema and loader
+internal/resume/       html/template -> PDF (headless Chrome via rod), ATS lint
+internal/llm/          Provider interface; Claude Code CLI (`claude -p`) by default
+internal/apply/        browser engine (go-rod, persistent profile) + adapters
+internal/guard/        caps, pacing, challenge detection, platform pause
+internal/notify/       daily report
+```
+
+## Sources
+
+| Source | Access | Notes |
+|---|---|---|
+| Greenhouse | `boards-api.greenhouse.io/v1/boards/{co}/jobs?content=true` | company list in `companies.yaml` |
+| Lever | `api.lever.co/v0/postings/{co}?mode=json` | same |
+| Ashby | `api.ashbyhq.com/posting-api/job-board/{co}` | same |
+| Workable | `apply.workable.com/api/v1/widget/accounts/{co}` | same |
+| backend-br/vagas | GitHub Issues API, labels `Go`, `Remoto` | token optional |
+| Himalayas | `himalayas.app/jobs/api/search` | do not redistribute |
+| RemoteOK | `remoteok.com/api` | attribution |
+| We Work Remotely | RSS back-end category | attribution |
+| Remotive | `remotive.com/api/remote-jobs?search=golang` | at most 4 calls/day |
+| Gupy | no public API (old endpoint returns 404): search page through the browser | |
+| LinkedIn | guest API rate-limits (429): search through the logged-in browser | |
+
+Every job is stored once, keyed by a canonical apply URL plus a hash of
+company + title, so the same job seen on two boards is one row.
+
+## Matching
+
+- **Filter**: remote only (Brazil by default, `international: true` widens it),
+  Go present in title or requirements, level not intern/junior-only and not
+  staff/principal.
+- **Score** (0-100): weighted keyword hits of the job against profile skills,
+  where a skill used at work weighs more than a skill used in a project;
+  required items weigh more than nice-to-have.
+- **Gaps**: required items the profile lacks. They feed the study list in the
+  report.
+
+## Resume
+
+One column, standard headings (Summary, Skills, Experience, Projects,
+Education), dates as MM/YYYY next to each role, contact in the body (not in a
+header or footer), no tables, no images, real text in the PDF. The lint step
+extracts the PDF text and fails if the order or the contact line is lost.
+
+Two outputs per job: PDF (headless Chrome) and DOCX (Gupy and some Brazilian
+ATSs parse DOCX more reliably). The adapter uploads the format the platform
+handles best.
+
+## Applying
+
+`jobpilot login <platform>` opens a visible browser on the private profile
+once, so the user signs in by hand. After that the engine runs headless.
+
+Adapters, in this order: Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply.
+Each adapter maps the form fields to `answers.yaml` (name, contact, years of
+Go, notice period, work authorization, salary). An unknown question goes to the
+LLM with the profile facts only; if the answer is not grounded in a fact, the
+application is parked as `needs_input` and listed in the report.
+
+**Salary**: if the job shows a range, answer its midpoint, never below the
+floor in `answers.yaml`; otherwise answer the default range for the contract
+type (CLT or PJ).
+
+## Phases
+
+1. Sources, store, matching, `fetch`/`list`/`show`. Unit tests with recorded
+   fixtures, CI.
+2. Profile schema, tailoring with the fact validator, PDF render, ATS lint.
+3. Browser engine, `login`, guard, Greenhouse/Lever/Ashby adapters (dry run).
+4. Gupy and LinkedIn adapters (dry run), then live.
+5. `run` loop on a schedule and the daily report.

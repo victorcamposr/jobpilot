@@ -1,0 +1,15 @@
+# Binaries
+/jobpilot
+*.exe
+*.test
+*.out
+coverage.*
+
+# Personal data never goes to Git: it lives in JOBPILOT_HOME (~/.jobpilot).
+.jobpilot/
+*.db
+*.db-shm
+*.db-wal
+out/
+.env
+.env.*
