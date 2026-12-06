@@ -148,12 +148,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	t.ensureSummaryTerms(doc)
 	doc.plainDoc()
 	if doc.Lang != profileLang {
-		kept := 0
-		for _, b := range doc.allBullets() {
-			if b.Original {
-				kept++
-			}
-		}
+		kept := foreign(doc)
 		switch {
 		case doc.Mode == "deterministic":
 			doc.Notes = append(doc.Notes, "the job is in "+langName(doc.Lang)+"; the deterministic mode keeps the fact texts in "+langName(profileLang)+" (headings, headline and the skills sentence are in "+langName(doc.Lang)+")")
