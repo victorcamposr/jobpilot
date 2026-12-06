@@ -71,7 +71,10 @@ and a hash of the normalized company and title merges the same opening posted on
   "anywhere" and companies from `companies.yaml` pass; a location limited to other countries, or a description
   that says "US only" or asks for US work authorization, fails. Go must be asked for: "Golang", or a capitalized
   "Go" next to tech words, after "with" or "em", or on a skills list. "Go-to-market" and "go above and beyond" do
-  not count. Internships, junior-only, staff, principal, lead and manager roles fail.
+  not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or
+  `junior` to widen it), read from the title ("Pleno", "Mid-level", "Software Engineer II"; "Sênior", "Sr", "III";
+  "Júnior", "Jr", "I"), else from the level tags; a job that says nothing is `unspecified`. Internships, staff,
+  principal, lead and manager roles always fail.
 - **Score (0-100).** Each technology the job names counts by where it appears (title and requirements 1.0, tags
   0.8, other text 0.6, nice-to-have 0.4) and earns credit by how you used it (work 1.0, project 0.7, studying
   0.25). Sections are found by their headings in Portuguese, English and Spanish. The score is the weighted share

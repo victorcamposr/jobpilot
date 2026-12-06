@@ -6,3 +6,8 @@ llm:
   model: sonnet     # alias or full model name, passed to --model
   timeout: 3m       # one completion
   extra_args: []    # appended to the command line
+
+# Job levels the filter accepts: junior, mid, senior, unspecified (the title
+# and tags do not say). Default: [mid, unspecified]. Internships and staff,
+# principal, lead and manager roles always fail.
+levels: [mid, unspecified]

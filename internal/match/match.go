@@ -79,11 +79,21 @@ func (r Result) GapTerms() []string {
 type Matcher struct {
 	answers *profile.Answers
 	vocab   *Vocab
+	levels  []Level
 }
 
 // New builds a matcher over the vocabulary of the profile (see NewVocab).
 func New(p *profile.Profile, a *profile.Answers) *Matcher {
-	return &Matcher{answers: a, vocab: NewVocab(p)}
+	return &Matcher{answers: a, vocab: NewVocab(p), levels: DefaultLevels}
+}
+
+// SetLevels sets the job levels the filter accepts; empty restores
+// DefaultLevels.
+func (m *Matcher) SetLevels(levels []Level) {
+	if len(levels) == 0 {
+		levels = DefaultLevels
+	}
+	m.levels = append([]Level(nil), levels...)
 }
 
 // Vocab returns the terms the matcher recognizes.
@@ -113,7 +123,7 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	if !hasGo {
 		fail("no Go")
 	}
-	if ok, reason := levelOK(j); !ok {
+	if ok, reason := levelOK(j, m.levels); !ok {
 		fail(reason)
 	}
 	if m.answers != nil && j.Contract != "" && !m.answers.AcceptsContract(j.Contract) {

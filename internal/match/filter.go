@@ -1,53 +1,147 @@
 package match
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/victorcamposr/jobpilot/internal/source"
 )
 
-var (
-	internRe = regexp.MustCompile(`(?i)\b(intern|interns|internship|estagi[áa]ri[oa]s?|est[áa]gio|trainee|aprendiz|apprentice|pasant[íi]a)\b`)
-	seniorRe = regexp.MustCompile(`(?i)\b(staff|principal|distinguished|lead|leader|l[íi]der|head|manager|gerente|director|diretor|diretora|coordenador|coordenadora|vp|vice[- ]president|chief|cto)\b`)
-	juniorRe = regexp.MustCompile(`(?i)\b(junior|j[úu]nior|jr|entry[- ]level|new grad|graduate)\b`)
-	midRe    = regexp.MustCompile(`(?i)\b(pleno|mid|mid[- ]level|middle|intermediate|senior|s[êe]nior|sr|ssr|semi[- ]?senior|especialista|specialist)\b`)
+// Level is the seniority a job asks for.
+type Level string
+
+const (
+	LevelJunior      Level = "junior"
+	LevelMid         Level = "mid"
+	LevelSenior      Level = "senior"
+	LevelUnspecified Level = "unspecified" // the title and the tags do not say
 )
 
-// levelOK accepts mid-level and senior jobs and those that do not say,
-// rejecting internships, junior-only roles and staff, principal, lead and
-// manager roles. It reads the title and the level tags of the source; the
-// description is not used, since "you will mentor junior engineers" is not a
-// junior job.
-func levelOK(j source.Job) (bool, string) {
+// DefaultLevels are the levels accepted when settings.yaml has no levels:
+// mid-level jobs and those that do not say.
+var DefaultLevels = []Level{LevelMid, LevelUnspecified}
+
+// ParseLevels reads the levels of settings.yaml. Empty gives DefaultLevels.
+func ParseLevels(names []string) ([]Level, error) {
+	if len(names) == 0 {
+		return append([]Level(nil), DefaultLevels...), nil
+	}
+	var out []Level
+	for _, n := range names {
+		switch l := Level(strings.ToLower(strings.TrimSpace(n))); l {
+		case LevelJunior, LevelMid, LevelSenior, LevelUnspecified:
+			out = append(out, l)
+		default:
+			return nil, fmt.Errorf("levels: %q is not one of junior, mid, senior, unspecified", n)
+		}
+	}
+	return out, nil
+}
+
+var (
+	internRe = regexp.MustCompile(`(?i)\b(intern|interns|internship|estagi[áa]ri[oa]s?|est[áa]gio|trainee|aprendiz|apprentice|pasant[íi]a)\b`)
+	// aboveRe are roles above senior, never accepted.
+	aboveRe = regexp.MustCompile(`(?i)\b(staff|principal|distinguished|lead|leader|l[íi]der|head|manager|gerente|director|diretor|diretora|coordenador|coordenadora|vp|vice[- ]president|chief|cto|executive)\b`)
+
+	// Level markers, English and Portuguese. Roman numerals only count in
+	// upper case and in the title ("Software Engineer II").
+	levelRes = []struct {
+		level Level
+		re    *regexp.Regexp
+	}{
+		{LevelJunior, regexp.MustCompile(`(?i)\b(junior|j[úu]nior|jr|entry[- ]level|new grad|graduate)\b`)},
+		{LevelMid, regexp.MustCompile(`(?i)\b(pleno|mid|mid[- ]level|middle|intermediate|intermedi[áa]rio|ssr|semi[- ]?senior)\b`)},
+		{LevelSenior, regexp.MustCompile(`(?i)\b(senior|s[êe]nior|sr|especialista|specialist)\b`)},
+	}
+	romanRes = []struct {
+		level Level
+		re    *regexp.Regexp
+	}{
+		{LevelJunior, regexp.MustCompile(`\bI\b`)},
+		{LevelMid, regexp.MustCompile(`\bII\b`)},
+		{LevelSenior, regexp.MustCompile(`\b(III|IV)\b`)},
+	}
+)
+
+// levelsIn returns the levels a text names, in junior, mid, senior order.
+// "Semi-senior" names mid (and senior), "Junior/Pleno" junior and mid.
+func levelsIn(text string, roman bool) []Level {
+	var out []Level
+	for i, lr := range levelRes {
+		hit := lr.re.MatchString(text)
+		if roman && !hit {
+			hit = romanRes[i].re.MatchString(text)
+		}
+		if hit {
+			out = append(out, lr.level)
+		}
+	}
+	return out
+}
+
+// JobLevels returns the levels a job asks for: the ones its title names,
+// else the ones its level tags name (backend-br labels, Himalayas
+// seniority), else unspecified. The description is not read, since "you
+// will mentor junior engineers" is not a junior job.
+func JobLevels(j source.Job) []Level {
+	if l := levelsIn(j.Title, true); len(l) > 0 {
+		return l
+	}
+	seen := map[Level]bool{}
+	var out []Level
+	for _, tag := range j.Tags {
+		if len(strings.Fields(tag)) > 2 {
+			continue
+		}
+		for _, l := range levelsIn(tag, false) {
+			if !seen[l] {
+				seen[l] = true
+				out = append(out, l)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []Level{LevelUnspecified}
+	}
+	return out
+}
+
+// levelOK accepts a job when one of its levels is in allowed. Internships
+// and staff, principal, lead and manager roles are always rejected, by title
+// or when every level tag says so.
+func levelOK(j source.Job, allowed []Level) (bool, string) {
 	t := j.Title
 	if m := internRe.FindString(t); m != "" {
 		return false, "level: " + strings.ToLower(m)
 	}
-	if m := seniorRe.FindString(t); m != "" {
+	if m := aboveRe.FindString(t); m != "" {
 		return false, "level: " + strings.ToLower(m)
 	}
-	if m := juniorRe.FindString(t); m != "" && !midRe.MatchString(t) {
-		return false, "level: junior only"
-	}
-	// Level tags (backend-br labels, Himalayas seniority): reject when every
-	// one of them is out of range.
-	var in, out int
-	var last string
-	for _, tag := range j.Tags {
-		switch {
-		case internRe.MatchString(tag), juniorRe.MatchString(tag) && !midRe.MatchString(tag),
-			seniorRe.MatchString(tag) && len(strings.Fields(tag)) <= 2, strings.EqualFold(tag, "executive"):
-			out++
-			last = tag
-		case midRe.MatchString(tag) && len(strings.Fields(tag)) <= 2:
-			in++
+	levels := JobLevels(j)
+	if len(levels) == 1 && levels[0] == LevelUnspecified {
+		for _, tag := range j.Tags {
+			if len(strings.Fields(tag)) > 2 {
+				continue
+			}
+			if m := internRe.FindString(tag); m != "" {
+				return false, "level: " + strings.ToLower(m)
+			}
+			if m := aboveRe.FindString(tag); m != "" {
+				return false, "level: " + strings.ToLower(m)
+			}
 		}
 	}
-	if out > 0 && in == 0 {
-		return false, "level: " + strings.ToLower(last)
+	var names []string
+	for _, l := range levels {
+		for _, a := range allowed {
+			if l == a {
+				return true, ""
+			}
+		}
+		names = append(names, string(l))
 	}
-	return true, ""
+	return false, "level: " + strings.Join(names, "/")
 }
 
 // Region classes of a location hint.

@@ -1,6 +1,7 @@
 package match
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -53,35 +54,69 @@ func TestHasGo(t *testing.T) {
 }
 
 func TestLevel(t *testing.T) {
+	def := DefaultLevels
+	all := []Level{LevelJunior, LevelMid, LevelSenior, LevelUnspecified}
 	cases := []struct {
-		title string
-		tags  []string
-		want  bool
+		title   string
+		tags    []string
+		allowed []Level
+		want    bool
 	}{
-		{"Senior Backend Engineer", nil, true},
-		{"Desenvolvedor Go Pleno", nil, true},
-		{"Software Engineer", nil, true},
-		{"Engenheiro de Software Sênior", nil, true},
-		{"Junior/Pleno Go Developer", nil, true},
-		{"Junior Go Developer", nil, false},
-		{"Desenvolvedor Júnior", nil, false},
-		{"Estágio em Desenvolvimento", nil, false},
-		{"Software Engineering Intern", nil, false},
-		{"Staff Engineer", nil, false},
-		{"Principal Software Engineer", nil, false},
-		{"Tech Lead Go", nil, false},
-		{"Engineering Manager", nil, false},
-		{"Backend Developer", []string{"Júnior"}, false},
-		{"Backend Developer", []string{"Júnior", "Pleno"}, true},
-		{"Backend Developer", []string{"Entry-level"}, false},
-		{"Backend Developer", []string{"Mid-level"}, true},
-		{"Backend Developer", []string{"Golang Developer", "Senior"}, true},
+		{"Senior Backend Engineer", nil, def, false},
+		{"Senior Backend Engineer", nil, []Level{LevelMid, LevelSenior}, true},
+		{"Sr. Go Developer", nil, def, false},
+		{"Engenheiro de Software Sênior", nil, def, false},
+		{"Desenvolvedor Go Pleno", nil, def, true},
+		{"Mid-level Backend Engineer", nil, def, true},
+		{"Software Engineer II", nil, def, true},
+		{"Software Engineer III", nil, def, false},
+		{"Software Engineer I", nil, def, false},
+		{"Software Engineer I", nil, all, true},
+		{"Software Engineer", nil, def, true},
+		{"Software Engineer", nil, []Level{LevelMid}, false},
+		{"Pleno/Sênior Go Developer", nil, def, true},
+		{"Semi-senior Backend Developer", nil, def, true},
+		{"Junior/Pleno Go Developer", nil, def, true},
+		{"Junior Go Developer", nil, def, false},
+		{"Junior Go Developer", nil, all, true},
+		{"Desenvolvedor Júnior", nil, def, false},
+		{"Estágio em Desenvolvimento", nil, all, false},
+		{"Software Engineering Intern", nil, all, false},
+		{"Staff Engineer", nil, all, false},
+		{"Principal Software Engineer", nil, all, false},
+		{"Tech Lead Go", nil, all, false},
+		{"Engineering Manager", nil, all, false},
+		{"Backend Developer", []string{"Júnior"}, def, false},
+		{"Backend Developer", []string{"Júnior", "Pleno"}, def, true},
+		{"Backend Developer", []string{"Entry-level"}, def, false},
+		{"Backend Developer", []string{"Mid-level"}, def, true},
+		{"Backend Developer", []string{"Golang Developer", "Senior"}, def, false},
+		{"Backend Developer", []string{"Golang Developer", "Senior"}, all, true},
+		{"Backend Developer", []string{"Executive"}, all, false},
+		{"Backend Developer", []string{"Golang Developer"}, def, true},
+		// The title wins over the tags.
+		{"Desenvolvedor Pleno", []string{"Sênior"}, def, true},
 	}
 	for _, tc := range cases {
-		got, reason := levelOK(source.Job{Title: tc.title, Tags: tc.tags})
+		got, reason := levelOK(source.Job{Title: tc.title, Tags: tc.tags}, tc.allowed)
 		if got != tc.want {
-			t.Errorf("levelOK(%q, %q) = %v (%s), want %v", tc.title, tc.tags, got, reason, tc.want)
+			t.Errorf("levelOK(%q, %q, %v) = %v (%s), want %v", tc.title, tc.tags, tc.allowed, got, reason, tc.want)
 		}
+	}
+	if _, reason := levelOK(source.Job{Title: "Senior Go Engineer"}, def); reason != "level: senior" {
+		t.Errorf("reason %q", reason)
+	}
+}
+
+func TestParseLevels(t *testing.T) {
+	if l, err := ParseLevels(nil); err != nil || len(l) != 2 || l[0] != LevelMid || l[1] != LevelUnspecified {
+		t.Errorf("default: %v %v", l, err)
+	}
+	if l, err := ParseLevels([]string{"Senior", " mid "}); err != nil || len(l) != 2 || l[0] != LevelSenior {
+		t.Errorf("parse: %v %v", l, err)
+	}
+	if _, err := ParseLevels([]string{"pleno"}); err == nil {
+		t.Error("unknown level accepted")
 	}
 }
 
@@ -155,7 +190,7 @@ func TestEvaluate(t *testing.T) {
 		"Benefícios",
 		"- Plano de saúde",
 	}, "\n")
-	j := source.Job{Title: "Desenvolvedor Go Sênior", Remote: true, Countries: []string{"Brasil"}, Description: desc, Contract: "clt"}
+	j := source.Job{Title: "Desenvolvedor Go Pleno", Remote: true, Countries: []string{"Brasil"}, Description: desc, Contract: "clt"}
 	r := m.Evaluate(j)
 	if !r.Passed {
 		t.Fatalf("should pass: %+v", r)
@@ -308,4 +343,24 @@ func abs(f float64) float64 {
 		return -f
 	}
 	return f
+}
+
+func TestLoadLevels(t *testing.T) {
+	dir := t.TempDir()
+	if l, err := LoadLevels(filepath.Join(dir, "missing.yaml")); err != nil || len(l) != 2 {
+		t.Fatalf("missing file: %v %v", l, err)
+	}
+	path := filepath.Join(dir, "settings.yaml")
+	if err := os.WriteFile(path, []byte("llm:\n  model: sonnet\nlevels: [mid, senior]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if l, err := LoadLevels(path); err != nil || len(l) != 2 || l[1] != LevelSenior {
+		t.Fatalf("levels: %v %v", l, err)
+	}
+	if err := os.WriteFile(path, []byte("levels: [lead]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadLevels(path); err == nil {
+		t.Fatal("bad level accepted")
+	}
 }

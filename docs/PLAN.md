@@ -61,8 +61,8 @@ company + title, so the same job seen on two boards is one row.
 ## Matching
 
 - **Filter**: remote only (Brazil by default, `international: true` widens it),
-  Go present in title or requirements, level not intern/junior-only and not
-  staff/principal.
+  Go present in title or requirements, level in `levels` of settings.yaml
+  (default mid and unspecified), never intern, staff or principal.
 - **Score** (0-100): weighted keyword hits of the job against profile skills,
   where a skill used at work weighs more than a skill used in a project;
   required items weigh more than nice-to-have.

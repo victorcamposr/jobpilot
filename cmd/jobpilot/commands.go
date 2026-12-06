@@ -43,11 +43,17 @@ func openEnv(ctx context.Context) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
+	levels, err := match.LoadLevels(filepath.Join(dir, "settings.yaml"))
+	if err != nil {
+		return nil, err
+	}
 	st, err := store.Open(ctx, dbPath(dir))
 	if err != nil {
 		return nil, err
 	}
-	return &env{dir: dir, store: st, matcher: match.New(p, a), profile: p}, nil
+	m := match.New(p, a)
+	m.SetLevels(levels)
+	return &env{dir: dir, store: st, matcher: m, profile: p}, nil
 }
 
 // rescore evaluates the given jobs and stores the results.
