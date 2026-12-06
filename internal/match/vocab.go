@@ -95,7 +95,7 @@ type Vocab struct {
 // NewVocab builds the vocabulary of a profile. A dictionary entry is linked
 // to the profile skill that has its name or one of its aliases, and the
 // skill's own aliases are added to it; skills the dictionary lacks become
-// terms of their own.
+// terms of their own. A skill's labels count as aliases.
 func NewVocab(p *profile.Profile) *Vocab {
 	v := &Vocab{}
 	linked := map[string]bool{}
@@ -105,7 +105,7 @@ func NewVocab(p *profile.Profile) *Vocab {
 			if s, ok := p.Skill(name); ok {
 				t.Skill = &s
 				linked[s.Name] = true
-				extra := newTerm(s.Name, s.Aliases, false)
+				extra := newTerm(s.Name, s.Terms()[1:], false)
 				t.res = append(t.res, extra.res...)
 				t.isGo = t.isGo || extra.isGo
 				break
@@ -118,7 +118,7 @@ func NewVocab(p *profile.Profile) *Vocab {
 		if linked[s.Name] {
 			continue
 		}
-		v.terms = append(v.terms, &VocabTerm{Name: s.Name, Skill: &s, term: newTerm(s.Name, s.Aliases, false)})
+		v.terms = append(v.terms, &VocabTerm{Name: s.Name, Skill: &s, term: newTerm(s.Name, s.Terms()[1:], false)})
 	}
 	return v
 }

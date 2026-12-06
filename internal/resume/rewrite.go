@@ -17,7 +17,7 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 1. Say only what the cited facts say. Never add a technology, tool, number, metric, team size, duration, seniority word (senior, lead, specialist, expert, staff) or credential (certified, certification) that the cited facts do not state.
 2. Every bullet and every summary sentence lists in "fact_ids" the ids of the facts it restates. A bullet cites only facts of its own entry.
 3. Rephrase each fact to echo the job's wording where the fact supports it. Keep every number exactly as in the fact. Keep technology names as written; you may use another name only if it is an alias listed in the skills.
-4. Write in LANGUAGE. Translate faithfully; never translate technology names.
+4. Write in LANGUAGE. Translate faithfully; never translate technology names. A skill with a "label" is a concept: write it with that label, in LANGUAGE.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
 6. One bullet per fact, in the order given; two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
 7. "summary" has 2 or 3 sentences about the candidate's work, each citing the facts it restates; it may draw on facts of any entry. It names the summary_terms the facts back, never one they do not.
@@ -44,9 +44,12 @@ type llmEntry struct {
 }
 
 type llmSkill struct {
-	Name     string   `json:"name"`
-	Aliases  []string `json:"aliases,omitempty"`
-	Evidence string   `json:"evidence"`
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases,omitempty"`
+	// Label is how the resume's language writes the skill, when the
+	// profile gives one.
+	Label    string `json:"label,omitempty"`
+	Evidence string `json:"evidence"`
 }
 
 type llmRequest struct {
@@ -115,8 +118,8 @@ func (t *tailor) request(doc *Doc) llmRequest {
 	for _, jt := range t.summaryTermList(doc) {
 		req.SummaryTerms = append(req.SummaryTerms, jt.Form)
 	}
-	if len(t.p.Experience) > 0 {
-		req.CurrentTitle = t.p.Experience[0].Title
+	if len(doc.Experience) > 0 {
+		req.CurrentTitle = doc.Experience[0].Title
 	}
 	for _, b := range doc.Summary {
 		for _, id := range b.FactIDs {
@@ -126,7 +129,11 @@ func (t *tailor) request(doc *Doc) llmRequest {
 		}
 	}
 	for _, s := range t.p.Skills {
-		req.Skills = append(req.Skills, llmSkill{Name: s.Name, Aliases: s.Aliases, Evidence: string(s.Evidence)})
+		ls := llmSkill{Name: s.Name, Aliases: s.Terms()[1:], Evidence: string(s.Evidence)}
+		if l := s.Label(string(doc.Lang)); l != s.Name {
+			ls.Label = l
+		}
+		req.Skills = append(req.Skills, ls)
 	}
 	facts := map[string]profile.Fact{}
 	for _, f := range t.p.Facts() {

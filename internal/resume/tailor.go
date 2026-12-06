@@ -47,6 +47,7 @@ type tailor struct {
 	rank    map[string]int     // fact id -> position in relevance order
 	score   map[string]float64 // fact id -> relevance
 	terms   map[string]map[string]bool
+	lang    Lang
 }
 
 // Tailor builds a resume for one job from the profile. It never fails on the
@@ -69,6 +70,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	if doc.Lang == "" {
 		doc.Lang = DetectLang(job.Title + "\n" + job.Description)
 	}
+	t.lang = doc.Lang
 	doc.Title = p.Name + " - " + labels[doc.Lang].resume
 	for _, h := range res.Hits {
 		t.weights[h.Term] = h.Weight
@@ -248,13 +250,18 @@ func originals(facts []profile.Fact) []Bullet {
 	return out
 }
 
+// jobForm is the job's spelling of a skill, or "" when the job does not
+// name it.
+func (t *tailor) jobForm(s profile.Skill) string {
+	if vt, ok := t.vocab.ForSkill(s.Name); ok {
+		return t.forms[vt.Name]
+	}
+	return ""
+}
+
 // skill display name for this job.
 func (t *tailor) display(s profile.Skill) string {
-	form := ""
-	if vt, ok := t.vocab.ForSkill(s.Name); ok {
-		form = t.forms[vt.Name]
-	}
-	return displayName(s, form)
+	return displayName(s, t.jobForm(s), t.lang)
 }
 
 // build fills the deterministic resume.
@@ -315,7 +322,7 @@ func (t *tailor) build(doc *Doc) {
 		})
 		sg := SkillGroup{Label: g.label}
 		for _, s := range g.skills {
-			name := t.display(s)
+			name := skillItem(s, t.jobForm(s), doc.Lang, g.label)
 			if strings.EqualFold(name, g.label) {
 				// "Observabilidade: Observabilidade" reads as a mistake.
 				name = s.Name
@@ -334,8 +341,12 @@ func (t *tailor) build(doc *Doc) {
 		if i == 0 {
 			max = maxBulletsCurrent
 		}
+		title := e.Title
+		if doc.Lang == EN && strings.TrimSpace(e.TitleEN) != "" {
+			title = e.TitleEN
+		}
 		doc.Experience = append(doc.Experience, Entry{
-			ID: e.ID, Title: e.Title, Org: e.Company, Start: e.Start, End: e.End, Line: e.SummaryLine,
+			ID: e.ID, Title: title, Org: e.Company, Start: e.Start, End: e.End, Line: e.SummaryLine,
 			Bullets: originals(t.pick(e.Facts, max)),
 		})
 	}
@@ -385,15 +396,25 @@ func (t *tailor) build(doc *Doc) {
 	}
 	doc.Summary = append(doc.Summary, originals(sum)...)
 
+	pick := func(base, en string) string {
+		if doc.Lang == EN && strings.TrimSpace(en) != "" {
+			return en
+		}
+		return base
+	}
 	for _, ed := range p.Education {
+		status := statusLabel(ed.Status, doc.Lang)
+		if doc.Lang == EN && strings.TrimSpace(ed.StatusEN) != "" {
+			status = ed.StatusEN
+		}
 		doc.Education = append(doc.Education, EducationLine{
-			Course: ed.Course, Institution: ed.Institution, Start: ed.Start, End: ed.End, Status: statusLabel(ed.Status, doc.Lang),
+			Course: pick(ed.Course, ed.CourseEN), Institution: ed.Institution, Start: ed.Start, End: ed.End, Status: status,
 		})
 	}
 	for _, l := range p.Languages {
-		s := l.Name
-		if l.Level != "" {
-			s += " (" + l.Level + ")"
+		s := pick(l.Name, l.NameEN)
+		if lv := pick(l.Level, l.LevelEN); lv != "" {
+			s += " (" + lv + ")"
 		}
 		doc.Languages = append(doc.Languages, s)
 	}
@@ -534,6 +555,11 @@ func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 		name := jt.Name
 		if vt, ok := t.vocab.Term(jt.Name); ok && vt.Skill != nil {
 			name = t.display(*vt.Skill)
+			if vt.Skill.LabelPT != "" || vt.Skill.LabelEN != "" {
+				// A concept, not a product: lower case inside the
+				// sentence ("com processamento assíncrono").
+				name = lowerItem(name)
+			}
 		}
 		if jt.Evidence == profile.EvidenceWork {
 			work = append(work, name)

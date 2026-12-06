@@ -1,6 +1,12 @@
 # Fake profile used by the examples and the smoke test. Copy it to your data
 # dir (JOBPILOT_HOME, default ~/.jobpilot) and replace every value with your own.
 # Every fact has an id; later phases build the resume only from these facts.
+#
+# Languages: the plain fields (course, status, a language's name and level)
+# are written in Portuguese here; the *_en fields are used on English
+# resumes. Skills may set label_pt and label_en: a concept skill reads in the
+# resume's language ("Mensageria" / "Message queues"), a technology name
+# (Go, Docker) needs no label. Labels also count as aliases.
 name: Ana Example
 headline: Backend Engineer (Go)
 location: Belo Horizonte, Brazil
@@ -19,7 +25,7 @@ skills:
   - {name: Redis, evidence: work, category: data}
   - {name: Docker, evidence: work, category: infra}
   - {name: REST, aliases: [RESTful], evidence: work, category: api}
-  - {name: Microservices, aliases: [microsserviços], evidence: work, category: architecture}
+  - {name: Microservices, aliases: [microsserviços], label_pt: Microsserviços, label_en: Microservices, evidence: work, category: architecture}
   - {name: CI/CD, aliases: [GitHub Actions], evidence: work, category: infra}
   - {name: Linux, evidence: work, category: infra}
   - {name: Prometheus, evidence: project, category: observability}
@@ -48,7 +54,8 @@ experience:
         skills: [CI/CD, Docker, Microservices]
   - id: globex
     company: Globex Software
-    title: Python Developer
+    title: Desenvolvedora Python
+    title_en: Python Developer
     start: "2019-06"
     end: "2022-02"
     summary_line: Internal tools for a logistics company.
@@ -77,11 +84,13 @@ projects:
 
 education:
   - institution: Example State University
-    course: Computer Science
+    course: Ciência da Computação
+    course_en: Computer Science
     start: "2015-02"
     end: "2019-12"
-    status: completed
+    status: concluído
+    status_en: completed
 
 languages:
-  - {name: Portuguese, level: native}
-  - {name: English, level: intermediate}
+  - {name: Português, level: nativo, name_en: Portuguese, level_en: native}
+  - {name: Inglês, level: intermediário, name_en: English, level_en: intermediate}

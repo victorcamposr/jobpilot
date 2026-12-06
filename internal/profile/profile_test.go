@@ -18,6 +18,15 @@ func TestExamplesLoad(t *testing.T) {
 	if s, ok := p.Skill("golang"); !ok || s.Name != "Go" || s.Evidence != EvidenceWork {
 		t.Fatalf("alias lookup: %+v %v", s, ok)
 	}
+	if s, ok := p.Skill("Microsserviços"); !ok || s.Label("pt") != "Microsserviços" || s.Label("en") != "Microservices" {
+		t.Fatalf("label lookup: %+v %v", s, ok)
+	}
+	if e := p.Education[0]; e.CourseEN == "" || e.StatusEN == "" {
+		t.Fatalf("example education has no English fields: %+v", e)
+	}
+	if l := p.Languages[0]; l.NameEN == "" || l.LevelEN == "" {
+		t.Fatalf("example language has no English fields: %+v", l)
+	}
 	if !a.AcceptsContract(ContractPJ) {
 		t.Fatal("example answers should accept pj")
 	}
@@ -58,6 +67,12 @@ func TestProfileValidate(t *testing.T) {
 		{"unknown fact skill", func(p *Profile) { p.Experience[0].Facts[0].Skills = []string{"Rust"} }, `skill "Rust" is not in skills`},
 		{"alias match is case-insensitive", func(p *Profile) { p.Experience[0].Facts[0].Skills = []string{"GOLANG"} }, ""},
 		{"alias owned by two skills", func(p *Profile) { p.Skills[1].Aliases = []string{"golang"} }, `already belongs to skill "Go"`},
+		{"label owned by another skill", func(p *Profile) { p.Skills[1].LabelPT = "Golang" }, `term "Golang" already belongs to skill "Go"`},
+		{"label equal to own alias", func(p *Profile) { p.Skills[0].LabelEN = "golang" }, ""},
+		{"fact cites a label", func(p *Profile) {
+			p.Skills[1].LabelPT = "Mensageria"
+			p.Experience[0].Facts[0].Skills = []string{"mensageria"}
+		}, ""},
 		{"summary cites missing fact", func(p *Profile) { p.Summary = []string{"nope"} }, `summary: fact "nope"`},
 		{"bad month", func(p *Profile) { p.Experience[0].Start = "2020-13" }, "not YYYY-MM"},
 		{"end before start", func(p *Profile) { p.Experience[0].End = "2019-01" }, "before start"},
@@ -78,6 +93,27 @@ func TestProfileValidate(t *testing.T) {
 				t.Fatalf("error %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestSkillLabel(t *testing.T) {
+	s := Skill{Name: "Message queues", Aliases: []string{"mensageria", "filas"}, LabelPT: "Mensageria", LabelEN: "Message queues"}
+	if got := s.Label("pt"); got != "Mensageria" {
+		t.Errorf("Label(pt) = %q", got)
+	}
+	if got := s.Label("en"); got != "Message queues" {
+		t.Errorf("Label(en) = %q", got)
+	}
+	if got := (Skill{Name: "Docker"}).Label("pt"); got != "Docker" {
+		t.Errorf("Label without labels = %q", got)
+	}
+	// Labels count as terms, each spelling once.
+	if got := strings.Join(s.Terms(), "|"); got != "Message queues|mensageria|filas" {
+		t.Errorf("Terms() = %q", got)
+	}
+	s.LabelPT = "Filas de mensagens"
+	if got := strings.Join(s.Terms(), "|"); got != "Message queues|mensageria|filas|Filas de mensagens" {
+		t.Errorf("Terms() = %q", got)
 	}
 }
 

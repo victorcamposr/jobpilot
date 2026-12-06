@@ -154,7 +154,7 @@ func (v *Validator) CheckHeadline(text string) string {
 	}
 	backing := v.p.Headline
 	if len(v.p.Experience) > 0 {
-		backing += "\n" + v.p.Experience[0].Title
+		backing += "\n" + v.p.Experience[0].Title + "\n" + v.p.Experience[0].TitleEN
 	}
 	have := numbers(backing)
 	for _, n := range numberList(text) {

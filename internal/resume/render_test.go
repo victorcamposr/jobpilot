@@ -156,3 +156,30 @@ func TestPDFLint(t *testing.T) {
 		t.Logf("pages %d covered %v missing %v\n%s", pages, r.Covered, r.Missing, text)
 	}
 }
+
+// Education, languages, titles and concept skills follow the resume's
+// language; technology names do not change.
+func TestLanguageFields(t *testing.T) {
+	p := exampleProfile(t)
+	for _, tc := range []struct {
+		lang Lang
+		want []string
+	}{
+		{PT, []string{"Ciência da Computação", "(concluído)", "Português (nativo)", "Desenvolvedora Python", "Microsserviços", "Docker"}},
+		{EN, []string{"Computer Science", "(completed)", "Portuguese (native)", "Python Developer", "Microservices", "Docker"}},
+	} {
+		d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: tc.lang})
+		if err != nil {
+			t.Fatal(err)
+		}
+		html, err := RenderHTML(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, w := range tc.want {
+			if !strings.Contains(string(html), w) {
+				t.Errorf("%s resume lacks %q", tc.lang, w)
+			}
+		}
+	}
+}

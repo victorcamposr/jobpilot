@@ -58,11 +58,40 @@ type Skill struct {
 	Aliases  []string `yaml:"aliases"`
 	Evidence Evidence `yaml:"evidence"`
 	Category string   `yaml:"category"`
+	// LabelPT and LabelEN are how a resume in that language writes the
+	// skill ("Mensageria", "Message queues"); empty: the name. They count
+	// as aliases too.
+	LabelPT string `yaml:"label_pt"`
+	LabelEN string `yaml:"label_en"`
 }
 
-// Terms returns the skill name followed by its aliases.
+// Terms returns the skill name followed by its aliases and its labels, each
+// spelling once.
 func (s Skill) Terms() []string {
-	return append([]string{s.Name}, s.Aliases...)
+	out := []string{s.Name}
+	seen := map[string]bool{strings.ToLower(strings.TrimSpace(s.Name)): true}
+	for _, t := range append(append([]string(nil), s.Aliases...), s.LabelPT, s.LabelEN) {
+		key := strings.ToLower(strings.TrimSpace(t))
+		if t == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+// Label returns how a resume in lang ("pt" or "en") writes the skill: its
+// label for that language, else its name.
+func (s Skill) Label(lang string) string {
+	l := s.LabelPT
+	if lang == "en" {
+		l = s.LabelEN
+	}
+	if strings.TrimSpace(l) == "" {
+		return s.Name
+	}
+	return strings.TrimSpace(l)
 }
 
 type Fact struct {
@@ -72,9 +101,11 @@ type Fact struct {
 }
 
 type Experience struct {
-	ID          string `yaml:"id"`
-	Company     string `yaml:"company"`
-	Title       string `yaml:"title"`
+	ID      string `yaml:"id"`
+	Company string `yaml:"company"`
+	Title   string `yaml:"title"`
+	// TitleEN is the title on an English resume; empty: Title.
+	TitleEN     string `yaml:"title_en"`
 	Start       string `yaml:"start"`
 	End         string `yaml:"end"`
 	SummaryLine string `yaml:"summary_line"`
@@ -97,11 +128,19 @@ type Education struct {
 	Start       string `yaml:"start"`
 	End         string `yaml:"end"`
 	Status      string `yaml:"status"`
+	// CourseEN and StatusEN are used on an English resume; empty: Course,
+	// and Status translated when it is a known value.
+	CourseEN string `yaml:"course_en"`
+	StatusEN string `yaml:"status_en"`
 }
 
+// Language is a spoken language. NameEN and LevelEN are used on an English
+// resume; empty: Name and Level.
 type Language struct {
-	Name  string `yaml:"name"`
-	Level string `yaml:"level"`
+	Name    string `yaml:"name"`
+	Level   string `yaml:"level"`
+	NameEN  string `yaml:"name_en"`
+	LevelEN string `yaml:"level_en"`
 }
 
 // Skill looks a skill up by name or alias, case-insensitively.

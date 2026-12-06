@@ -60,20 +60,56 @@ func TestDisplayName(t *testing.T) {
 	aws := profile.Skill{Name: "AWS", Aliases: []string{"Amazon Web Services"}}
 	dlq := profile.Skill{Name: "Dead letter queue", Aliases: []string{"DLQ"}}
 	k8s := profile.Skill{Name: "Kubernetes", Aliases: []string{"k8s"}}
+	eda := profile.Skill{Name: "Event-driven architecture", Aliases: []string{"event-driven", "EDA"},
+		LabelPT: "Arquitetura orientada a eventos", LabelEN: "Event-driven architecture"}
+	logs := profile.Skill{Name: "Logs and metrics", Aliases: []string{"observabilidade", "logs e métricas"},
+		LabelPT: "Logs e métricas"}
+	si := profile.Skill{Name: "Systems integration", Aliases: []string{"integrações"}, LabelPT: "Integração de sistemas"}
 	cases := []struct {
-		s        profile.Skill
-		job, out string
+		s         profile.Skill
+		job       string
+		lang      Lang
+		out, item string
+		category  string
 	}{
-		{aws, "", "Amazon Web Services (AWS)"},
-		{aws, "AWS", "Amazon Web Services (AWS)"},
-		{dlq, "DLQ", "Dead Letter Queue (DLQ)"},
-		{k8s, "EKS", "Kubernetes"},
-		{k8s, "k8s", "k8s"},
-		{profile.Skill{Name: "Systems integration", Aliases: []string{"integrações"}}, "integrações", "Integrações"},
+		{aws, "", EN, "Amazon Web Services (AWS)", "Amazon Web Services (AWS)", ""},
+		{aws, "AWS", PT, "Amazon Web Services (AWS)", "Amazon Web Services (AWS)", ""},
+		{dlq, "DLQ", EN, "Dead Letter Queue (DLQ)", "Dead Letter Queue (DLQ)", ""},
+		{k8s, "EKS", EN, "Kubernetes", "Kubernetes", ""},
+		{k8s, "k8s", EN, "k8s", "k8s", ""},
+		{profile.Skill{Name: "Systems integration", Aliases: []string{"integrações"}}, "integrações", PT, "Integrações", "Integrações", ""},
+		// The label of the resume's language wins; the job's other word
+		// follows in parentheses in the skills list.
+		{eda, "", PT, "Arquitetura orientada a eventos", "Arquitetura orientada a eventos", ""},
+		{eda, "event-driven", PT, "Arquitetura orientada a eventos", "Arquitetura orientada a eventos (event-driven)", ""},
+		{eda, "orientada a eventos", PT, "Arquitetura orientada a eventos", "Arquitetura orientada a eventos", ""},
+		{eda, "event-driven", EN, "Event-driven", "Event-driven", ""},
+		{si, "integrações", PT, "Integração de sistemas", "Integração de sistemas", ""},
+		{si, "integrações", EN, "Integrações", "Integrações", ""},
+		// The job's word is the category heading: no parentheses.
+		{logs, "observabilidade", PT, "Logs e métricas", "Logs e métricas", "Observabilidade"},
+		{logs, "observabilidade", EN, "Observabilidade", "Observabilidade", "Observability"},
+		{profile.Skill{Name: "observability"}, "", EN, "Observability", "Observability", ""},
 	}
 	for _, c := range cases {
-		if got := displayName(c.s, c.job); got != c.out {
-			t.Errorf("displayName(%s, %q) = %q, want %q", c.s.Name, c.job, got, c.out)
+		if got := displayName(c.s, c.job, c.lang); got != c.out {
+			t.Errorf("displayName(%s, %q, %s) = %q, want %q", c.s.Name, c.job, c.lang, got, c.out)
+		}
+		if got := skillItem(c.s, c.job, c.lang, c.category); got != c.item {
+			t.Errorf("skillItem(%s, %q, %s) = %q, want %q", c.s.Name, c.job, c.lang, got, c.item)
+		}
+	}
+}
+
+func TestCase(t *testing.T) {
+	for in, want := range map[string]string{"observabilidade": "Observabilidade", "gRPC": "gRPC", "k8s": "k8s", "REST": "REST"} {
+		if got := capItem(in); got != want {
+			t.Errorf("capItem(%q) = %q", in, got)
+		}
+	}
+	for in, want := range map[string]string{"Processamento assíncrono": "processamento assíncrono", "API versioning": "API versioning", "WhatsApp Business API": "WhatsApp Business API"} {
+		if got := lowerItem(in); got != want {
+			t.Errorf("lowerItem(%q) = %q", in, got)
 		}
 	}
 }

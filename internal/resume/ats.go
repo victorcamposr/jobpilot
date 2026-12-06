@@ -57,11 +57,16 @@ func jobTerms(vocab *match.Vocab, hits []match.Hit, jobText string, facts []prof
 	return out
 }
 
-// displayName is how the resume writes a profile skill: the job's spelling
-// when it is one of the skill's own names (never a dictionary alias the
-// profile does not list: "EKS" is not "Kubernetes"), with the long form of
-// an acronym spelled out once, "Amazon Web Services (AWS)".
-func displayName(s profile.Skill, jobForm string) string {
+// displayName is how the resume writes a profile skill in lang: its label
+// for the language ("Mensageria"), else the job's spelling when it is one of
+// the skill's own names (never a dictionary alias the profile does not list:
+// "EKS" is not "Kubernetes"), else its name, with the long form of an
+// acronym spelled out once, "Amazon Web Services (AWS)". A word that opens
+// with a lower-case letter gets a capital ("observabilidade").
+func displayName(s profile.Skill, jobForm string, lang Lang) string {
+	if l := s.Label(string(lang)); l != s.Name {
+		return capItem(l)
+	}
 	name := s.Name
 	if jobForm != "" && isSkillForm(&s, jobForm) {
 		name = jobForm
@@ -72,20 +77,85 @@ func displayName(s profile.Skill, jobForm string) string {
 					name = n
 				}
 			}
-			// A plain word from the prose ("integrações") opens with a
-			// capital in a skills list; "k8s" stays as written.
-			if !strings.ContainsAny(name, "0123456789") {
-				r := []rune(name)
-				r[0] = unicode.ToUpper(r[0])
-				name = string(r)
-			}
 		}
 	}
 	long, acr := acronymPair(s)
 	if acr != "" && (strings.EqualFold(name, long) || strings.EqualFold(name, acr)) {
 		return titleWords(long) + " (" + acr + ")"
 	}
-	return name
+	return capItem(name)
+}
+
+// skillItem is how the skills section lists a skill: displayName, followed
+// by the job's own spelling in parentheses when the label is another word
+// ("Arquitetura orientada a eventos (event-driven)"), so an ATS that looks
+// for the job's word still finds it. The parentheses are left out when the
+// job's word is the category heading itself.
+func skillItem(s profile.Skill, jobForm string, lang Lang, category string) string {
+	name := displayName(s, jobForm, lang)
+	if jobForm == "" || !isSkillForm(&s, jobForm) || sameWord(jobForm, name) || sameWord(jobForm, category) {
+		return name
+	}
+	if s.Label(string(lang)) == s.Name {
+		return name // no label: name already follows the job
+	}
+	return name + " (" + jobForm + ")"
+}
+
+// sameWord reports whether b already contains a, or the stem of a: the
+// first six letters, accents dropped ("integrações" and "Integração de
+// sistemas").
+func sameWord(a, b string) bool {
+	fa, fb := squeeze(foldASCII(a)), squeeze(foldASCII(b))
+	if fa == "" {
+		return true
+	}
+	if len(fa) > 6 {
+		fa = fa[:6]
+	}
+	return strings.Contains(fb, fa)
+}
+
+// capItem gives a capital to a list item that opens with a lower-case word
+// ("observabilidade"); names with a capital or a digit inside ("gRPC",
+// "k8s") stay as written.
+func capItem(s string) string {
+	s = strings.TrimSpace(s)
+	first, _, _ := strings.Cut(s, " ")
+	for _, r := range first {
+		if unicode.IsUpper(r) || unicode.IsDigit(r) {
+			return s
+		}
+	}
+	return capFirst(s)
+}
+
+// lowerItem puts the first letter of a concept in lower case for the middle
+// of a sentence, unless its first word is an acronym or a name ("API
+// versioning", "WhatsApp").
+func lowerItem(s string) string {
+	first, _, _ := strings.Cut(s, " ")
+	r := []rune(first)
+	if len(r) < 2 {
+		return s
+	}
+	for _, c := range r[1:] {
+		if unicode.IsUpper(c) || unicode.IsDigit(c) {
+			return s
+		}
+	}
+	all := []rune(s)
+	all[0] = unicode.ToLower(all[0])
+	return string(all)
+}
+
+// capFirst gives a capital to the first letter of s.
+func capFirst(s string) string {
+	r := []rune(s)
+	if len(r) > 0 && unicode.IsLower(r[0]) {
+		r[0] = unicode.ToUpper(r[0])
+	}
+	return string(r)
 }
 
 // acronymPair finds a long form and an acronym of the same skill, where the
@@ -252,19 +322,22 @@ func plain(s string) string { return strings.TrimSpace(plainReplacer.Replace(s))
 func (d *Doc) plainDoc() {
 	fix := func(bs []Bullet) {
 		for i := range bs {
-			bs[i].Text = plain(bs[i].Text)
+			bs[i].Text = capFirst(plain(bs[i].Text))
 		}
 	}
-	d.Headline = plain(d.Headline)
+	d.Headline = capFirst(plain(d.Headline))
+	for i := range d.Studying {
+		d.Studying[i] = capItem(plain(d.Studying[i]))
+	}
 	fix(d.Summary)
 	for i := range d.Skills {
 		for k := range d.Skills[i].Skills {
-			d.Skills[i].Skills[k] = plain(d.Skills[i].Skills[k])
+			d.Skills[i].Skills[k] = capItem(plain(d.Skills[i].Skills[k]))
 		}
 	}
 	for _, es := range [][]Entry{d.Experience, d.Projects} {
 		for i := range es {
-			es[i].Line = plain(es[i].Line)
+			es[i].Line = capFirst(plain(es[i].Line))
 			fix(es[i].Bullets)
 		}
 	}
