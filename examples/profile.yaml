@@ -3,10 +3,11 @@
 # Every fact has an id; later phases build the resume only from these facts.
 #
 # Languages: the plain fields (course, status, a language's name and level)
-# are written in Portuguese here; the *_en fields are used on English
-# resumes. Skills may set label_pt and label_en: a concept skill reads in the
-# resume's language ("Mensageria" / "Message queues"), a technology name
-# (Go, Docker) needs no label. Labels also count as aliases.
+# are written in Portuguese here; the *_en fields (course_en, status_en,
+# name_en, level_en, a role's title_en, a project's name_en) are used on
+# English resumes. Skills may set label_pt and label_en: a concept skill
+# reads in the resume's language ("Mensageria" / "Message queues"), a
+# technology name (Go, Docker) needs no label. Labels also count as aliases.
 name: Ana Example
 headline: Backend Engineer (Go)
 location: Belo Horizonte, Brazil

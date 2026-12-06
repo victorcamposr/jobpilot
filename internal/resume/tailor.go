@@ -449,8 +449,12 @@ func (t *tailor) build(doc *Doc) {
 }
 
 func (t *tailor) projectEntry(pr profile.Project) Entry {
+	title := pr.Name
+	if t.lang == EN && strings.TrimSpace(pr.NameEN) != "" {
+		title = pr.NameEN
+	}
 	return Entry{
-		ID: pr.ID, Title: pr.Name, Org: strings.Join(pr.Stack, ", "), URL: pr.URL,
+		ID: pr.ID, Title: title, Org: strings.Join(pr.Stack, ", "), URL: pr.URL,
 		Start: pr.Start, End: pr.End, Bullets: originals(t.pick(pr.Facts, maxBulletsProject)),
 	}
 }
@@ -583,9 +587,11 @@ func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 		name := jt.Name
 		if vt, ok := t.vocab.Term(jt.Name); ok && vt.Skill != nil {
 			name = t.display(*vt.Skill)
-			if vt.Skill.LabelPT != "" || vt.Skill.LabelEN != "" {
+			form := t.jobForm(*vt.Skill)
+			if vt.Skill.LabelPT != "" || vt.Skill.LabelEN != "" || (form != "" && form == strings.ToLower(form) && strings.EqualFold(name, form)) {
 				// A concept, not a product: lower case inside the
-				// sentence ("com processamento assíncrono").
+				// sentence ("com processamento assíncrono", "e
+				// criptografia").
 				name = lowerItem(name)
 			}
 		}

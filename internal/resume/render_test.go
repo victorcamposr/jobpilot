@@ -161,12 +161,13 @@ func TestPDFLint(t *testing.T) {
 // language; technology names do not change.
 func TestLanguageFields(t *testing.T) {
 	p := exampleProfile(t)
+	p.Projects[0].Name, p.Projects[0].NameEN = "Fila de tarefas", "Job queue"
 	for _, tc := range []struct {
 		lang Lang
 		want []string
 	}{
-		{PT, []string{"Ciência da Computação", "(concluído)", "Português (nativo)", "Desenvolvedora Python", "Microsserviços", "Docker"}},
-		{EN, []string{"Computer Science", "(completed)", "Portuguese (native)", "Python Developer", "Microservices", "Docker"}},
+		{PT, []string{"Ciência da Computação", "(concluído)", "Português (nativo)", "Desenvolvedora Python", "Microsserviços", "Docker", "Fila de tarefas"}},
+		{EN, []string{"Computer Science", "(completed)", "Portuguese (native)", "Python Developer", "Microservices", "Docker", "Job queue"}},
 	} {
 		d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: tc.lang})
 		if err != nil {

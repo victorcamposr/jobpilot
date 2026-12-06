@@ -100,7 +100,7 @@ below stays inside what the profile supports:
 - **Language.** A skill may carry `label_pt` and `label_en` (they also count as aliases): a concept reads in the
   resume's language ("Mensageria", "Message queues"), followed by the job's own word in parentheses when that is
   another word ("Arquitetura orientada a eventos (event-driven)"); technology names stay as they are. `course_en`,
-  `status_en`, a language's `name_en` and `level_en`, and a role's `title_en` are used on English resumes. Every
+  `status_en`, a language's `name_en` and `level_en`, a role's `title_en` and a project's `name_en` are used on English resumes. Every
   list item opens with a capital.
 - **Experience and projects**: every role with its best facts, plus the projects that match, plus one fact for each
   required term the chosen facts would otherwise miss.

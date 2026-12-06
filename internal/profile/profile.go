@@ -113,13 +113,15 @@ type Experience struct {
 }
 
 type Project struct {
-	ID    string   `yaml:"id"`
-	Name  string   `yaml:"name"`
-	URL   string   `yaml:"url"`
-	Stack []string `yaml:"stack"`
-	Start string   `yaml:"start"`
-	End   string   `yaml:"end"`
-	Facts []Fact   `yaml:"facts"`
+	ID   string `yaml:"id"`
+	Name string `yaml:"name"`
+	// NameEN is the name on an English resume; empty: Name.
+	NameEN string   `yaml:"name_en"`
+	URL    string   `yaml:"url"`
+	Stack  []string `yaml:"stack"`
+	Start  string   `yaml:"start"`
+	End    string   `yaml:"end"`
+	Facts  []Fact   `yaml:"facts"`
 }
 
 type Education struct {
