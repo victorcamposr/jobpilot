@@ -130,10 +130,12 @@ func TestWorkable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(jobs) != 3 {
-		t.Fatalf("got %d jobs", len(jobs))
+	// The fixture lists "Cloud DevOps Engineer" twice (Argentina and
+	// Brazil) with one shortcode: it is one job with both countries.
+	if len(jobs) != 2 {
+		t.Fatalf("got %d jobs, want 2", len(jobs))
 	}
-	if j := jobs[1]; j.Company != "Azumo" || !j.Remote || !slices.Contains(j.Countries, "Brazil") || j.PostedAt.IsZero() {
+	if j := jobs[0]; j.Company != "Azumo" || !j.Remote || !slices.Equal(j.Countries, []string{"Argentina", "Brazil"}) || j.PostedAt.IsZero() {
 		t.Fatalf("job: %+v", j)
 	}
 	for _, j := range jobs {

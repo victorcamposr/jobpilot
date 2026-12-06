@@ -73,12 +73,14 @@ func parseWorkable(body []byte, company string) ([]Job, error) {
 		name = displayName(company)
 	}
 	out := make([]Job, 0, len(resp.Jobs))
+	// The widget lists a job once per location, with the same shortcode:
+	// those entries become one job with every location.
+	seen := map[string]int{}
 	for _, raw := range resp.Jobs {
 		var j workableJob
 		if err := json.Unmarshal(raw, &j); err != nil {
 			return nil, fmt.Errorf("workable: %w", err)
 		}
-		desc := StripHTML(j.Description)
 		loc := joinNonEmpty(", ", j.City, j.State, j.Country)
 		hints := appendUnique(nil, j.Country)
 		for _, l := range j.Locations {
@@ -86,6 +88,15 @@ func parseWorkable(body []byte, company string) ([]Job, error) {
 				hints = appendUnique(hints, l.Country)
 			}
 		}
+		if i, dup := seen[j.Shortcode]; dup && j.Shortcode != "" {
+			out[i].Countries = appendUnique(out[i].Countries, hints...)
+			if !strings.Contains(out[i].Location, loc) {
+				out[i].Location = joinNonEmpty("; ", out[i].Location, loc)
+			}
+			continue
+		}
+		seen[j.Shortcode] = len(out)
+		desc := StripHTML(j.Description)
 		apply := j.URL
 		if apply == "" {
 			apply = j.Shortlink
