@@ -8,9 +8,12 @@
 //	jobpilot show <id> [--full]
 //	jobpilot gaps [--top N]
 //	jobpilot rescore
+//	jobpilot tailor <id> [--no-llm] [--lang pt|en] [--model m]
+//	jobpilot tailor --top N [--no-llm] [--lang pt|en] [--model m]
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
-// answers.yaml, companies.yaml and jobpilot.db.
+// answers.yaml, companies.yaml, settings.yaml (optional), jobpilot.db, and
+// out/<job-id>/ with the tailored resumes.
 package main
 
 import (
@@ -32,6 +35,9 @@ Usage:
   jobpilot show <id> [--full]                       one job: verdict, score breakdown and gaps
   jobpilot gaps [--top N]                           skills matched jobs ask for that you lack
   jobpilot rescore                                  score every stored job again (after editing the profile)
+  jobpilot tailor <id> [--no-llm] [--lang pt|en]    tailored resume (HTML, PDF, DOCX) and report in out/<id>/
+  jobpilot tailor --top N [--no-llm] [--lang pt|en] the same for the N best jobs not applied to yet
+                                                    (--model m overrides the LLM model of settings.yaml)
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -67,6 +73,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdGaps(ctx, rest, out)
 	case "rescore":
 		return cmdRescore(ctx, rest, out)
+	case "tailor":
+		return cmdTailor(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)

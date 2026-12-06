@@ -28,6 +28,7 @@ type env struct {
 	dir     string
 	store   *store.Store
 	matcher *match.Matcher
+	profile *profile.Profile
 }
 
 func openEnv(ctx context.Context) (*env, error) {
@@ -46,7 +47,7 @@ func openEnv(ctx context.Context) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &env{dir: dir, store: st, matcher: match.New(p, a)}, nil
+	return &env{dir: dir, store: st, matcher: match.New(p, a), profile: p}, nil
 }
 
 // rescore evaluates the given jobs and stores the results.

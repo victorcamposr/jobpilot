@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorcamposr/jobpilot/internal/llm"
+	"github.com/victorcamposr/jobpilot/internal/resume"
 	"github.com/victorcamposr/jobpilot/internal/source"
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
@@ -85,7 +87,7 @@ func TestCommands(t *testing.T) {
 func TestErrors(t *testing.T) {
 	setup(t)
 	var buf bytes.Buffer
-	for _, args := range [][]string{{"bogus"}, {"show"}, {"show", "99"}, {"list", "--status", "nope"}, {"fetch", "--source", "nope"}} {
+	for _, args := range [][]string{{"bogus"}, {"show"}, {"show", "99"}, {"list", "--status", "nope"}, {"fetch", "--source", "nope"}, {"tailor"}, {"tailor", "1", "--lang", "fr"}} {
 		if err := run(context.Background(), args, &buf); err == nil {
 			t.Errorf("jobpilot %v: want an error", args)
 		}
@@ -97,5 +99,49 @@ func TestMissingProfile(t *testing.T) {
 	err := run(context.Background(), []string{"list"}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "examples/profile.yaml") {
 		t.Fatalf("want a hint to copy the examples, got %v", err)
+	}
+}
+
+func TestTailor(t *testing.T) {
+	if _, err := resume.FindBrowser(); err != nil {
+		t.Skip(err)
+	}
+	setup(t)
+	runOut(t, "rescore")
+	fake := &llm.Fake{Reply: `{"headline": "Backend Engineer (Go)",
+		"summary": [{"text": "Construí em Go o serviço de liquidação que paga os lojistas toda noite.", "fact_ids": ["acme-payments"]}],
+		"entries": [{"id": "acme", "bullets": [
+			{"text": "Construí em Go o serviço de liquidação que paga os lojistas toda noite.", "fact_ids": ["acme-payments"]},
+			{"text": "Reduzi a latência p99 com Kafka de 800 ms para 120 ms.", "fact_ids": ["acme-latency"]}]}]}`}
+	prev := newProvider
+	newProvider = func(llm.Config) (llm.Provider, string, error) { return fake, "fake", nil }
+	t.Cleanup(func() { newProvider = prev })
+
+	out := runOut(t, "tailor", "--top", "5")
+	if !strings.Contains(out, "#1 ") || !strings.Contains(out, "pt llm | 1 refused") || strings.Contains(out, "#2 ") {
+		t.Fatalf("tailor: %s", out)
+	}
+	dir := filepath.Join(os.Getenv("JOBPILOT_HOME"), "out", "1")
+	for _, f := range []string{"resume.html", "resume.pdf", "resume.docx", "report.md"} {
+		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() == 0 {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+	report, _ := os.ReadFile(filepath.Join(dir, "report.md"))
+	for _, want := range []string{"names Kafka", "pdf: pass", "docx: pass", "Gaps (the profile lacks them): Terraform"} {
+		if !strings.Contains(string(report), want) {
+			t.Errorf("report lacks %q:\n%s", want, report)
+		}
+	}
+	if out := runOut(t, "list", "--status", "tailored"); !strings.Contains(out, "Desenvolvedor Go Pleno") {
+		t.Errorf("status not tailored: %s", out)
+	}
+	if len(fake.Calls()) != 1 || !strings.Contains(fake.Calls()[0].Prompt, "acme-payments") {
+		t.Errorf("LLM calls: %d", len(fake.Calls()))
+	}
+	// Deterministic mode makes no LLM call.
+	runOut(t, "tailor", "1", "--no-llm")
+	if len(fake.Calls()) != 1 {
+		t.Errorf("--no-llm called the LLM")
 	}
 }

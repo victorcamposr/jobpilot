@@ -3,17 +3,18 @@
 [![ci](https://github.com/victorcamposr/jobpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/victorcamposr/jobpilot/actions/workflows/ci.yml)
 
 A personal job-search pipeline in Go. It finds remote Go jobs on public job boards and applicant tracking systems,
-filters and scores them against a profile of verified facts, and tells you which skills the jobs ask for that you
-do not have yet. Later phases render a tailored resume per job and apply through a real browser
-(see [docs/PLAN.md](docs/PLAN.md)).
+filters and scores them against a profile of verified facts, tells you which skills the jobs ask for that you
+do not have yet, and renders a resume tailored to each job from those facts only. Later phases apply through a real
+browser (see [docs/PLAN.md](docs/PLAN.md)).
 
-**Status: phase 1 of 5.** Sources, store, matching and the `fetch`, `list`, `show` and `gaps` commands work. Resume
-tailoring, applying and scheduling are not built yet.
+**Status: phase 2 of 5.** Sources, store, matching, resume tailoring and the `fetch`, `list`, `show`, `gaps` and
+`tailor` commands work. Applying and scheduling are not built yet.
 
 ## Principles
 
-1. **Truth only.** Everything jobpilot says about you comes from `profile.yaml`, a list of facts with ids. Later
-   phases may select, reorder and rephrase facts, never add a claim. Skills you are still learning are marked
+1. **Truth only.** Everything jobpilot says about you comes from `profile.yaml`, a list of facts with ids. The
+   tailoring step may select, reorder and rephrase facts, never add a claim: a validator checks every generated
+   sentence against the facts it cites. Skills you are still learning are marked
    `studying` and never count as experience.
 2. **Data stays out of Git.** Profile, answers, database and anything generated live in the data dir
    (`JOBPILOT_HOME`, default `~/.jobpilot`). The repository ships only fake data in `examples/`.
@@ -39,6 +40,8 @@ jobpilot list --all       # rejected jobs too, with the reason
 jobpilot show 42          # verdict, Go evidence, score breakdown, gaps, description
 jobpilot gaps             # skills the matched jobs ask for that your profile lacks
 jobpilot rescore          # after editing profile.yaml
+jobpilot tailor 42        # resume.html, resume.pdf, resume.docx and report.md in out/42/
+jobpilot tailor --top 3   # the three best jobs not applied to yet
 ```
 
 `GITHUB_TOKEN` (optional) raises the GitHub API limit for the backend-br source.
@@ -77,6 +80,31 @@ and a hash of the normalized company and title merges the same opening posted on
 - **Gaps.** Technologies from a curated dictionary ([techdict.go](internal/match/techdict.go)) that the job names
   and your profile lacks. `jobpilot gaps` counts them over all matched jobs: a study list.
 
+## Resume
+
+`jobpilot tailor` ranks your facts by the weight of the job's technologies they cover and builds a one-page resume
+in the job's language (`--lang pt|en` to force it): headline, summary, skill groups with the job's skills first,
+a "currently learning" line only for the `studying` skills the job asks for, the best bullets of every role, and
+the projects that match. Each bullet keeps the ids of the facts it came from.
+
+- **LLM mode (default).** The selected facts, your skills and the job text (nothing else) go to the
+  [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) in print mode, with no tools and your existing
+  login; jobpilot reads no API key. The model rephrases and translates the facts to echo the job's wording and
+  answers JSON with the fact ids of every sentence. Model and timeout live in `settings.yaml`
+  ([example](examples/settings.yaml)); `--model` overrides them.
+- **Deterministic mode (`--no-llm`).** Original fact texts, selected and reordered; nothing is translated.
+- **Validator.** A generated sentence is refused, and its facts fall back to their original text, when it cites no
+  valid fact or a fact of another role, names a technology or a number its facts do not have, uses a seniority or
+  credential word they do not back (senior, lead, specialist, certified, expert), or claims a `studying` skill in
+  the summary. `report.md` lists every refusal.
+- **Outputs.** HTML (one column, standard headings, MM/YYYY dates next to each role, contact in the body, no tables
+  or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one), and a plain DOCX for the ATSs
+  that parse Word better.
+- **ATS lint.** The PDF text (read back with [ledongthuc/pdf](https://github.com/ledongthuc/pdf)) and the DOCX text
+  must contain your name, email, every heading in order, every title with its dates, and fit in two pages. A failed
+  lint fails the command and leaves the job's status alone; a passing one marks it `tailored`. The report also
+  lists which of the job's keywords the resume names.
+
 ## Layout
 
 ```
@@ -85,7 +113,9 @@ internal/profile/   profile.yaml and answers.yaml: schema, loader, validation
 internal/source/    Source interface, HTTP client, one file per board
 internal/store/     SQLite schema and migrations: jobs, scores, applications, events, source_calls
 internal/match/     filter, Go detection, score, gaps, tech dictionary
-examples/           fake profile, answers and a starter company list
+internal/llm/       Provider interface, Claude Code CLI provider, fake for tests
+internal/resume/    tailoring, fact validator, HTML/PDF/DOCX rendering, ATS lint, report
+examples/           fake profile, answers, settings and a starter company list
 ```
 
 ## License
