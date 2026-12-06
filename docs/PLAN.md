@@ -85,7 +85,19 @@ handles best.
 `jobpilot login <platform>` opens a visible browser on the private profile
 once, so the user signs in by hand. After that the engine runs headless.
 
-Adapters, in this order: Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply.
+Adapters, in this order: Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply,
+then the Brazilian and LatAm boards (Indeed, Glassdoor, Catho, InfoJobs,
+Vagas.com, Programathor, GeekHunter, Trampos, Remotar, Revelo, BairesDev,
+Wellfound), Workable, SmartRecruiters, Recruitee, Breezy, Teamtailor, Solides,
+Pandapé and Kenoby-style hosted forms. A board that also lists jobs adds a
+browser search source. A job whose apply button leads elsewhere is handed to the
+adapter of the destination ATS. A form with no adapter falls back to a generic
+filler that maps visible labels to answers; it runs in dry run until it proves
+itself on that host.
+
+Accounts: the engine reuses the sessions of the user's browser profile copy.
+A board without a session can have its account created by the engine with the
+profile data; the verification email is read through the same browser session.
 Each adapter maps the form fields to `answers.yaml` (name, contact, years of
 Go, notice period, work authorization, salary). An unknown question goes to the
 LLM with the profile facts only; if the answer is not grounded in a fact, the
