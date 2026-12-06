@@ -29,7 +29,7 @@ func (WinCred) Get(site string) (Credential, error) {
 		}
 		return Credential{}, fmt.Errorf("%s: read the credential: %w", site, err)
 	}
-	return Credential{Site: site, User: c.UserName, Password: string(c.CredentialBlob)}, nil
+	return Credential{Site: site, User: c.UserName, Password: DecodeBlob(c.CredentialBlob)}, nil
 }
 
 func (WinCred) Set(c Credential) error {
@@ -38,7 +38,7 @@ func (WinCred) Set(c Credential) error {
 	}
 	g := wincred.NewGenericCredential(Target(c.Site))
 	g.UserName = c.User
-	g.CredentialBlob = []byte(c.Password)
+	g.CredentialBlob = EncodeBlob(c.Password)
 	g.Persist = wincred.PersistLocalMachine
 	g.Comment = "jobpilot sign-in"
 	if err := g.Write(); err != nil {

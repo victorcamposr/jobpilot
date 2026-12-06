@@ -133,3 +133,19 @@ func TestValidSite(t *testing.T) {
 		}
 	}
 }
+
+func TestBlob(t *testing.T) {
+	for _, p := range []string{"abcd", "Senha-ç@2024!", "x"} {
+		if got := DecodeBlob(EncodeBlob(p)); got != p {
+			t.Errorf("UTF-16 round trip of %q = %q", p, got)
+		}
+	}
+	// A blob written as UTF-8 by another tool still reads.
+	if got := DecodeBlob([]byte("abcd")); got != "abcd" {
+		t.Errorf("UTF-8 blob = %q", got)
+	}
+	// cmdkey style with a trailing NUL.
+	if got := DecodeBlob(append(EncodeBlob("pw"), 0, 0)); got != "pw" {
+		t.Errorf("trailing NUL = %q", got)
+	}
+}
