@@ -3,6 +3,7 @@ package match
 import (
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/victorcamposr/jobpilot/internal/profile"
 )
@@ -31,6 +32,58 @@ func (t *VocabTerm) InProse(text string) bool {
 		return strictGoRe.MatchString(text)
 	}
 	return t.in(text)
+}
+
+var golangWordRe = regexp.MustCompile(`(?i)golang`)
+
+// Locate finds the term in a job posting and returns the spelling the job
+// uses ("Golang", "microsserviços", "RESTful") and the byte offset of its
+// first appearance. ok is false when the job does not name it.
+func (t *VocabTerm) Locate(text string) (form string, pos int, ok bool) {
+	if t.isGo {
+		if !t.in(text) {
+			return "", 0, false
+		}
+		if loc := golangWordRe.FindStringIndex(text); loc != nil {
+			return "Golang", loc[0], true
+		}
+		if i := strings.Index(text, "Go"); i >= 0 {
+			return "Go", i, true
+		}
+		return "Go", 0, true
+	}
+	pos = -1
+	for _, re := range t.res {
+		m := re.FindStringSubmatchIndex(text)
+		if len(m) < 4 {
+			continue
+		}
+		if pos < 0 || m[2] < pos {
+			pos, form = m[2], text[m[2]:m[3]]
+		}
+	}
+	if pos < 0 {
+		return "", 0, false
+	}
+	return form, pos, true
+}
+
+// Forms returns every spelling of the term found in resume text (see
+// InProse), in order of appearance.
+func (t *VocabTerm) Forms(text string) []string {
+	var out []string
+	if t.isGo {
+		for _, m := range strictGoRe.FindAllString(text, -1) {
+			out = append(out, strings.TrimFunc(m, func(r rune) bool { return !unicode.IsLetter(r) }))
+		}
+		return out
+	}
+	for _, re := range t.res {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			out = append(out, m[1])
+		}
+	}
+	return out
 }
 
 // Vocab is the set of technologies recognized for one profile: the tech

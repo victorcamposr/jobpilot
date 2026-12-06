@@ -125,7 +125,7 @@ func newTerm(name string, aliases []string, caseSensitive bool) term {
 		pat := regexp.QuoteMeta(a)
 		pat = strings.ReplaceAll(pat, `\ `, `[\s-]+`)
 		pat = strings.ReplaceAll(pat, " ", `[\s-]+`)
-		re := regexp.MustCompile(flags + `(?:^|[^` + wordChar + `])` + pat + `(?:$|[^` + wordChar + `])`)
+		re := regexp.MustCompile(flags + `(?:^|[^` + wordChar + `])(` + pat + `)(?:$|[^` + wordChar + `])`)
 		t.res = append(t.res, re)
 	}
 	return t
