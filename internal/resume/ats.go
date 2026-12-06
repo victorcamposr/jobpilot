@@ -72,6 +72,13 @@ func displayName(s profile.Skill, jobForm string) string {
 					name = n
 				}
 			}
+			// A plain word from the prose ("integrações") opens with a
+			// capital in a skills list; "k8s" stays as written.
+			if !strings.ContainsAny(name, "0123456789") {
+				r := []rune(name)
+				r[0] = unicode.ToUpper(r[0])
+				name = string(r)
+			}
 		}
 	}
 	long, acr := acronymPair(s)

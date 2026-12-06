@@ -69,6 +69,7 @@ func TestDisplayName(t *testing.T) {
 		{dlq, "DLQ", "Dead Letter Queue (DLQ)"},
 		{k8s, "EKS", "Kubernetes"},
 		{k8s, "k8s", "k8s"},
+		{profile.Skill{Name: "Systems integration", Aliases: []string{"integrações"}}, "integrações", "Integrações"},
 	}
 	for _, c := range cases {
 		if got := displayName(c.s, c.job); got != c.out {

@@ -315,7 +315,12 @@ func (t *tailor) build(doc *Doc) {
 		})
 		sg := SkillGroup{Label: g.label}
 		for _, s := range g.skills {
-			sg.Skills = append(sg.Skills, t.display(s))
+			name := t.display(s)
+			if strings.EqualFold(name, g.label) {
+				// "Observabilidade: Observabilidade" reads as a mistake.
+				name = s.Name
+			}
+			sg.Skills = append(sg.Skills, name)
 			if jobPos(s) > 0 {
 				sg.Matched++
 			}
