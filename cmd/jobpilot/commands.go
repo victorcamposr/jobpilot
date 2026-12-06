@@ -1,0 +1,414 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"text/tabwriter"
+	"time"
+
+	"github.com/victorcamposr/jobpilot/internal/match"
+	"github.com/victorcamposr/jobpilot/internal/profile"
+	"github.com/victorcamposr/jobpilot/internal/source"
+	"github.com/victorcamposr/jobpilot/internal/store"
+)
+
+var profileHome = profile.Home
+
+// env holds what most commands need.
+type env struct {
+	dir     string
+	store   *store.Store
+	matcher *match.Matcher
+}
+
+func openEnv(ctx context.Context) (*env, error) {
+	dir, err := home()
+	if err != nil {
+		return nil, err
+	}
+	p, a, err := profile.Load(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w\ncopy examples/profile.yaml and examples/answers.yaml to %s and edit them", err, dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.Open(ctx, dbPath(dir))
+	if err != nil {
+		return nil, err
+	}
+	return &env{dir: dir, store: st, matcher: match.New(p, a)}, nil
+}
+
+// rescore evaluates the given jobs and stores the results.
+func (e *env) rescore(ctx context.Context, jobs []store.JobRecord) (map[int64]match.Result, error) {
+	out := make(map[int64]match.Result, len(jobs))
+	for _, j := range jobs {
+		r := e.matcher.Evaluate(j.Job)
+		detail, err := json.Marshal(r)
+		if err != nil {
+			return nil, err
+		}
+		if err := e.store.SaveScore(ctx, store.Score{
+			JobID: j.ID, Passed: r.Passed, Reason: r.Reason, Score: r.Score, Detail: detail, Gaps: r.GapTerms(),
+		}); err != nil {
+			return nil, err
+		}
+		out[j.ID] = r
+	}
+	return out, nil
+}
+
+type fetchResult struct {
+	src   source.Source
+	jobs  []source.Job
+	err   error
+	start time.Time
+	took  time.Duration
+}
+
+func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
+	fs := newFlags("fetch")
+	only := fs.String("source", "", "fetch only this source")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+
+	companies, err := source.LoadCompanies(filepath.Join(e.dir, "companies.yaml"))
+	if err != nil {
+		return err
+	}
+	all := source.All(source.Config{
+		Client:      source.NewClient(),
+		Companies:   companies,
+		GitHubToken: os.Getenv("GITHUB_TOKEN"),
+		Calls:       e.store,
+	})
+	var srcs []source.Source
+	var names []string
+	for _, s := range all {
+		names = append(names, s.Name())
+		if *only == "" || s.Name() == *only {
+			srcs = append(srcs, s)
+		}
+	}
+	if len(srcs) == 0 {
+		return fmt.Errorf("unknown source %q; sources: %s", *only, strings.Join(names, ", "))
+	}
+
+	// Sources talk to different hosts, so they run in parallel; the client
+	// spaces calls to the same host.
+	results := make([]fetchResult, len(srcs))
+	var wg sync.WaitGroup
+	for i, s := range srcs {
+		wg.Go(func() {
+			start := time.Now()
+			jobs, err := s.Fetch(ctx)
+			results[i] = fetchResult{src: s, jobs: jobs, err: err, start: start, took: time.Since(start)}
+		})
+	}
+	wg.Wait()
+
+	ids := map[string][]int64{}
+	created := map[string]int{}
+	for _, r := range results {
+		name := r.src.Name()
+		status := "ok"
+		switch {
+		case errors.Is(r.err, source.ErrQuota):
+			status = "skipped"
+		case r.err != nil && len(r.jobs) > 0:
+			status = "partial"
+		case r.err != nil:
+			status = "error"
+		}
+		errText := ""
+		if r.err != nil {
+			errText = r.err.Error()
+		}
+		if err := e.store.RecordCall(ctx, name, r.start, status, len(r.jobs), errText); err != nil {
+			return err
+		}
+		for _, j := range r.jobs {
+			id, isNew, err := e.store.UpsertJob(ctx, j)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: skip job %s: %v\n", name, j.ExternalID, err)
+				continue
+			}
+			ids[name] = append(ids[name], id)
+			if isNew {
+				created[name]++
+			}
+		}
+	}
+
+	jobs, err := e.store.Jobs(ctx)
+	if err != nil {
+		return err
+	}
+	scores, err := e.rescore(ctx, jobs)
+	if err != nil {
+		return err
+	}
+
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "SOURCE\tFETCHED\tNEW\tPASSED\tTIME\tSTATUS")
+	var tf, tn, tp int
+	for _, r := range results {
+		name := r.src.Name()
+		passed := 0
+		seen := map[int64]bool{}
+		for _, id := range ids[name] {
+			if !seen[id] && scores[id].Passed {
+				passed++
+			}
+			seen[id] = true
+		}
+		status := "ok"
+		if r.err != nil {
+			status = firstLine(r.err.Error(), 90)
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\t%s\n", name, len(r.jobs), created[name], passed, r.took.Round(100*time.Millisecond), status)
+		tf, tn, tp = tf+len(r.jobs), tn+created[name], tp+passed
+	}
+	fmt.Fprintf(tw, "total\t%d\t%d\t%d\t\t\n", tf, tn, tp)
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	total := 0
+	for _, r := range scores {
+		if r.Passed {
+			total++
+		}
+	}
+	fmt.Fprintf(out, "\n%d jobs stored, %d pass the filter. Next: jobpilot list\n", len(jobs), total)
+	return nil
+}
+
+func cmdRescore(ctx context.Context, args []string, out io.Writer) error {
+	if err := newFlags("rescore").Parse(args); err != nil {
+		return err
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+	jobs, err := e.store.Jobs(ctx)
+	if err != nil {
+		return err
+	}
+	scores, err := e.rescore(ctx, jobs)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, r := range scores {
+		if r.Passed {
+			n++
+		}
+	}
+	fmt.Fprintf(out, "%d jobs scored, %d pass the filter\n", len(jobs), n)
+	return nil
+}
+
+func cmdList(ctx context.Context, args []string, out io.Writer) error {
+	fs := newFlags("list")
+	minScore := fs.Int("min-score", 0, "hide jobs scoring below N")
+	status := fs.String("status", "", "only this application status (new, skipped, tailored, needs_input, applied, failed, paused)")
+	all := fs.Bool("all", false, "include jobs that failed the filter, with the reason")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *status != "" && !store.Status(*status).Valid() {
+		return fmt.Errorf("unknown status %q", *status)
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+	rows, err := e.store.List(ctx, store.ListFilter{MinScore: *minScore, Status: store.Status(*status), All: *all})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(out, "no jobs; run jobpilot fetch first, or try --all")
+		return nil
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	header := "ID\tSCORE\tSTATUS\tCOMPANY\tTITLE\tSOURCE\tPOSTED"
+	if *all {
+		header += "\tREASON"
+	}
+	fmt.Fprintln(tw, header)
+	for _, r := range rows {
+		posted := ""
+		if !r.PostedAt.IsZero() {
+			posted = r.PostedAt.Format("2006-01-02")
+		}
+		line := fmt.Sprintf("%d\t%d\t%s\t%s\t%s\t%s\t%s", r.ID, r.Score, r.Status, cut(r.Company, 24), cut(r.Title, 60), r.Source, posted)
+		if *all {
+			line += "\t" + r.Reason
+		}
+		fmt.Fprintln(tw, line)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "\n%d jobs\n", len(rows))
+	return nil
+}
+
+func cmdShow(ctx context.Context, args []string, out io.Writer) error {
+	fs := newFlags("show")
+	full := fs.Bool("full", false, "print the whole description")
+	// Accept the id before or after the flags.
+	var idArg string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		idArg, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if idArg == "" && fs.NArg() > 0 {
+		idArg = fs.Arg(0)
+	}
+	id, err := strconv.ParseInt(idArg, 10, 64)
+	if err != nil {
+		return fmt.Errorf("show needs a job id: %w", errUsage)
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+	j, err := e.store.Job(ctx, id)
+	if err != nil {
+		return err
+	}
+	// Score with the current profile, so an edited profile shows at once.
+	r := e.matcher.Evaluate(j.Job)
+
+	fmt.Fprintf(out, "#%d %s\n%s\n\n", j.ID, j.Title, j.Company)
+	kv := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	row := func(k, v string) {
+		if v != "" {
+			fmt.Fprintf(kv, "%s\t%s\n", k, v)
+		}
+	}
+	row("Location", j.Location)
+	row("Remote", strconv.FormatBool(j.Remote))
+	row("Region hints", strings.Join(j.Countries, ", "))
+	row("Sources", strings.Join(j.Sources, ", "))
+	row("Apply", j.ApplyURL)
+	if !j.PostedAt.IsZero() {
+		row("Posted", j.PostedAt.Format("2006-01-02"))
+	}
+	row("Salary", j.Salary)
+	row("Contract", j.Contract)
+	row("Tags", strings.Join(j.Tags, ", "))
+	verdict := "passes the filter"
+	if !r.Passed {
+		verdict = "rejected: " + r.Reason
+	}
+	row("Verdict", verdict)
+	row("Go", r.GoEvidence)
+	row("Notes", strings.Join(r.Notes, "; "))
+	row("Score", strconv.Itoa(r.Score)+"/100")
+	if err := kv.Flush(); err != nil {
+		return err
+	}
+
+	if len(r.Hits) > 0 {
+		fmt.Fprintln(out, "\nScore breakdown")
+		tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(tw, "  TERM\tSECTION\tWEIGHT\tYOU\tCREDIT")
+		for _, h := range r.Hits {
+			you := string(h.Evidence)
+			if you == "" {
+				you = "-"
+			}
+			fmt.Fprintf(tw, "  %s\t%s\t%.2f\t%s\t%.2f\n", h.Term, h.Section, h.Weight, you, h.Credit)
+		}
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+	}
+	if len(r.Gaps) > 0 {
+		var g []string
+		for _, x := range r.Gaps {
+			g = append(g, x.Term+" ("+x.Section+")")
+		}
+		fmt.Fprintf(out, "\nGaps: %s\n", strings.Join(g, ", "))
+	}
+	desc := j.Description
+	if !*full {
+		if rs := []rune(desc); len(rs) > 1500 {
+			desc = string(rs[:1500]) + "\n[...] (--full for the rest)"
+		}
+	}
+	fmt.Fprintf(out, "\nDescription\n%s\n", desc)
+	return nil
+}
+
+func cmdGaps(ctx context.Context, args []string, out io.Writer) error {
+	fs := newFlags("gaps")
+	top := fs.Int("top", 30, "show the N most frequent gaps")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+	gaps, jobs, err := e.store.GapCounts(ctx)
+	if err != nil {
+		return err
+	}
+	if jobs == 0 {
+		fmt.Fprintln(out, "no matched jobs yet; run jobpilot fetch first")
+		return nil
+	}
+	sort.SliceStable(gaps, func(i, k int) bool { return gaps[i].Jobs > gaps[k].Jobs })
+	if *top > 0 && len(gaps) > *top {
+		gaps = gaps[:*top]
+	}
+	fmt.Fprintf(out, "Skills asked by the %d matched jobs that your profile lacks:\n\n", jobs)
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "SKILL\tJOBS\tSHARE")
+	for _, g := range gaps {
+		fmt.Fprintf(tw, "%s\t%d\t%d%%\n", g.Term, g.Jobs, (100*g.Jobs+jobs/2)/jobs)
+	}
+	return tw.Flush()
+}
+
+func cut(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func firstLine(s string, n int) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i] + " (+more)"
+	}
+	return cut(s, n)
+}

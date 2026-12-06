@@ -1,0 +1,93 @@
+// Command jobpilot finds remote Go jobs, scores them against a profile of
+// verified facts and keeps them in a local SQLite database.
+//
+// Usage:
+//
+//	jobpilot fetch [--source name]
+//	jobpilot list [--min-score N] [--status s] [--all]
+//	jobpilot show <id> [--full]
+//	jobpilot gaps [--top N]
+//	jobpilot rescore
+//
+// Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
+// answers.yaml, companies.yaml and jobpilot.db.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+)
+
+const usage = `jobpilot finds remote Go jobs and scores them against your profile.
+
+Usage:
+  jobpilot fetch [--source name]                    fetch every source (or one) and score the jobs
+  jobpilot list [--min-score N] [--status s] [--all] list scored jobs, best first
+  jobpilot show <id> [--full]                       one job: verdict, score breakdown and gaps
+  jobpilot gaps [--top N]                           skills matched jobs ask for that you lack
+  jobpilot rescore                                  score every stored job again (after editing the profile)
+
+Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "jobpilot:", err)
+		os.Exit(1)
+	}
+}
+
+var errUsage = errors.New("see jobpilot help")
+
+func run(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 0 {
+		fmt.Fprint(out, usage)
+		return nil
+	}
+	cmd, rest := args[0], args[1:]
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Fprint(out, usage)
+		return nil
+	case "fetch":
+		return cmdFetch(ctx, rest, out)
+	case "list":
+		return cmdList(ctx, rest, out)
+	case "show":
+		return cmdShow(ctx, rest, out)
+	case "gaps":
+		return cmdGaps(ctx, rest, out)
+	case "rescore":
+		return cmdRescore(ctx, rest, out)
+	}
+	fmt.Fprint(os.Stderr, usage)
+	return fmt.Errorf("unknown command %q", cmd)
+}
+
+func newFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	return fs
+}
+
+// home returns the data dir, creating it if needed.
+func home() (string, error) {
+	dir, err := profileHome()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return dir, nil
+}
+
+func dbPath(dir string) string { return filepath.Join(dir, "jobpilot.db") }
