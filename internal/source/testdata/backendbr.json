@@ -1,0 +1,137 @@
+[
+ {
+  "id": 6042040473,
+  "number": 12484,
+  "title": "[Híbrido] Sr Software Engineer - Stealth",
+  "html_url": "https://github.com/backend-br/vagas/issues/12484",
+  "state": "open",
+  "created_at": "2026-10-26T14:47:20Z",
+  "body": "### Sobre a empresa\n\nOportunidade em uma startup ainda em stealth, com foco em backend e construção de produtos com IA. A posição tem bastante autonomia, proximidade com os fundadores e impacto direto nas decisões técnicas e de produto.\n\n### Site da empresa\n\nhttps://forms.gle/45hRpfEdqzKRGYAY6\n\n### Descrição da vaga\n\nPrincipais responsabilidades:\n\n• Participar das decisões de arquitetura, modelagem de dados e desenho de sistemas;\n• Desenvolver o core do produto;\n• Construir uma infraestrutura segura e escalável;\n• Contribuir para a estratégia de produto e priorização do roadmap;\n• Conversar com clientes para entender necessidades e validar soluções;\n• Apoiar a contratação e a mentoria de engenheiros.\n\n\n### Requisitos\n\nPerfil buscado:\n\n• Forte experiência em backend e conhecimentos de frontend;\n• Experiência em startups ou empresas de tecnologia;\n• Vivência prática construindo soluções com IA;\n• Visão de produto e negócio;\n• Autonomia para lidar com desafios abertos e prioridades em evolução.\n\nExperiência na construção de produtos do zero, o chamado 0 → 1, será um diferencial.\n\nStack: Go, Next.js e AWS. Experiência prévia nessas tecnologias não é obrigatória.\n\n📍 Modelo híbrido: terças e quintas-feiras no escritório, na Vila Madalena, em São Paulo.\n📄 Contratação PJ.\n\n### Benefícios\n\n🏥 Plano de saúde e férias anuais.\n\n### Faixa salarial\n\n_No response_\n\n### Nível\n\nSênior\n\n### Regime de contratação\n\nPJ\n\n### Modelo de trabalho\n\nHíbrido\n\n### Localização\n\nSão Paulo\n\n### Como se candidatar\n\nEnvie seu CV no formulário https://forms.gle/45hRpfEdqzKRGYAY6\n\n### Confirmações\n\n- [x] Esta issue contém uma única vaga.\n- [x] A vaga é para backend (ou fullstack com foco em backend).\n- [x] Não é vaga de treinamento de IA, anotação de dados ou avaliação de modelos.",
+  "user": {
+   "login": "example-user"
+  },
+  "labels": [
+   {
+    "name": "PJ"
+   },
+   {
+    "name": "Sênior"
+   },
+   {
+    "name": "Go"
+   },
+   {
+    "name": "AWS"
+   },
+   {
+    "name": "Híbrido"
+   },
+   {
+    "name": "verificada"
+   }
+  ]
+ },
+ {
+  "id": 5945522052,
+  "number": 12475,
+  "title": "[Híbrido / São Paulo, Brasil] Engenheiro de Software Backend Sênior (Híbrido, São Paulo) na Coodesh",
+  "html_url": "https://github.com/backend-br/vagas/issues/12475",
+  "state": "open",
+  "created_at": "2026-10-20T16:31:08Z",
+  "body": "## Descrição da vaga: \nEsta é uma vaga de um parceiro da plataforma Coodesh, ao candidatar-se você terá acesso as informações completas sobre a empresa e benefícios.\n\n\nFique atento ao redirecionamento que vai te levar para uma url [https://coodesh.com](https://coodesh.com/jobs/engenharia-de-software-backend-senior-hibrido-sao-paulo-231806636?utm_source=github&utm_medium=backend-br-vagas&modal=open) para realizar a candidatura. 👋\nEmpresas parceiras da Coodesh, de scale-ups a grandes companhias de tecnologia, estão buscando pessoas engenheiras de backend para construir sistemas que atendem milhões de usuários. Você vai trabalhar em times de produto com autonomia técnica, código revisado por pares e decisões guiadas por dados.\r\n\r\n \r\n\r\n### O que você vai fazer\r\n\r\n*   Projetar, desenvolver e manter serviços e APIs com foco em escalabilidade, confiabilidade e segurança.\r\n    \r\n*   Participar de decisões de arquitetura e de design de sistemas distribuídos.\r\n    \r\n*   Escrever testes automatizados e revisar código de outras pessoas do time.\r\n    \r\n*   Investigar e resolver problemas em produção, usando métricas, logs e rastreamento.\r\n    \r\n*   Colaborar com produto, design e outras engenharias para entregar valor de forma incremental.\r\n    \r\n\r\n \r\n\r\n### Como funciona pela Coodesh\r\n\r\n1.  Crie sua conta e complete seu perfil com LinkedIn ou currículo.\r\n    \r\n2.  Faça o Assessment da vaga\r\n    \r\n3.  Com o perfil validado por assessment, uma pessoa especialista Coodesh vai fazer uma verificação. A pessoa especialista apresenta a você aos processos de empresas parceiras que combinam com o seu perfil.\r\n    \r\n\r\n \r\n\r\n### Seu Assessment\r\n\r\n*   Até 30 minutos, em dois blocos:\r\n    \r\n    *   Julgar e Escolher\r\n        \r\n    *   Planejar e Fazer\r\n        \r\n\r\nA avaliação tem recursos de integridade/proctoring.\r\n\r\n*   Assessment com nota superior a 70% gera certificado com validade de 1 ano.\n## Coodesh Experts: \n Crie seu perfil, mostre o que você sabe fazer em uma avaliação de até 30 minutos e conte com um especialista da Coodesh para chegar às empresas que estão contratando.\r\n\r\n<p>&nbsp;</p>\r\n\r\n### O que é o Coodesh Selected\r\n\r\nÉ a rede de profissionais validados da Coodesh. Empresas no Brasil e na América Latina contam com a gente para encontrar pessoas com as habilidades certas. Em vez de mandar o mesmo currículo dezenas de vezes, você valida suas habilidades uma vez e passa a ser considerado para várias oportunidades.\r\n\r\n<p>&nbsp;</p><a href='https://coodesh.com/companies/coodesh-selected'>Veja mais no site</a>\n\n ## Habilidades: \n - CI/CD \n- APIs \n- gRPC \n- Estrutura de Dados \n- Kubernetes \n- Observabilidade\n## Local: \n São Paulo, Brasil\n## Requisitos: \n - Experiência sólida com pelo menos uma linguagem de backend: Java, Go, Python ou Node.js. \n- Boa base em estruturas de dados, algoritmos e complexidade. \n- Experiência com bancos de dados relacionais e não relacionais e com modelagem de dados. \n- Vivência com APIs REST ou gRPC, mensageria e sistemas distribuídos. \n- Prática com testes automatizados, CI/CD e boas práticas de código. \n- Inglês para leitura técnica e conversas com times de outros países. \n- Projetar, desenvolver e manter serviços e APIs com foco em escalabilidade, confiabilidade e segurança.\n## Diferenciais: \n - Experiência com nuvem pública (AWS, GCP ou Azure), containers e Kubernetes. \n- Vivência com observabilidade e com sistemas de alta disponibilidade. \n- Contribuições em projetos open source ou comunidades técnicas.\n\n## Como se candidatar:\nCandidatar-se exclusivamente através da plataforma Coodesh no link a seguir: [Engenheiro de Software Backend Sênior (Híbrido, São Paulo) na Coodesh Experts](https://coodesh.com/jobs/engenharia-de-software-backend-senior-hibrido-sao-paulo-231806636?utm_source=github&utm_medium=backend-br-vagas&modal=open)\n\n\nApós candidatar-se via plataforma Coodesh e validar o seu login, você poderá acompanhar e receber todas as interações do processo por lá. Utilize a opção **Pedir Feedback** entre uma etapa e outra na vaga que se candidatou. Isso fará com que a pessoa **Recruiter** responsável pelo processo na empresa receba a notificação.\n## Labels\n#### Alocação\nAlocado\n#### Categoria\nBack-End",
+  "user": {
+   "login": "example-user"
+  },
+  "labels": [
+   {
+    "name": "Sênior"
+   },
+   {
+    "name": "Python"
+   },
+   {
+    "name": "Node.js"
+   },
+   {
+    "name": "Java"
+   },
+   {
+    "name": "Go"
+   },
+   {
+    "name": "Especialista"
+   },
+   {
+    "name": "AWS"
+   },
+   {
+    "name": "Testes automatizados"
+   },
+   {
+    "name": "Kubernetes"
+   },
+   {
+    "name": "Híbrido"
+   },
+   {
+    "name": "CI/CD"
+   },
+   {
+    "name": "Azure"
+   },
+   {
+    "name": "GCP"
+   },
+   {
+    "name": "verificada"
+   },
+   {
+    "name": "formato-sugerido"
+   },
+   {
+    "name": "gRPC"
+   }
+  ]
+ },
+ {
+  "id": 5855158562,
+  "number": 12452,
+  "title": "[São Paulo, Brasil / Santiago, Chile + 3 cidades] Cloud Data and Analytics Consultant, Professional Services (English, Portuguese, Spanish) na Google",
+  "html_url": "https://github.com/backend-br/vagas/issues/12452",
+  "state": "open",
+  "created_at": "2026-10-14T20:30:15Z",
+  "body": "## Descrição da vaga: \nEsta é uma vaga de um parceiro da plataforma Coodesh, ao candidatar-se você terá acesso as informações completas sobre a empresa e benefícios.\n\n\nFique atento ao redirecionamento que vai te levar para uma url [https://coodesh.com](https://coodesh.com/jobs/cloud-data-and-analytics-consultant-professional-services-english-portuguese-spanish-181723611?utm_source=github&utm_medium=backend-br-vagas&modal=open) para realizar a candidatura. 👋\n<p><b>Please submit your resume in English - we can only consider applications submitted in this language.</b></p><p>Only applications of candidates with Mexican citizenship will be evaluated for this role in compliance with the provisions of Article 7 of the Federal Labor Law.<br><br>In most instances, this position requires in-person interviews as part of the hiring process.</p><br>Note: By applying to this position you will have an opportunity to share your preferred working location from the following: <b>São Paulo, Brazil; Santiago, Chile; Buenos Aires, Argentina; Bogotá, Bogota, Colombia; Mexico City, CDMX, Mexico</b>.<h3>Minimum qualifications:</h3><ul>\n<li>Bachelor’s degree or equivalent practical experience.<br></li>\n<li>5 years of experience troubleshooting technical issues for internal/external partners or customers.</li>\n<li>Experience in either system design or reading code (e.g., Java, C++, Python).</li>\n<li>Ability to communicate in English and either Portuguese or Spanish fluently to engage with regional LATAM stakeholders.</li>\n</ul><br><h3>Preferred qualifications:</h3><ul>\n<li>Professional Cloud Certification.</li>\n<li>8 years of experience working with software code in one or more languages (e.g., Python, Java, Scala, or Go).</li>\n<li><div>Experience designing and deploying large-scale distributed data processing systems with one or more technologies (e.g. Relational Databases, Data Warehousing Databases, Hadoop, Spark, Teradata, BigQuery, others).<br></div></li>\n<li>Experience with reading software code in one or more languages (e.g., Java, JavaScript, or Python).</li>\n<li>Experience in customer facing ou consulting roles in project delivery.</li>\n</ul><div><h2>About the job</h2><p>The Google Cloud Consulting Professional Services team guides customers through the moments that matter most in their cloud journey to help businesses thrive. We help customers transform and evolve their business through the use of Google’s global network, web-scale data centers, and software infrastructure. As part of an innovative team in this rapidly growing business, you will help shape the future of businesses of all sizes and use technology to connect with customers, employees, and partners.<br></p>\n<p>As a Cloud Consultant, you will work with customers on critical projects to help them transform their businesses. You'll provide management, consulting, and technical capabilities to customer engagements while working with customer executives and key technical leaders to deploy solutions via Google Cloud Platform. You will also work with key partners, serving accounts to manage programs, deliver consulting services, and provide technical guidance and best practice expertise.<br></p><p>Google Cloud accelerates every organization’s ability to digitally transform its business and industry. We deliver enterprise-grade solutions that leverage Google’s cutting-edge technology, and tools that help developers build more sustainably. Customers in more than 200 countries and territories turn to Google Cloud as their trusted partner to enable growth and solve their most critical business problems.</p></div><div><h2>Responsibilities</h2><ul>\n<li>Work with customer technical leads, client executives, and partners to manage and deliver successful implementations of cloud solutions, becoming a trusted advisor to decision makers throughout the engagement.</li>\n<li>Work with internal specialists, Product, and Engineering teams to package best practices and lessons learned into thought leadership, methodologies, and published assets.</li>\n<li>Interact with Sales, partners, and customer technical stakeholders to manage project scope, priorities, deliverables, risks/issues, and timelines for successful client outcomes.</li>\n<li>Advocate for customer needs in order to overcome adoption blockers and drive new feature development based on field experience.</li>\n<li>Propose solution architectures and manage the deployment of cloud-based distributed virtualized infrastructure solutions according to complex customer requirements and implementation of best practices.</li>\n</ul></div>Google is proud to be an equal opportunity workplace and is an affirmative action employer. We are committed to equal employment opportunity regardless of race, color, ancestry, religion, sex, national origin, sexual orientation, age, citizenship, marital status, disability, gender identity or Veteran status. We also consider qualified applicants regardless of criminal histories, consistent with legal requirements. See also <a href=\"https://careers.google.com/eeo/\">Google's EEO Policy</a> and <a href=\"/jobs/dist/legal/OFCCP_EEO_Post.pdf\">EEO is the Law.</a> If you have a disability or special need that requires accommodation, please let us know by completing our <a href=\"https://goo.gl/forms/aBt6Pu71i1kzpLHe2\">Accommodations for Applicants form</a>.\n## Google: \n A problem isn't truly solved until it's solved for all. Googlers build products that help create opportunities for everyone, whether down the street or across the globe. Bring your insight, imagination and a healthy disregard for the impossible. Bring everything that makes you unique. Together, we can build for everyone. \n\n\n\n## Local: \n São Paulo, Brasil\n\n\n\n## Como se candidatar:\nCandidatar-se exclusivamente através da plataforma Coodesh no link a seguir: [Cloud Data and Analytics Consultant, Professional Services (English, Portuguese, Spanish) na Google](https://coodesh.com/jobs/cloud-data-and-analytics-consultant-professional-services-english-portuguese-spanish-181723611?utm_source=github&utm_medium=backend-br-vagas&modal=open)\n\n\nApós candidatar-se via plataforma Coodesh e validar o seu login, você poderá acompanhar e receber todas as interações do processo por lá. Utilize a opção **Pedir Feedback** entre uma etapa e outra na vaga que se candidatou. Isso fará com que a pessoa **Recruiter** responsável pelo processo na empresa receba a notificação.\n## Labels\n#### Alocação\nAlocado\n#### Categoria\nSuporte Técnico",
+  "user": {
+   "login": "example-user"
+  },
+  "labels": [
+   {
+    "name": "JavaScript"
+   },
+   {
+    "name": "Python"
+   },
+   {
+    "name": "Java"
+   },
+   {
+    "name": "Go"
+   },
+   {
+    "name": "Scala"
+   },
+   {
+    "name": "GCP"
+   },
+   {
+    "name": "C++"
+   },
+   {
+    "name": "verificada"
+   },
+   {
+    "name": "formato-sugerido"
+   }
+  ]
+ }
+]

@@ -1,0 +1,144 @@
+{
+ "offset": 0,
+ "limit": 3,
+ "totalCount": 3,
+ "jobs": [
+  {
+   "title": "Golang Dev",
+   "excerpt": "Job Description Your responsibilities would include • Create scalable and automated solutions for problems.",
+   "companyName": "Supersourcing",
+   "companySlug": "supersourcing",
+   "companyLogo": "https://cdn-images.himalayas.app/jrr23hb7glax4vcuto33eyv8p9vf",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Mid-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "India"
+   ],
+   "timezoneRestrictions": [
+    5.5
+   ],
+   "categories": [
+    "Golang-Developer",
+    "Backend-Engineer",
+    "Go-Developer",
+    "Software-Engineer",
+    "Golang-Development",
+    "Go-Golang-Developer",
+    "Go-Golang-Development",
+    "GoLang-Engineer",
+    "Golang-Software-Engineer",
+    "Golang-Engineering",
+    "Developer"
+   ],
+   "parentCategories": [
+    "Developer"
+   ],
+   "description": "<h3>Job Description</h3><h3>Your responsibilities would include</h3><ul>\n<li>Create scalable and automated solutions for problems.</li>\n<li>Write well tested, auto-testable, auto-deployable code.</li>\n<li>Own multiple projects, lead and manage teams with help from Team Leads and senior developers, and own communication with the customers</li>\n</ul><h3>On a typical day you would</h3><ul>\n<li>Take the projects ahead on the technical goals.</li>\n<li>Mentor the other relatively junior members of the team.</li>\n<li>Help in growing your team and other teams in the organization by participating in the Hiring activities.</li>\n<li>Ensure effective translation of customer requirements, and business needs to technical solutions.\\</li>\n</ul><h3>About your work and team</h3><p>You will guide multiple teams on customer projects. In parallel you will work directly with at least one team of</p><p>senior and junior Developers, helped by a Scrum Master to manage the agile ceremonies, working towards</p><p>quarterly (rolling to annual) targets of the business for the Product and Business owners. Work with offshore and</p><p>onshore Software Architects, and act like one if possible, to help the teams come up with technical architectures.</p><h3>You must have</h3><ul>\n<li>Good Analytical and algorithmic capability</li>\n<li>Excellent hands-on experience in GoLang</li>\n<li>Willingness to learn and work in GoLang (Familiarity with GoLang a plus)</li>\n<li>Knowledge of RDBMS as well as NoSQL datastores</li>\n<li>Clear understanding of Git</li>\n<li>5+ years of experience as Backend Developer</li>\n<li>Penchant for good programming practices, TDD etc</li>\n<li>Must code in GoLang</li>\n</ul><h3>It would be nice if you have</h3><ul>\n<li class=\"\">Worked on some good projects of your own</li>\n<li class=\"\">Experience with UI frameworks like React</li>\n<li class=\"\">1+ Years of experience in mentoring/ team management</li>\n<li class=\"\">Good verbal and written communication skills</li>\n<li class=\"\">Worked on or used Cloud technologies, like AWS, Google Cloud etc</li>\n<li class=\"\">Valid US Business visa</li>\n</ul><p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1791744622,
+   "expiryDate": 1796928622,
+   "applicationLink": "https://himalayas.app/companies/supersourcing/jobs/golang-dev?utm_source=api",
+   "guid": "https://himalayas.app/companies/supersourcing/jobs/golang-dev"
+  },
+  {
+   "title": "Golang Developer",
+   "excerpt": "Job Title: Golang Developer Experience: 4 to 8 Years Work Mode: Remote Key Skills: • Strong hands-on experience with Golang • JavaScript experience preferred (Node.",
+   "companyName": "Pontoonglobal",
+   "companySlug": "pontoonglobal",
+   "companyLogo": "https://cdn-images.himalayas.app/19vp1tj2hiu3u6c0ayy4u95l8ca4",
+   "employmentType": "Full Time",
+   "minSalary": 600000,
+   "maxSalary": 1500000,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Mid-level"
+   ],
+   "currency": "INR",
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "Golang-Developer",
+    "Backend-Engineer",
+    "Software-Engineer",
+    "Go-Engineer",
+    "Go-Golang-Developer",
+    "Go-Developer",
+    "GoLang-Engineer",
+    "Golang-Software-Engineer",
+    "Golang-Development",
+    "Go-Golang-Development",
+    "Developer"
+   ],
+   "parentCategories": [
+    "Developer"
+   ],
+   "description": "<h3><strong>Job Title: Golang Developer</strong></h3><p><strong>Experience:</strong> 4 to 8 Years<br><strong>Work Mode:</strong> Remote</p><h4><strong>Key Skills:</strong></h4><ul>\n<li><p>Strong hands-on experience with <strong>Golang</strong></p></li>\n<li><p><strong>JavaScript</strong> experience preferred (Node.js / frontend frameworks a plus)</p></li>\n<li><p>Knowledge of <strong>Python</strong> is an added advantage</p></li>\n<li><p>Experience with REST APIs, Microservices &amp; Cloud environments</p></li>\n<li><p>Familiarity with Docker/Kubernetes is a plus</p></li>\n</ul><h4><strong>Responsibilities:</strong></h4><ul>\n<li><p>Design, develop, and maintain scalable backend services using Golang</p></li>\n<li><p>Work with JavaScript-based systems or tools when required</p></li>\n<li><p>Collaborate with cross-functional teams to implement new features</p></li>\n<li><p>Debug, optimize, and improve system performance</p></li>\n<li><p>Participate in code reviews and contribute to best practices</p></li>\n</ul><p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1795109524,
+   "expiryDate": 1796889569,
+   "applicationLink": "https://himalayas.app/companies/pontoonglobal/jobs/golang-developer?utm_source=api",
+   "guid": "https://himalayas.app/companies/pontoonglobal/jobs/golang-developer"
+  },
+  {
+   "title": "GoLang Developer",
+   "excerpt": "Job Description:We are looking for a skilled and passionate Golang Developer with expertise in various technologies such as JavaScript, PostgreSQL, GCP or AWS, HTML, CSS, and Tailwind.",
+   "companyName": "Supersourcing",
+   "companySlug": "supersourcing",
+   "companyLogo": "https://cdn-images.himalayas.app/jrr23hb7glax4vcuto33eyv8p9vf",
+   "employmentType": "Full Time",
+   "minSalary": null,
+   "maxSalary": null,
+   "salaryPeriod": "annual",
+   "seniority": [
+    "Mid-level"
+   ],
+   "currency": null,
+   "locationRestrictions": [
+    "United States"
+   ],
+   "timezoneRestrictions": [
+    -10,
+    -9,
+    -8,
+    -7,
+    -6,
+    -5,
+    14
+   ],
+   "categories": [
+    "Golang-Developer",
+    "Backend-Engineer",
+    "Go-Developer",
+    "Software-Engineer",
+    "Go-Golang-Developer",
+    "GoLang-Engineer",
+    "Golang-Software-Engineer",
+    "Golang-Development",
+    "Go-Golang-Development",
+    "Developer"
+   ],
+   "parentCategories": [
+    "Developer"
+   ],
+   "description": "<p>Job Description:We are looking for a skilled and passionate Golang Developer with expertise in various technologies such as JavaScript, PostgreSQL, GCP or AWS, HTML, CSS, and Tailwind. As a Golang Developer, you will be responsible for developing and maintaining backend applications using the Go programming language. You will collaborate with cross-functional teams to deliver high-quality software solutions that meet business requirements.</p><h3>Responsibilities:</h3><ul>\n<li>Develop and maintain backend applications using the Go programming language.</li>\n<li>Collaborate with frontend developers, designers, and project managers to define, design, and implement new features.</li>\n<li>Write clean, efficient, and maintainable code in Golang.</li>\n<li>Design and implement RESTful APIs for seamless integration with frontend applications.</li>\n<li>Integrate third-party services and APIs into the backend architecture.</li>\n<li>Ensure the performance, scalability, and security of backend applications.</li>\n<li>Troubleshoot and debug issues, and propose effective solutions.</li>\n<li>Stay up to date with the latest industry trends and technologies related to Golang development.</li>\n<li>Work closely with project managers and stakeholders to understand project requirements and deliver solutions that meet business needs.</li>\n<li>Participate in code reviews and provide constructive feedback to maintain high-quality code standards.</li>\n<li>Collaborate with the DevOps team to deploy and maintain applications on cloud platforms like GCP or AWS.</li>\n<li>Write unit tests and perform integration testing to ensure software quality.</li>\n</ul><h3>Requirements:</h3><ul>\n<li>Strong experience in backend development using Golang.</li>\n<li>Proficiency in JavaScript for frontend development.</li>\n<li>Familiarity with PostgreSQL or similar relational databases.</li>\n<li>Experience working with cloud platforms such as GCP or AWS.</li>\n<li>Knowledge of HTML and CSS for frontend development.</li>\n<li>Familiarity with frontend frameworks/libraries like React, Vue.js, or Angular is a plus.</li>\n<li>Experience with CSS frameworks like Tailwind CSS.</li>\n<li>Understanding of RESTful API design and implementation.</li>\n<li>Familiarity with version control systems like Git.</li>\n<li>Ability to write clean, modular, and well-documented code.</li>\n<li>Strong problem-solving skills and attention to detail.</li>\n<li>Excellent communication and collaboration skills.</li>\n<li>Bachelor's degree in Computer Science, Engineering, or a related field (or equivalent experience).</li>\n</ul><p>Originally posted on <a href=\"https://himalayas.app\">Himalayas</a></p>",
+   "pubDate": 1791737294,
+   "expiryDate": 1796921294,
+   "applicationLink": "https://himalayas.app/companies/supersourcing/jobs/golang-developer-4806317598?utm_source=api",
+   "guid": "https://himalayas.app/companies/supersourcing/jobs/golang-developer-4806317598"
+  }
+ ]
+}

@@ -1,0 +1,392 @@
+package source
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// serve answers each path with a fixture from testdata and records the
+// requests it saw.
+type fixtureServer struct {
+	*httptest.Server
+	paths  map[string]string // path -> fixture file, "" for 404
+	agents atomic.Value
+	hits   atomic.Int32
+}
+
+func newFixtureServer(t *testing.T, paths map[string]string) *fixtureServer {
+	t.Helper()
+	fs := &fixtureServer{paths: paths}
+	fs.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fs.hits.Add(1)
+		fs.agents.Store(r.UserAgent())
+		file, ok := paths[r.URL.Path]
+		if !ok || file == "" {
+			http.NotFound(w, r)
+			return
+		}
+		data, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Errorf("fixture %s: %v", file, err)
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(fs.Close)
+	return fs
+}
+
+func testClient() *Client {
+	return &Client{HTTP: &http.Client{Timeout: 5 * time.Second}}
+}
+
+func find(t *testing.T, jobs []Job, title string) Job {
+	t.Helper()
+	for _, j := range jobs {
+		if j.Title == title {
+			return j
+		}
+	}
+	t.Fatalf("no job titled %q in %d jobs", title, len(jobs))
+	return Job{}
+}
+
+func TestGreenhouse(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/v1/boards/stone/jobs": "greenhouse.json", "/v1/boards/gone/jobs": ""})
+	g := &Greenhouse{Client: testClient(), Companies: []string{"stone", "gone"}, BaseURL: srv.URL}
+	jobs, err := g.Fetch(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "gone") {
+		t.Fatalf("a missing board should be reported, got %v", err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs, want 3 despite the failing board", len(jobs))
+	}
+	j := find(t, jobs, "SOFTWARE ENGINEER GO PLENO")
+	if j.Company != "Stone" || !j.Remote || j.ExternalID != "stone:8041720003" || !j.LocalCompany {
+		t.Fatalf("job: %+v", j)
+	}
+	if strings.Contains(j.Description, "<") || strings.Contains(j.Description, "&lt;") || !strings.Contains(j.Description, "Sobre a Stone") {
+		t.Fatalf("description not stripped: %.200q", j.Description)
+	}
+	if j.PostedAt.IsZero() || len(j.Raw) == 0 {
+		t.Fatal("posted_at and raw must be set")
+	}
+	office := find(t, jobs, "Account Executive – Cobertura de Carteira Farming [Inside]")
+	if office.Remote {
+		t.Fatal("an office job in São Paulo is not remote")
+	}
+	if ua, _ := srv.agents.Load().(string); !strings.HasPrefix(ua, "jobpilot/") {
+		t.Fatalf("user agent %q", ua)
+	}
+}
+
+func TestLever(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/v0/postings/kavak": "lever.json"})
+	jobs, err := (&Lever{Client: testClient(), Companies: []string{"kavak"}, BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs", len(jobs))
+	}
+	j := jobs[0]
+	if j.Company != "Kavak" || j.Title != "Senior Software Engineer" || j.Remote || !slices.Contains(j.Countries, "AR") {
+		t.Fatalf("job: %+v", j)
+	}
+	if !strings.HasPrefix(j.ApplyURL, "https://jobs.lever.co/kavak/") || !strings.Contains(j.Description, "Go") {
+		t.Fatalf("apply url %q or description without the lists", j.ApplyURL)
+	}
+}
+
+func TestAshby(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/posting-api/job-board/nubank": "ashby.json"})
+	jobs, err := (&Ashby{Client: testClient(), Companies: []string{"nubank"}, BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 2 {
+		t.Fatalf("got %d jobs", len(jobs))
+	}
+	j := jobs[0]
+	// isRemote is true in the payload, but workplaceType says Hybrid.
+	if j.Remote || j.Company != "Nubank" || !slices.Contains(j.Countries, "Brazil") || !slices.Contains(j.Countries, "United States") {
+		t.Fatalf("job: %+v", j)
+	}
+}
+
+func TestWorkable(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api/v1/widget/accounts/acme": "workable.json"})
+	jobs, err := (&Workable{Client: testClient(), Companies: []string{"acme"}, BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs", len(jobs))
+	}
+	if j := jobs[1]; j.Company != "Azumo" || !j.Remote || !slices.Contains(j.Countries, "Brazil") || j.PostedAt.IsZero() {
+		t.Fatalf("job: %+v", j)
+	}
+	for _, j := range jobs {
+		if j.Company == "" || j.Title == "" || j.ApplyURL == "" || !strings.HasPrefix(j.ExternalID, "acme:") {
+			t.Fatalf("job: %+v", j)
+		}
+		if strings.Contains(j.Description, "<p") {
+			t.Fatalf("description not stripped: %.100q", j.Description)
+		}
+	}
+}
+
+func TestBackendBR(t *testing.T) {
+	var srv *httptest.Server
+	var auth atomic.Value
+	page2 := false
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth.Store(r.Header.Get("Authorization"))
+		if r.URL.Query().Get("page") == "2" {
+			page2 = true
+			_, _ = w.Write([]byte(`[{"id":1,"number":7,"title":"PR","html_url":"x","pull_request":{"url":"x"}}]`))
+			return
+		}
+		if r.URL.Query().Get("labels") != "Go" || r.URL.Query().Get("state") != "open" {
+			t.Errorf("query %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Link", `<`+srv.URL+`/repos/backend-br/vagas/issues?page=2>; rel="next", <x>; rel="last"`)
+		data, _ := os.ReadFile("testdata/backendbr.json")
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+
+	jobs, err := (&BackendBR{Client: testClient(), Token: "t0k", BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !page2 {
+		t.Fatal("the next page was not followed")
+	}
+	if got := auth.Load(); got != "Bearer t0k" {
+		t.Fatalf("authorization %q", got)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs, the pull request must be skipped", len(jobs))
+	}
+	j := find(t, jobs, "Sr Software Engineer")
+	if j.Company != "Stealth" || j.Remote || j.Contract != ContractPJ || !slices.Contains(j.Tags, "Go") || !slices.Contains(j.Countries, "Brazil") {
+		t.Fatalf("job: %+v", j)
+	}
+	if slices.Contains(j.Tags, "verificada") {
+		t.Fatal("meta labels must not become tags")
+	}
+	j = jobs[1]
+	if j.Company != "Coodesh" || j.Title != "Engenheiro de Software Backend Sênior (Híbrido, São Paulo)" {
+		t.Fatalf("title split: %q / %q", j.Title, j.Company)
+	}
+}
+
+func TestHimalayas(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/jobs/api/search": "himalayas.json"})
+	jobs, err := (&Himalayas{Client: testClient(), BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 || srv.hits.Load() != 1 {
+		t.Fatalf("got %d jobs in %d calls; totalCount 3 means one page", len(jobs), srv.hits.Load())
+	}
+	j := find(t, jobs, "Golang Developer")
+	if !j.Remote || !slices.Equal(j.Countries, []string{"United States"}) || j.Salary != "INR 600000-1500000 annual" {
+		t.Fatalf("job: %+v", j)
+	}
+	if !slices.Contains(j.Tags, "Mid-level") {
+		t.Fatalf("seniority should be a tag: %q", j.Tags)
+	}
+}
+
+func TestRemoteOK(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api": "remoteok.json"})
+	jobs, err := (&RemoteOK{Client: testClient(), BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs, the legal notice must be skipped", len(jobs))
+	}
+	j := jobs[0]
+	if j.ExternalID != "1138532" || j.Company != "Maximum Technologies, Inc." || !j.Remote || len(j.Tags) != 0 {
+		t.Fatalf("job: %+v", j)
+	}
+}
+
+func TestWeWorkRemotely(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/feed.rss": "wwr.rss"})
+	jobs, err := (&WeWorkRemotely{Client: testClient(), URL: srv.URL + "/feed.rss"}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("got %d jobs", len(jobs))
+	}
+	j := jobs[0]
+	if j.Company != "Sezzle" || !strings.HasPrefix(j.Title, "Senior Payments Engineer") {
+		t.Fatalf("company/title split: %q / %q", j.Company, j.Title)
+	}
+	if !slices.Equal(j.Countries, []string{"Anywhere in the World", "Mexico"}) {
+		t.Fatalf("hints %q (the flag must be gone)", j.Countries)
+	}
+	if j.PostedAt.IsZero() || len(j.Raw) == 0 {
+		t.Fatal("posted_at and raw must be set")
+	}
+}
+
+type fakeCalls struct{ n int }
+
+func (f *fakeCalls) CallsSince(context.Context, string, time.Time) (int, error) { return f.n, nil }
+
+func TestRemotive(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api/remote-jobs": "remotive.json"})
+	calls := &fakeCalls{n: RemotiveDailyLimit - 1}
+	r := &Remotive{Client: testClient(), Calls: calls, BaseURL: srv.URL}
+	jobs, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 3 || jobs[0].ExternalID != "1185979" || jobs[0].Salary != "$50-$75 /hour" {
+		t.Fatalf("jobs: %d %+v", len(jobs), jobs[0])
+	}
+	calls.n = RemotiveDailyLimit
+	jobs, err = r.Fetch(context.Background())
+	if !errors.Is(err, ErrQuota) || jobs != nil {
+		t.Fatalf("at the limit the call must be skipped, got %d jobs, %v", len(jobs), err)
+	}
+	if srv.hits.Load() != 1 {
+		t.Fatalf("the server saw %d calls, want 1", srv.hits.Load())
+	}
+}
+
+func TestRateLimitIsReported(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "slow down", http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+	_, err := (&RemoteOK{Client: testClient(), BaseURL: srv.URL}).Fetch(context.Background())
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("want ErrRateLimited, got %v", err)
+	}
+}
+
+func TestPolitenessDelay(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api": "remoteok.json"})
+	c := &Client{HTTP: &http.Client{Timeout: 5 * time.Second}, Delay: 150 * time.Millisecond}
+	start := time.Now()
+	for range 3 {
+		if _, _, err := c.Get(context.Background(), srv.URL+"/api", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if el := time.Since(start); el < 300*time.Millisecond {
+		t.Fatalf("three calls to one host took %s, want at least two delays", el)
+	}
+}
+
+func TestStripHTML(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"<p>Hello&nbsp;<b>world</b></p><ul><li>Go</li><li>SQL</li></ul>", "Hello world\n- Go\n- SQL"},
+		{"&lt;h2&gt;Requisitos&lt;/h2&gt;&lt;p&gt;Go &amp;amp; gRPC&lt;/p&gt;", "Requisitos\nGo & gRPC"},
+		{"<style>p{color:red}</style><script>x()</script>Text<br>More", "Text\nMore"},
+		{"plain   text\n\n\n\nnext", "plain text\nnext"},
+	}
+	for _, tc := range cases {
+		if got := StripHTML(tc.in); got != tc.want {
+			t.Errorf("StripHTML(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestDetectContract(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Contratação CLT com benefícios", ContractCLT},
+		{"Modelo de contratação: PJ", ContractPJ},
+		{"Contrato como pessoa jurídica", ContractPJ},
+		{"CLT ou PJ, você escolhe", ""},
+		{"We pay in USD", ""},
+		{"Experience with clt tools", ""},
+	}
+	for _, tc := range cases {
+		if got := DetectContract(tc.in); got != tc.want {
+			t.Errorf("DetectContract(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestDetectRemote(t *testing.T) {
+	cases := []struct {
+		short []string
+		desc  string
+		want  bool
+	}{
+		{[]string{"Remote - Brazil"}, "", true},
+		{[]string{"Remoto"}, "", true},
+		{[]string{"São Paulo"}, "Modelo de trabalho: 100% remoto", true},
+		{[]string{"São Paulo", "Hybrid"}, "fully remote team", false},
+		{[]string{"Curitiba"}, "Trabalho presencial", false},
+		{[]string{"Remote or hybrid"}, "", true},
+	}
+	for _, tc := range cases {
+		if got := DetectRemote(tc.short, tc.desc); got != tc.want {
+			t.Errorf("DetectRemote(%q, %q) = %v, want %v", tc.short, tc.desc, got, tc.want)
+		}
+	}
+}
+
+func TestLoadCompanies(t *testing.T) {
+	c, err := LoadCompanies(filepath.Join("..", "..", "examples", "companies.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Greenhouse) == 0 || len(c.Lever) == 0 || len(c.Ashby) == 0 {
+		t.Fatalf("example companies: %+v", c)
+	}
+	if c, err := LoadCompanies(filepath.Join(t.TempDir(), "none.yaml")); err != nil || len(c.Greenhouse) != 0 {
+		t.Fatalf("missing file should be empty: %+v %v", c, err)
+	}
+}
+
+func TestHimalayasPages(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Query().Get("page")
+		pages = append(pages, p)
+		_, _ = w.Write([]byte(`{"totalCount":3,"limit":2,"jobs":[{"title":"Go Dev ` + p + `","guid":"g` + p + `","applicationLink":"https://x/` + p + `"}]}`))
+	}))
+	defer srv.Close()
+	jobs, err := (&Himalayas{Client: testClient(), BaseURL: srv.URL}).Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(pages, []string{"1", "2"}) || len(jobs) != 2 {
+		t.Fatalf("pages %v, %d jobs; want pages 1 and 2", pages, len(jobs))
+	}
+}
+
+func TestFixMojibake(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"Senior Engineer â\u0080\u0094 Kubernetes", "Senior Engineer — Kubernetes"},
+		{"SÃ£o Paulo", "São Paulo"},
+		{"São Paulo", "São Paulo"}, // already fine: Latin-1 bytes are not valid UTF-8
+		{"Plain ASCII", "Plain ASCII"},
+		{"Emoji 🚀 — dash", "Emoji 🚀 — dash"},
+	}
+	for _, tc := range cases {
+		if got := fixMojibake(tc.in); got != tc.want {
+			t.Errorf("fixMojibake(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

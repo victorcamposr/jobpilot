@@ -1,0 +1,261 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss">
+  <channel>
+    <title>We Work Remotely: Back-End Programming Jobs</title>
+    <link>https://weworkremotely.com/categories/remote-back-end-programming-jobs.rss</link>
+    <description>We Work Remotely: Back-End Programming Jobs</description>
+    <language>en-US</language>
+    <ttl>60</ttl>
+    <item>
+      <title>Sezzle: Senior Payments Engineer — Acquiring &amp; Payment Processing</title>
+      <region>Anywhere in the World</region>
+      <country>🇲🇽 Mexico</country>
+      <state></state>
+      <skills></skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>
+
+&lt;p&gt;
+  &lt;strong&gt;Headquarters:&lt;/strong&gt; Mexico, Remote
+&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;The salary range for this role is $5,000 - $9,500 per month (Gross in USD)&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About Sezzle:&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;With a mission to financially empower the next generation, Sezzle is revolutionizing the shopping experience beyond payments, blending cutting-edge tech with seamless, interest-free installment plans that make shopping smarter and more accessible. We’re not just transforming payments; we’re redefining how people discover, interact with, and purchase the things they love while driving real impact on merchant sales through increased conversions and higher order values. As we continue to shape the future of fintech and retail, we’re building an innovative, dynamic team passionate about creating more than just a transaction but a truly unique shopping journey. If you’re excited about pushing boundaries in tech and delivering a game-changing experience for consumers and merchants alike, come join us at Sezzle and help create the future of shopping!&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Compensation&lt;/strong&gt;:&lt;/p&gt;
+&lt;p&gt;For this senior development role, with 8+ years of experience, the compensation range is &lt;strong&gt;$5,000 - $9,500&amp;nbsp;&lt;/strong&gt;USD per month. This range acknowledges the extensive expertise, leadership capabilities, and significant contributions expected at this level, offering a competitive salary to reflect the value of advanced skills and experience.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About the Role:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;We're hiring a &lt;strong&gt;Senior Payments Engineer&lt;/strong&gt; to own and scale the systems at the heart of Sezzle's acquiring and payment-processing stack — the services that integrate with processors and gateways (Stripe, Adyen, Fiserv, Plaid, and more partners from the broader acquiring ecosystem), move funds, and keep transactions accurate, auditable, and resilient.&lt;/p&gt;
+&lt;p&gt;This is a backend-focused, high-ownership role. You'll partner closely with Product, Risk, Compliance, and Support, as well as other engineering teams, to deliver scalable solutions to hard problems in authorization, settlement, reconciliation, and disputes. You'll mentor teammates, unblock peers, and occasionally lead small project teams to delivery.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What You'll Do:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Design and build backend services in Golang that integrate with payment processors, gateways, and card networks&lt;/li&gt;
+&lt;li&gt;Own critical money-movement flows end to end: authorization, capture, settlement, refunds, reconciliation, and chargeback/dispute handling&lt;/li&gt;
+&lt;li&gt;Build idempotent, fault-tolerant, auditable transaction processing within a distributed architecture (transactional outbox patterns; queues such as Kafka, SQS, or RabbitMQ)&lt;/li&gt;
+&lt;li&gt;Operate within PCI DSS scope — tokenization, network tokens, secure handling of payment data, and 3DS/SCA flows where applicable&lt;/li&gt;
+&lt;li&gt;Instrument and monitor payment health: authorization/decline rates, processor performance, latency, and settlement accuracy, driving continuous improvement&lt;/li&gt;
+&lt;li&gt;Use AI tooling (Claude and equivalent LLMs) as part of your daily workflow to accelerate design, coding, research, testing, and documentation — within Sezzle's security and data-handling policies&lt;/li&gt;
+&lt;li&gt;Mentor engineers and help raise the bar across the team&lt;/li&gt;
+&lt;li&gt;Demonstrated experience working with Claude or equivalent large language model tools is required; candidates must be comfortable leveraging AI to enhance productivity, research, and communication.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;What We Look For:&lt;/strong&gt;&amp;nbsp;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;7+ years of backend or full-stack engineering experience, with meaningful time spent on payments, fintech, or money-movement systems&lt;/li&gt;
+&lt;li&gt;Strong Go (preferred), or comparable experience in Python, building and serving REST APIs&lt;/li&gt;
+&lt;li&gt;Hands-on experience integrating with payment processors, gateways, or acquiring systems, and familiarity with payments fundamentals: authorization vs. settlement, tokenization, idempotency, reconciliation, and chargebacks/disputes&lt;/li&gt;
+&lt;li&gt;Experience in distributed, cloud-based architectures using patterns like transactional outboxes or queuing tools (Kafka, SQS, RabbitMQ)&lt;/li&gt;
+&lt;li&gt;Demonstrated, hands-on use of Claude or an equivalent LLM to enhance productivity, research, and communication — you're comfortable making AI a core part of how you work and can show how it's improved your output&lt;/li&gt;
+&lt;li&gt;Bachelor's degree in Computer Science, Engineering, or a related field.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Preferred Knowledge and Skills:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Experience with SQL based RDMS through an ORM tool&lt;/li&gt;
+&lt;li&gt;Comfortable using observability platforms like Prometheus, or vendor solutions like NewRelic or Datadog to instrument your code for production monitoring and alerting.&lt;/li&gt;
+&lt;li&gt;DevOps experience with CI/CD pipelines&lt;/li&gt;
+&lt;li&gt;Familiarity with containerized micro-service architecture deployed with Kubernetes on AWS&lt;/li&gt;
+&lt;li&gt;Demonstrated history of delivering commercial APIs and web applications&lt;/li&gt;
+&lt;li&gt;A clear record of getting products to market and prioritizing solutions and improvements based on stakeholder/customer feedback.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4&gt;&lt;strong&gt;Nice to Have&lt;/strong&gt;&lt;/h4&gt;
+&lt;ul&gt;
+&lt;li&gt;Direct experience with payments acquiring ecosystem like; Adyen, Stripe, Marqeta, Fiserv, etc.&lt;/li&gt;
+&lt;li&gt;Exposure to PCI DSS, 3DS/SCA, network tokenization, or payments compliance&lt;/li&gt;
+&lt;li&gt;SQL-based RDBMS through an ORM&lt;/li&gt;
+&lt;li&gt;Observability platforms (Prometheus, Datadog, New Relic) for production instrumentation and alerting&lt;/li&gt;
+&lt;li&gt;DevOps / CI/CD pipeline experience; containerized microservices on Kubernetes / AWS&lt;/li&gt;
+&lt;li&gt;A track record of shipping commercial payment APIs and prioritizing based on stakeholder/customer feedback&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4&gt;&lt;strong&gt;AI at Sezzle&lt;/strong&gt;&lt;/h4&gt;
+&lt;p&gt;Sezzle runs an AI-first product and engineering culture — we start projects in Claude and expect engineers to use AI to move faster and think more rigorously. In a payments environment, we do this &lt;strong&gt;responsibly&lt;/strong&gt;: AI tools accelerate how we design, build, and document, but cardholder data, credentials, and secrets never leave our secured environment. We're looking for someone who treats AI fluency and secure-by-default engineering as two sides of the same skill.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About You:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;You have relentlessly high standards&lt;/strong&gt; - many people may think your standards are unreasonably high. You are continually raising the bar and driving those around you to deliver great results. You make sure that defects do not get sent down the line and that problems are fixed so they stay fixed.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You’re not bound by convention&lt;/strong&gt; - your success—and much of the fun—lies in developing new ways to do things&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You need action&lt;/strong&gt; - speed matters in business. Many decisions and actions are reversible and do not need extensive study. We value calculated risk-taking.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You earn trust&lt;/strong&gt; - you listen attentively, speak candidly, and treat others respectfully.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You have backbone; disagree, then commit &lt;/strong&gt;- you can respectfully challenge decisions when you disagree, even when doing so is uncomfortable or exhausting. You have conviction and are tenacious. You do not compromise for the sake of social cohesion. Once a decision is determined, you commit wholly.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You deliver results &lt;/strong&gt;- you focus on the key inputs and deliver them with the right quality and in a timely fashion. Despite setbacks, you rise to the occasion and never settle.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Sezzle’s Technology Stack:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Languages: &lt;/strong&gt;Golang, Typescript, Python&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Frontend: &lt;/strong&gt;Typescript - React and React Native&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Backend: &lt;/strong&gt;Golang&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Database: &lt;/strong&gt;MySQL, Postgres, Elasticsearch&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;DevOps &amp;amp; Cloud: &lt;/strong&gt;AWS, Kubernetes&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Version Control: &lt;/strong&gt;Git&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;CI/CD: &lt;/strong&gt;Gitlab&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Testing: &lt;/strong&gt;Developer-driven, focus on automated unit, integration, and end-to-end tests&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Sezzle&lt;/strong&gt; is focused on using open source, and we build what we can before buying!&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;What Makes Working at Sezzle Awesome?&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;At Sezzle, we are more than just brilliant engineers, passionate data enthusiasts, out-of-the-box thinkers, and determined innovators; we are skilled musicians, yogis, cyclists, chefs, golfers, dog-lovers, and rock-climbers. We believe in surrounding ourselves with not only the best and the brightest individuals, but those that are unique and purpose-driven in all that they do. Our culture is not defined by a certain set of perks designed to give the illusion of the traditional startup culture, but rather, it is the visible example living in every employee that we hire.&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;#Li-remote #Full-time&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;To apply:&lt;/strong&gt; &lt;a href="https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing-1?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs"&gt;https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing-1?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs&lt;/a&gt;&lt;/p&gt;
+</description>
+      <pubDate>Sat, 05 Dec 2026 18:31:39 +0000</pubDate>
+      <expires_at>Mon, 04 Jan 2027 18:31:39 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing-1</guid>
+      <link>https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing-1?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-back-end-programming-jobs</link>
+    </item>
+    <item>
+      <title>Sezzle: Senior Payments Engineer — Acquiring &amp; Payment Processing</title>
+      <region>Anywhere in the World</region>
+      <country>🇨🇱 Chile</country>
+      <state></state>
+      <skills></skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>
+
+&lt;p&gt;
+  &lt;strong&gt;Headquarters:&lt;/strong&gt; Chile, Remote
+&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;The salary range for this role is $5,000 - $9,500 per month (Gross in USD)&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About Sezzle:&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;With a mission to financially empower the next generation, Sezzle is revolutionizing the shopping experience beyond payments, blending cutting-edge tech with seamless, interest-free installment plans that make shopping smarter and more accessible. We’re not just transforming payments; we’re redefining how people discover, interact with, and purchase the things they love while driving real impact on merchant sales through increased conversions and higher order values. As we continue to shape the future of fintech and retail, we’re building an innovative, dynamic team passionate about creating more than just a transaction but a truly unique shopping journey. If you’re excited about pushing boundaries in tech and delivering a game-changing experience for consumers and merchants alike, come join us at Sezzle and help create the future of shopping!&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Compensation&lt;/strong&gt;:&lt;/p&gt;
+&lt;p&gt;For this senior development role, with 7+ years of experience, the compensation range is &lt;strong&gt;$5,000 - $9,500&amp;nbsp;&lt;/strong&gt;USD per month. This range acknowledges the extensive expertise, leadership capabilities, and significant contributions expected at this level, offering a competitive salary to reflect the value of advanced skills and experience.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About the Role:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;We're hiring a &lt;strong&gt;Senior Payments Engineer&lt;/strong&gt; to own and scale the systems at the heart of Sezzle's acquiring and payment-processing stack — the services that integrate with processors and gateways (Stripe, Adyen, Fiserv, Plaid, and more partners from the broader acquiring ecosystem), move funds, and keep transactions accurate, auditable, and resilient.&lt;/p&gt;
+&lt;p&gt;This is a backend-focused, high-ownership role. You'll partner closely with Product, Risk, Compliance, and Support, as well as other engineering teams, to deliver scalable solutions to hard problems in authorization, settlement, reconciliation, and disputes. You'll mentor teammates, unblock peers, and occasionally lead small project teams to delivery.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What You'll Do:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Design and build backend services in Golang that integrate with payment processors, gateways, and card networks&lt;/li&gt;
+&lt;li&gt;Own critical money-movement flows end to end: authorization, capture, settlement, refunds, reconciliation, and chargeback/dispute handling&lt;/li&gt;
+&lt;li&gt;Build idempotent, fault-tolerant, auditable transaction processing within a distributed architecture (transactional outbox patterns; queues such as Kafka, SQS, or RabbitMQ)&lt;/li&gt;
+&lt;li&gt;Operate within PCI DSS scope — tokenization, network tokens, secure handling of payment data, and 3DS/SCA flows where applicable&lt;/li&gt;
+&lt;li&gt;Instrument and monitor payment health: authorization/decline rates, processor performance, latency, and settlement accuracy, driving continuous improvement&lt;/li&gt;
+&lt;li&gt;Use AI tooling (Claude and equivalent LLMs) as part of your daily workflow to accelerate design, coding, research, testing, and documentation — within Sezzle's security and data-handling policies&lt;/li&gt;
+&lt;li&gt;Mentor engineers and help raise the bar across the team&lt;/li&gt;
+&lt;li&gt;Demonstrated experience working with Claude or equivalent large language model tools is required; candidates must be comfortable leveraging AI to enhance productivity, research, and communication.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;What We Look For:&lt;/strong&gt;&amp;nbsp;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;7+ years of backend or full-stack engineering experience, with meaningful time spent on payments, fintech, or money-movement systems&lt;/li&gt;
+&lt;li&gt;Strong Go (preferred), or comparable experience in Python, building and serving REST APIs&lt;/li&gt;
+&lt;li&gt;Hands-on experience integrating with payment processors, gateways, or acquiring systems, and familiarity with payments fundamentals: authorization vs. settlement, tokenization, idempotency, reconciliation, and chargebacks/disputes&lt;/li&gt;
+&lt;li&gt;Experience in distributed, cloud-based architectures using patterns like transactional outboxes or queuing tools (Kafka, SQS, RabbitMQ)&lt;/li&gt;
+&lt;li&gt;Demonstrated, hands-on use of Claude or an equivalent LLM to enhance productivity, research, and communication — you're comfortable making AI a core part of how you work and can show how it's improved your output&lt;/li&gt;
+&lt;li&gt;Bachelor's degree in Computer Science, Engineering, or a related field.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Preferred Knowledge and Skills:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Experience with SQL based RDMS through an ORM tool&lt;/li&gt;
+&lt;li&gt;Comfortable using observability platforms like Prometheus, or vendor solutions like NewRelic or Datadog to instrument your code for production monitoring and alerting.&lt;/li&gt;
+&lt;li&gt;DevOps experience with CI/CD pipelines&lt;/li&gt;
+&lt;li&gt;Familiarity with containerized micro-service architecture deployed with Kubernetes on AWS&lt;/li&gt;
+&lt;li&gt;Demonstrated history of delivering commercial APIs and web applications&lt;/li&gt;
+&lt;li&gt;A clear record of getting products to market and prioritizing solutions and improvements based on stakeholder/customer feedback.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4&gt;&lt;strong&gt;Nice to Have&lt;/strong&gt;&lt;/h4&gt;
+&lt;ul&gt;
+&lt;li&gt;Direct experience with payments acquiring ecosystem like; Adyen, Stripe, Marqeta, Fiserv, etc.&lt;/li&gt;
+&lt;li&gt;Exposure to PCI DSS, 3DS/SCA, network tokenization, or payments compliance&lt;/li&gt;
+&lt;li&gt;SQL-based RDBMS through an ORM&lt;/li&gt;
+&lt;li&gt;Observability platforms (Prometheus, Datadog, New Relic) for production instrumentation and alerting&lt;/li&gt;
+&lt;li&gt;DevOps / CI/CD pipeline experience; containerized microservices on Kubernetes / AWS&lt;/li&gt;
+&lt;li&gt;A track record of shipping commercial payment APIs and prioritizing based on stakeholder/customer feedback&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h4&gt;&lt;strong&gt;AI at Sezzle&lt;/strong&gt;&lt;/h4&gt;
+&lt;p&gt;Sezzle runs an AI-first product and engineering culture — we start projects in Claude and expect engineers to use AI to move faster and think more rigorously. In a payments environment, we do this &lt;strong&gt;responsibly&lt;/strong&gt;: AI tools accelerate how we design, build, and document, but cardholder data, credentials, and secrets never leave our secured environment. We're looking for someone who treats AI fluency and secure-by-default engineering as two sides of the same skill.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;About You:&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;You have relentlessly high standards&lt;/strong&gt; - many people may think your standards are unreasonably high. You are continually raising the bar and driving those around you to deliver great results. You make sure that defects do not get sent down the line and that problems are fixed so they stay fixed.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You’re not bound by convention&lt;/strong&gt; - your success—and much of the fun—lies in developing new ways to do things&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You need action&lt;/strong&gt; - speed matters in business. Many decisions and actions are reversible and do not need extensive study. We value calculated risk-taking.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You earn trust&lt;/strong&gt; - you listen attentively, speak candidly, and treat others respectfully.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You have backbone; disagree, then commit &lt;/strong&gt;- you can respectfully challenge decisions when you disagree, even when doing so is uncomfortable or exhausting. You have conviction and are tenacious. You do not compromise for the sake of social cohesion. Once a decision is determined, you commit wholly.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;You deliver results &lt;/strong&gt;- you focus on the key inputs and deliver them with the right quality and in a timely fashion. Despite setbacks, you rise to the occasion and never settle.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Sezzle’s Technology Stack:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;Languages: &lt;/strong&gt;Golang, Typescript, Python&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Frontend: &lt;/strong&gt;Typescript - React and React Native&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Backend: &lt;/strong&gt;Golang&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Database: &lt;/strong&gt;MySQL, Postgres, Elasticsearch&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;DevOps &amp;amp; Cloud: &lt;/strong&gt;AWS, Kubernetes&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Version Control: &lt;/strong&gt;Git&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;CI/CD: &lt;/strong&gt;Gitlab&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Testing: &lt;/strong&gt;Developer-driven, focus on automated unit, integration, and end-to-end tests&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Sezzle&lt;/strong&gt; is focused on using open source, and we build what we can before buying!&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;What Makes Working at Sezzle Awesome?&amp;nbsp;&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;At Sezzle, we are more than just brilliant engineers, passionate data enthusiasts, out-of-the-box thinkers, and determined innovators; we are skilled musicians, yogis, cyclists, chefs, golfers, dog-lovers, and rock-climbers. We believe in surrounding ourselves with not only the best and the brightest individuals, but those that are unique and purpose-driven in all that they do. Our culture is not defined by a certain set of perks designed to give the illusion of the traditional startup culture, but rather, it is the visible example living in every employee that we hire.&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;#Li-remote #Full-time&lt;/p&gt;
+
+&lt;p&gt;&lt;strong&gt;To apply:&lt;/strong&gt; &lt;a href="https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs"&gt;https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs&lt;/a&gt;&lt;/p&gt;
+</description>
+      <pubDate>Sat, 05 Dec 2026 18:31:32 +0000</pubDate>
+      <expires_at>Mon, 04 Jan 2027 18:31:32 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing</guid>
+      <link>https://weworkremotely.com/remote-jobs/sezzle-senior-payments-engineer-acquiring-payment-processing?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-back-end-programming-jobs</link>
+    </item>
+    <item>
+      <title>Pinterest: Sr Software Engineer, EPD Ads</title>
+      <region>Anywhere in the World</region>
+      <country></country>
+      <state></state>
+      <skills></skills>
+      <category>Back-End Programming</category>
+      <type>Full-Time</type>
+      <description>
+
+&lt;p&gt;
+  &lt;strong&gt;Headquarters:&lt;/strong&gt; San Francisco, CA; Palo Alto, CA; Seattle, WA; New York, NY; Remote, US
+&lt;/p&gt;
+
+&lt;div class="content-intro"&gt;&lt;p&gt;&lt;strong&gt;About Pinterest:&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;Millions of people around the world come to our platform to find creative ideas, dream about new possibilities and plan for memories that will last a lifetime. At Pinterest, we’re on a mission to bring everyone the inspiration to create a life they love, and that starts with the people behind the product.&lt;/p&gt;
+&lt;p&gt;Discover a career where you ignite innovation for millions, transform passion into growth opportunities, celebrate each other’s unique experiences and embrace the&amp;nbsp;&lt;a href="https://www.pinterestcareers.com/our-life/pinflex/"&gt;flexibility&lt;/a&gt; to do your best work. Creating a career you love? It’s Possible.&lt;/p&gt;
+&lt;p&gt;At Pinterest, AI isn't just a feature, it's a powerful partner that augments our creativity and amplifies our impact, and we’re looking for candidates who are excited to be a part of that. To get a complete picture of your experience and abilities, we’ll explore your foundational skills and how you collaborate with AI.&lt;/p&gt;
+&lt;p&gt;Through our interview process, what matters most is that you can always explain your approach, showing us not just what you know, but how you think. You can read more about our AI interview philosophy and how we use AI in our recruiting process &lt;a href="https://www.pinterestcareers.com/our-philosophy-on-ai-in-hiring/"&gt;here&lt;/a&gt;.&lt;/p&gt;&lt;/div&gt;&lt;p&gt;Within the EPD (Engineering, Product, and Design), Ads Engineering teams connects the dots between the aspirations of Pinners and the products offered by our partners. In this role, you will be responsible for developing and executing a vision for the evolution of the machine learning technology stack within Ads.&lt;br&gt;&lt;br&gt;We are looking for inquisitive, well-rounded senior Full-stack and backend engineers to join our Monetization Engineering teams. Working closely with product managers, designers, and other engineers, you’ll play an important role in enabling the newest technologies and experiences. You will build robust frameworks &amp;amp; features. You will empower both developers and Pinners alike. You’ll have the opportunity to find creative solutions to thought-provoking problems. Even better, because we covet the kind of courageous thinking that’s required in order for big bets and smart risks to pay off, you’ll be invited to create and drive new initiatives, seeing them from inception through to technical design, implementation, and release.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;What you’ll do:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Build out full-stack Pinner-facing features to power the future of inspiration on Pinterest&lt;/li&gt;
+&lt;li&gt;Contribute to and lead each step of the product development process, from ideation to implementation to release; from rapidly prototyping, running A/B tests, to architecting and building solutions that can scale to support millions of users&lt;/li&gt;
+&lt;li&gt;Partner with design, product, and backend teams to build end-to-end functionality&lt;/li&gt;
+&lt;li&gt;Put on your Pinner hat to suggest new product ideas and features&lt;/li&gt;
+&lt;li&gt;Employ automated testing to build features with a high degree of technical quality, taking responsibility for the components and features you develop&lt;/li&gt;
+&lt;li&gt;Grow as an engineer by working with world-class peers on varied and high impact projects&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;What we’re looking for:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Minimum 4 years of industry full-stack or backend development experience, building consumer or business facing products&lt;/li&gt;
+&lt;li&gt;Bachelor’s or Master’s degree in a relevant field such as Computer Science, or equivalent experience&lt;/li&gt;
+&lt;li&gt;Proficiency in one or more common backend and frontend tech stacks: e.g. Javascript, React, API, storage, caching and data processing&lt;/li&gt;
+&lt;li&gt;Experience in following best practices in writing reliable and maintainable code that may be used by many other engineers&lt;/li&gt;
+&lt;li&gt;Ability to keep up-to-date with new technologies to understand what should be incorporated&lt;/li&gt;
+&lt;li&gt;Strong collaboration and communication skills&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Relocation Statement:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;This position is not eligible for relocation assistance. Visit our&lt;a href="https://www.pinterestcareers.com/pinflex/"&gt; PinFlex&lt;/a&gt; page to learn more about our working model.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;In-Office Requirement Statement:&lt;/strong&gt;&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;We recognize that the ideal environment for work is situational and may differ across departments. What this looks like day-to-day can vary based on the needs of each organization or role.&lt;/li&gt;
+&lt;li&gt;This role will need to be in the office for in-person collaboration 1-2 times per month and therefore can be situated anywhere in the Bay Area, Seattle, or New York City.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;&amp;nbsp;&lt;/p&gt;
+&lt;p&gt;#LI-HYBRID&amp;nbsp;&lt;br&gt;#LI-AK7&lt;/p&gt;&lt;div class="content-pay-transparency"&gt;&lt;div class="pay-input"&gt;&lt;div class="description"&gt;&lt;p&gt;At Pinterest we believe the workplace should be equitable, inclusive, and inspiring for every employee. In an effort to provide greater transparency, we are sharing the base salary range for this position. The position is also eligible for equity. Final salary is based on a number of factors including location, travel, relevant prior experience, or particular skills and expertise.&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;&lt;span&gt;Information regarding the culture at Pinterest and benefits available for this position can be found &lt;a href="https://www.pinterestcareers.com/pinterest-life/"&gt;here&lt;/a&gt;.&lt;/span&gt;&lt;/em&gt;&lt;/p&gt;&lt;/div&gt;&lt;div class="title"&gt;US based applicants only&lt;/div&gt;&lt;div class="pay-range"&gt;&lt;span&gt;$155,584&lt;/span&gt;&lt;span class="divider"&gt;—&lt;/span&gt;&lt;span&gt;$320,320 USD&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class="content-conclusion"&gt;&lt;p&gt;&lt;strong&gt;Our Commitment to Inclusion:&lt;/strong&gt;&lt;/p&gt;
+&lt;div&gt;Pinterest is an equal opportunity employer and makes employment decisions on the basis of merit. We want to have the best qualified people in every job. All qualified applicants will receive consideration for employment without regard to race, color, ancestry, national origin, religion or religious creed, sex (including pregnancy, childbirth, or related medical conditions), sexual orientation, gender, gender identity, gender expression, age, marital status, status as a protected veteran, physical or mental disability, medical condition, genetic information or characteristics (or those of a family member) or any other consideration made unlawful by applicable federal, state or local laws. We also consider qualified applicants regardless of criminal histories, consistent with legal requirements. If you require a medical or religious accommodation during the job application process, please complete&amp;nbsp;&lt;a href="https://forms.gle/sS24D4WboEKUZMQK6"&gt;this form&lt;/a&gt; for support.&lt;/div&gt;
+&lt;div&gt;&amp;nbsp;&lt;/div&gt;
+&lt;div&gt;&lt;em&gt;By submitting this application, I certify that all information submitted in my application and throughout the hiring process is true, accurate, and complete to the best of my knowledge. I understand that any false statement, omission, or misrepresentation may disqualify me from employment consideration or result in termination if discovered after hire.&lt;/em&gt;&lt;/div&gt;&lt;/div&gt;
+
+&lt;p&gt;&lt;strong&gt;To apply:&lt;/strong&gt; &lt;a href="https://weworkremotely.com/remote-jobs/pinterest-sr-software-engineer-epd-ads?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs"&gt;https://weworkremotely.com/remote-jobs/pinterest-sr-software-engineer-epd-ads?utm_source=rss&amp;amp;utm_medium=feed&amp;amp;utm_campaign=remote-back-end-programming-jobs&lt;/a&gt;&lt;/p&gt;
+</description>
+      <pubDate>Fri, 04 Dec 2026 18:34:01 +0000</pubDate>
+      <expires_at>Sun, 03 Jan 2027 18:34:01 +0000</expires_at>
+      <guid>https://weworkremotely.com/remote-jobs/pinterest-sr-software-engineer-epd-ads</guid>
+      <link>https://weworkremotely.com/remote-jobs/pinterest-sr-software-engineer-epd-ads?utm_source=rss&amp;utm_medium=feed&amp;utm_campaign=remote-back-end-programming-jobs</link>
+    </item>
+  </channel>
+</rss>

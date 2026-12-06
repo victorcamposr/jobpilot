@@ -1,0 +1,39 @@
+# Board slugs per applicant tracking system. jobpilot fetches every public job
+# of these companies; the matcher keeps the remote Go ones.
+#
+# Starter list: Brazilian and Latin American employers (or companies with a
+# large engineering team in the region). Each slug answered HTTP 200 on its
+# board when this file was written. Remove a slug that starts failing: some
+# boards (Workable in particular) throttle clients that ask for missing ones.
+greenhouse:
+  - stone
+  - vtex
+  - quintoandar
+  - wildlifestudios
+  - gympass
+  - jusbrasil
+  - ebanx
+  - inter
+  - incognia
+  - clara
+  - xpinc
+  - btgpactual
+  - wizeline
+  - brex
+lever:
+  - kavak
+  - fintual
+  - neon
+  - yuno
+  - starkbank
+ashby:
+  - nubank
+  - addi
+  - belvo
+  - warren
+  - swap
+  - nomad
+workable:
+  - azumo
+  - workstate
+  - pearltalent
