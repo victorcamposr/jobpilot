@@ -136,8 +136,11 @@ below stays inside what the profile supports:
 
 ## Applying
 
-Requires Microsoft Edge or Google Chrome. The browser runs headless on its own profile in `$JOBPILOT_HOME/browser`;
-add `--visible` to any command to watch it.
+Requires Microsoft Edge or Google Chrome. jobpilot runs the real browser on its own profile in
+`$JOBPILOT_HOME/browser`, with its window placed off the screen: nothing shows up on the desktop, every page opens in
+its own inactive window (so it never takes the keyboard focus), and the sites see the same browser a person would use.
+Add `--visible` to any browser command to watch it, or `--headless` to run headless (Indeed, Catho and Glassdoor block
+the headless browser).
 
 ```sh
 cp examples/settings.yaml ~/.jobpilot/     # caps, live switches, pacing, default resume

@@ -84,8 +84,9 @@ handles best.
 ## Applying
 
 The engine drives Edge or Chrome (go-rod) on a private profile in
-`$JOBPILOT_HOME/browser`, headless, with the browser's own User-Agent and no
-stealth tricks. `jobpilot browser import --from edge` copies the signed-in
+`$JOBPILOT_HOME/browser`, headed with its window off the screen (the
+headless browser announces itself in the User-Agent and Indeed, Catho and
+Glassdoor block it), with the browser's own User-Agent and no stealth tricks. `jobpilot browser import --from edge` copies the signed-in
 sessions of the user's browser into it (the source browser must be closed),
 and `jobpilot browser check` reports which boards are signed in. A board that
 needs a manual sign-in gets one visible run (`--visible`); after that the

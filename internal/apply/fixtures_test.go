@@ -31,7 +31,7 @@ func startBrowser(t *testing.T) (*browser.Browser, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	t.Cleanup(cancel)
-	b, err := browser.Launch(ctx, browser.Options{Bin: bin, ProfileDir: filepath.Join(t.TempDir(), "browser")})
+	b, err := browser.Launch(ctx, browser.Options{Bin: bin, ProfileDir: filepath.Join(t.TempDir(), "browser"), Mode: browser.Headless})
 	if err != nil {
 		t.Skip("browser did not start:", err)
 	}

@@ -52,4 +52,6 @@ func (l *Lock) Release() {
 	}
 }
 
-func protoTarget() proto.TargetCreateTarget { return proto.TargetCreateTarget{URL: "about:blank"} }
+func protoTarget() proto.TargetCreateTarget {
+	return proto.TargetCreateTarget{URL: "about:blank", NewWindow: true, Background: true}
+}

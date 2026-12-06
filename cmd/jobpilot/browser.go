@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/url"
@@ -75,7 +76,7 @@ var sites = []site{
 		regexp.MustCompile(`(?i)cadastrar cv gr[aá]tis`)},
 	{"indeed", "https://secure.indeed.com/settings/account", regexp.MustCompile(`secure\.indeed\.com/settings`), regexp.MustCompile(`/auth|/account/login`), nil},
 	{"glassdoor", "https://www.glassdoor.com.br/member/profile/index.htm", regexp.MustCompile(`glassdoor\.[a-z.]+/member/`), regexp.MustCompile(`/profile/login|/index\.htm$|/Job/|/member/home`), nil},
-	{"catho", "https://www.catho.com.br/area-candidato/", regexp.MustCompile(`catho\.com\.br/area-candidato`), regexp.MustCompile(`/signin|/login|seguro\.catho`), nil},
+	{"catho", "https://www.catho.com.br/area-candidato/", regexp.MustCompile(`catho\.com\.br/area-candidato`), regexp.MustCompile(`/signin|/login|seguro\.catho|catho\.com\.br/?$`), nil},
 	{"infojobs", "https://www.infojobs.com.br/candidate/", regexp.MustCompile(`infojobs\.com\.br/candidate`), regexp.MustCompile(`login|acesso`), nil},
 	{"programathor", "https://programathor.com.br/users/edit", regexp.MustCompile(`programathor\.com\.br/users/edit`), regexp.MustCompile(`sign_in`), nil},
 	{"geekhunter", "https://www.geekhunter.com.br/candidates/dashboard", regexp.MustCompile(`geekhunter\.com\.br/(candidates?|app)/`), regexp.MustCompile(`login|sign_in|cadastro`), nil},
@@ -127,7 +128,7 @@ func shortURL(raw string) string {
 
 func cmdBrowserCheck(ctx context.Context, args []string, out io.Writer) error {
 	fs := newFlags("browser check")
-	visible := fs.Bool("visible", false, "show the browser window")
+	browserMode := browserFlags(fs)
 	only := fs.String("site", "", "check one site: "+siteNames())
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -151,7 +152,11 @@ func cmdBrowserCheck(ctx context.Context, args []string, out io.Writer) error {
 	g := &guard.Guard{Settings: settings, Store: st}
 	pacer := guard.NewPacer(settings.Pacing)
 
-	b, err := browser.Launch(ctx, browser.Options{Home: dir, Visible: *visible})
+	m, err := browserMode()
+	if err != nil {
+		return err
+	}
+	b, err := browser.Launch(ctx, browser.Options{Home: dir, Mode: m})
 	if err != nil {
 		return err
 	}
@@ -181,6 +186,14 @@ func cmdBrowserCheck(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintf(out, row, s.name, state, detail)
 	}
 	return nil
+}
+
+// browserFlags adds --visible and --headless; the browser window is off the
+// screen unless one of them is given.
+func browserFlags(fs *flag.FlagSet) func() (browser.Mode, error) {
+	visible := fs.Bool("visible", false, "show the browser window on the screen")
+	headless := fs.Bool("headless", false, "run the browser headless (several job boards block it)")
+	return func() (browser.Mode, error) { return browser.ModeOf(*visible, *headless) }
 }
 
 func knownSite(name string) bool {

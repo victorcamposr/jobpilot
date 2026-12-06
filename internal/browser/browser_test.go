@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-rod/rod"
 )
 
 func write(t *testing.T, path, content string) {
@@ -110,11 +113,11 @@ func TestLaunchHeadless(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	dir := filepath.Join(t.TempDir(), "browser")
-	b, err := Launch(ctx, Options{Bin: bin, ProfileDir: dir})
+	b, err := Launch(ctx, Options{Bin: bin, ProfileDir: dir, Mode: Headless})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Launch(ctx, Options{Bin: bin, ProfileDir: dir}); !errors.Is(err, ErrLocked) {
+	if _, err := Launch(ctx, Options{Bin: bin, ProfileDir: dir, Mode: Headless}); !errors.Is(err, ErrLocked) {
 		t.Fatalf("second browser on the same profile: %v", err)
 	}
 	p, err := b.NewPage()
@@ -139,4 +142,59 @@ func TestLaunchHeadless(t *testing.T) {
 	if _, err := os.Stat(dir + ".lock"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("lock not released")
 	}
+}
+
+// TestLaunchOffscreen starts the headed browser off the screen and checks,
+// through the window manager, that none of its windows reaches a monitor and
+// that the user agent does not say headless.
+func TestLaunchOffscreen(t *testing.T) {
+	if testing.Short() || runtime.GOOS != "windows" {
+		t.Skip("needs the Windows desktop")
+	}
+	bin, err := Find("")
+	if err != nil {
+		t.Skip("no browser:", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	b, err := Launch(ctx, Options{Bin: bin, ProfileDir: filepath.Join(t.TempDir(), "browser")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var pages []*rod.Page
+	for i := 0; i < 2; i++ {
+		p, err := b.NewPage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages = append(pages, p)
+	}
+	ua := pages[0].MustEval(`() => navigator.userAgent`).String()
+	if strings.Contains(ua, "Headless") {
+		t.Fatalf("headed browser reports a headless user agent: %s", ua)
+	}
+	for _, p := range pages {
+		if vis := p.MustEval(`() => document.visibilityState`).String(); vis != "visible" {
+			t.Errorf("visibilityState = %s, want visible (not throttled)", vis)
+		}
+	}
+	if b.HasFocus() {
+		t.Error("the browser took the keyboard focus")
+	}
+	all, err := b.Windows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) == 0 {
+		t.Fatal("no browser window found")
+	}
+	on, err := b.OnScreen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(on) > 0 {
+		t.Fatalf("windows on the screen: %v (all: %v)", on, all)
+	}
+	t.Logf("windows: %v", all)
 }

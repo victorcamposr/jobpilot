@@ -1,10 +1,12 @@
 // Package browser launches the browser jobpilot drives: the user's own Edge or
 // Chrome binary on a private profile directory inside JOBPILOT_HOME.
 //
-// It runs headless by default (the new headless mode), with a normal desktop
-// window size and the browser's own user agent: no device emulation, no
-// fingerprint spoofing, no stealth plugins. Only one browser runs at a time,
-// guarded by a lock file next to the profile.
+// By default it runs the real, headed browser with its window placed off the
+// screen: nothing shows up on the user's desktop, and the sites see the same
+// browser the user would run (a headless browser announces itself in its user
+// agent, and several job boards block it). The browser keeps its own user
+// agent: no device emulation, no fingerprint spoofing, no stealth plugins.
+// Only one browser runs at a time, guarded by a lock file next to the profile.
 package browser
 
 import (
@@ -20,13 +22,55 @@ import (
 
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
 )
 
 // Window size of the browser: a common laptop screen.
 const (
-	WindowWidth  = 1440
+	WindowWidth  = 1366
 	WindowHeight = 900
 )
+
+// OffscreenX and OffscreenY place the window far outside every monitor.
+const (
+	OffscreenX = -32000
+	OffscreenY = -32000
+)
+
+// Mode is how the browser window is shown.
+type Mode int
+
+const (
+	// Offscreen is the headed browser with its window outside the screen.
+	Offscreen Mode = iota
+	// Visible is the headed browser at a normal position (the user watches).
+	Visible
+	// Headless is the headless browser (opt-in: several boards block it).
+	Headless
+)
+
+func (m Mode) String() string {
+	switch m {
+	case Visible:
+		return "visible"
+	case Headless:
+		return "headless"
+	}
+	return "offscreen"
+}
+
+// ModeOf picks the mode from the --visible and --headless flags.
+func ModeOf(visible, headless bool) (Mode, error) {
+	switch {
+	case visible && headless:
+		return 0, errors.New("--visible and --headless exclude each other")
+	case visible:
+		return Visible, nil
+	case headless:
+		return Headless, nil
+	}
+	return Offscreen, nil
+}
 
 // Kind names a browser family.
 type Kind string
@@ -124,9 +168,9 @@ func Find(home string) (string, error) {
 
 // Options configures Launch.
 type Options struct {
-	Home    string // JOBPILOT_HOME; the profile is Home/browser
-	Visible bool   // show the window (only when the user asks)
-	Bin     string // browser binary; empty means Find(Home)
+	Home string // JOBPILOT_HOME; the profile is Home/browser
+	Mode Mode   // Offscreen unless the user asks otherwise
+	Bin  string // browser binary; empty means Find(Home)
 	// ProfileDir overrides Home/browser (tests use a throwaway one).
 	ProfileDir string
 }
@@ -136,6 +180,7 @@ type Browser struct {
 	*rod.Browser
 	launcher *launcher.Launcher
 	lock     *Lock
+	mode     Mode
 }
 
 // Launch starts the browser. Close it when done.
@@ -165,11 +210,19 @@ func Launch(ctx context.Context, o Options) (*Browser, error) {
 		Leakless(false). // the helper binary trips antivirus on Windows; Close kills the browser
 		Set("window-size", fmt.Sprintf("%d,%d", WindowWidth, WindowHeight)).
 		Delete("use-mock-keychain") // the real keychain decrypts imported cookies on macOS
-	if o.Visible {
-		l = l.Headless(false)
-	} else {
+	switch o.Mode {
+	case Headless:
 		l = l.HeadlessNew(true)
+	case Visible:
+		l = l.Headless(false)
+	default:
+		l = l.Headless(false).
+			Set("window-position", fmt.Sprintf("%d,%d", OffscreenX, OffscreenY))
 	}
+	// A window nobody looks at must not be throttled like a background tab.
+	l = l.Set("disable-background-timer-throttling").
+		Set("disable-renderer-backgrounding").
+		Set("disable-backgrounding-occluded-windows")
 	if runtime.GOOS == "linux" && os.Getuid() == 0 {
 		l = l.NoSandbox(true) // CI containers run as root
 	}
@@ -186,12 +239,47 @@ func Launch(ctx context.Context, o Options) (*Browser, error) {
 		lock.Release()
 		return nil, err
 	}
-	return &Browser{Browser: b, launcher: l, lock: lock}, nil
+	return &Browser{Browser: b, launcher: l, lock: lock, mode: o.Mode}, nil
 }
 
-// NewPage opens a blank tab.
+// PID is the process id of the browser.
+func (b *Browser) PID() int { return b.launcher.PID() }
+
+// Mode is how the browser was launched.
+func (b *Browser) Mode() Mode { return b.mode }
+
+// NewPage opens a blank tab. Off-screen, its window is moved off the screen
+// again, in case the browser placed a new window where it can be seen.
 func (b *Browser) NewPage() (*rod.Page, error) {
-	return b.Page(protoTarget())
+	p, err := b.Page(protoTarget())
+	if err != nil {
+		return nil, err
+	}
+	if b.mode == Offscreen {
+		if err := b.keepOffscreen(p); err != nil {
+			_ = p.Close()
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// keepOffscreen moves the window of a page outside the screen.
+func (b *Browser) keepOffscreen(p *rod.Page) error {
+	w, err := proto.BrowserGetWindowForTarget{TargetID: p.TargetID}.Call(b)
+	if err != nil {
+		return fmt.Errorf("window of the new tab: %w", err)
+	}
+	if w.Bounds != nil && w.Bounds.Left != nil && w.Bounds.Top != nil && *w.Bounds.Left <= OffscreenX/2 && *w.Bounds.Top <= OffscreenY/2 {
+		return nil
+	}
+	x, y, wd, ht := OffscreenX, OffscreenY, WindowWidth, WindowHeight
+	if w.Bounds != nil && w.Bounds.WindowState != proto.BrowserWindowStateNormal && w.Bounds.WindowState != "" {
+		if err := (proto.BrowserSetWindowBounds{WindowID: w.WindowID, Bounds: &proto.BrowserBounds{WindowState: proto.BrowserWindowStateNormal}}).Call(b); err != nil {
+			return err
+		}
+	}
+	return proto.BrowserSetWindowBounds{WindowID: w.WindowID, Bounds: &proto.BrowserBounds{Left: &x, Top: &y, Width: &wd, Height: &ht}}.Call(b)
 }
 
 // Close shuts the browser down and releases the lock.

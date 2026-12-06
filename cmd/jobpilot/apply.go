@@ -51,7 +51,7 @@ func jobFiles(dir string, id int64, s guard.Settings) (pdf, docx, cover string) 
 func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 	fs := newFlags("apply")
 	dry := fs.Bool("dry-run", false, "fill the form and take a screenshot, never submit")
-	visible := fs.Bool("visible", false, "show the browser window")
+	browserMode := browserFlags(fs)
 	noWait := fs.Bool("no-wait", false, "skip the pause between two applications")
 	id, err := parseIDArg(fs, args)
 	if err != nil {
@@ -118,7 +118,11 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "job %d: %s at %s via %s (%s)\n", id, job.Title, job.Company, platform, mode)
 
-	b, err := browser.Launch(ctx, browser.Options{Home: e.dir, Visible: *visible})
+	m, err := browserMode()
+	if err != nil {
+		return err
+	}
+	b, err := browser.Launch(ctx, browser.Options{Home: e.dir, Mode: m})
 	if err != nil {
 		return err
 	}
