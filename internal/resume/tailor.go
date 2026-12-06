@@ -84,6 +84,20 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	t.build(doc)
 
 	profileLang := t.profileLang()
+	// foreign counts the sentences left in the profile's language when the
+	// resume is in another one: a refused sentence falls back to the fact.
+	foreign := func(d *Doc) int {
+		if d.Lang == profileLang {
+			return 0
+		}
+		n := 0
+		for _, b := range d.allBullets() {
+			if b.Original && !b.skillsLine {
+				n++
+			}
+		}
+		return n
+	}
 	if opts.LLM != nil {
 		base := doc.clone()
 		if err := t.rewrite(ctx, doc, opts.LLM, nil); err != nil {
@@ -111,7 +125,11 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 						return out
 					}
 					all := append(tag(doc.Rejections, "pass 1"), tag(second.Rejections, "pass 2")...)
-					if after > before {
+					fb, fa := foreign(doc), foreign(second)
+					if fa != fb {
+						note += "; sentences left in " + langName(profileLang) + ": " + strconv.Itoa(fa) + " (first pass " + strconv.Itoa(fb) + ")"
+					}
+					if fa < fb || (fa == fb && after > before) {
 						second.Notes = append(doc.Notes, note+"; kept the second pass")
 						*doc = *second
 					} else {

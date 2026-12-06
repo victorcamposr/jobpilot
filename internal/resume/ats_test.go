@@ -232,6 +232,40 @@ func TestSecondPass(t *testing.T) {
 	}
 }
 
+// A second pass with better coverage loses to a first pass that left fewer
+// sentences untranslated: a refused sentence falls back to the fact text,
+// in the profile's language.
+func TestSecondPassKeepsTranslation(t *testing.T) {
+	p := exampleProfile(t)
+	job := source.Job{Title: "Go Developer", Remote: true, Description: "Requirements\n- Go\n- Redis\n- PostgreSQL\n- Docker"}
+	first := `{"entries": [{"id": "acme", "bullets": [
+		{"text": "Construí um serviço noturno de pagamentos.", "fact_ids": ["acme-payments"]},
+		{"text": "Deixei a API de checkout mais rápida, de 800 ms para 120 ms.", "fact_ids": ["acme-latency"]},
+		{"text": "Levei o build e o deploy de 12 serviços para o GitHub Actions.", "fact_ids": ["acme-ci"]}]}]}`
+	second := `{"entries": [{"id": "acme", "bullets": [
+		{"text": "Construí em Go, com PostgreSQL e Docker, o serviço noturno de pagamentos.", "fact_ids": ["acme-payments"]},
+		{"text": "Reduzi a latência p99 da API de checkout de 800 ms para 120 ms com cache em Redis.", "fact_ids": ["acme-latency"]},
+		{"text": "Levei o build e o deploy de 12 serviços para o Kafka.", "fact_ids": ["acme-ci"]}]}]}`
+	f := &llm.Fake{Func: func(system, prompt string) (string, error) {
+		if strings.Contains(prompt, "A previous answer left these required job terms out") {
+			return second, nil
+		}
+		return first, nil
+	}}
+	d, err := Tailor(context.Background(), job, p, Options{LLM: f, Lang: PT})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Calls()) != 2 {
+		t.Fatalf("%d LLM calls, want 2", len(f.Calls()))
+	}
+	for _, b := range d.Experience[0].Bullets {
+		if b.Original {
+			t.Errorf("untranslated bullet kept: %q (notes %v)", b.Text, d.Notes)
+		}
+	}
+}
+
 // Typographic characters from the model become plain ones.
 func TestPlain(t *testing.T) {
 	if got := plain("Go — “fast”…"); got != `Go - "fast"...` {
