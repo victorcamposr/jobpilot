@@ -1,0 +1,208 @@
+package login
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/victorcamposr/jobpilot/internal/browser"
+	"github.com/victorcamposr/jobpilot/internal/secret"
+)
+
+func TestNoCredentials(t *testing.T) {
+	env := &Env{Secrets: secret.NewMemory()}
+	for _, s := range Sites() {
+		r := Run(context.Background(), env, s)
+		if r.Status != StatusNoCredentials {
+			t.Errorf("%s: %s (%s)", s.Name, r.Status, r.Detail)
+		}
+	}
+}
+
+func TestSites(t *testing.T) {
+	want := []string{"outlook", "catho", "geekhunter", "glassdoor", "gupy", "indeed", "infojobs", "linkedin", "programathor"}
+	var got []string
+	for _, s := range Sites() {
+		got = append(got, s.Name)
+		if s.Check == "" || s.In == nil {
+			t.Errorf("%s: no check page", s.Name)
+		}
+		if s.Name != "outlook" && s.MailFrom == nil {
+			t.Errorf("%s: no mail sender", s.Name)
+		}
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("sites = %v", got)
+	}
+}
+
+const (
+	testUser = "ana@example.com"
+	testPass = "Correct-horse-9"
+	testCode = "482913"
+)
+
+// fakeSite serves a two-step sign-in (e-mail, then password), an optional
+// e-mail code step, a "stay signed in" prompt and an Outlook-like inbox.
+type fakeSite struct {
+	mode       string // "", "code", "human"
+	passPosts  atomic.Int32
+	codeTyped  atomic.Value
+	mailSentAt time.Time
+}
+
+func page(title, body string) string {
+	return `<!doctype html><html><head><title>` + title + `</title></head><body>` + body + `</body></html>`
+}
+
+func (f *fakeSite) handler() http.Handler {
+	mux := http.NewServeMux()
+	signedIn := func(r *http.Request) bool { c, err := r.Cookie("s"); return err == nil && c.Value == "ok" }
+	setIn := func(w http.ResponseWriter) { http.SetCookie(w, &http.Cookie{Name: "s", Value: "ok", Path: "/"}) }
+	mux.HandleFunc("/account", func(w http.ResponseWriter, r *http.Request) {
+		if !signedIn(r) {
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
+		}
+		fmt.Fprint(w, page("My account", `<h1>Your account</h1>`))
+	})
+	mux.HandleFunc("/login", func(w http.ResponseWriter, r *http.Request) {
+		if f.mode == "human" {
+			fmt.Fprint(w, page("Check", `<p>Please verify you are human to continue.</p>`))
+			return
+		}
+		msg := ""
+		if r.Method == http.MethodPost {
+			r.ParseForm()
+			if r.FormValue("email") == testUser {
+				http.Redirect(w, r, "/password", http.StatusSeeOther)
+				return
+			}
+			msg = `<p class="err">No account found with this e-mail.</p>`
+		}
+		fmt.Fprint(w, page("Sign in", msg+`<form method="post"><label for="e">E-mail</label><input id="e" type="email" name="email"><button type="submit">Next</button></form><a href="/help">Help</a>`))
+	})
+	mux.HandleFunc("/password", func(w http.ResponseWriter, r *http.Request) {
+		msg := ""
+		if r.Method == http.MethodPost {
+			r.ParseForm()
+			f.passPosts.Add(1)
+			if r.FormValue("password") == testPass {
+				if f.mode == "code" {
+					f.mailSentAt = time.Now()
+					http.Redirect(w, r, "/code", http.StatusSeeOther)
+					return
+				}
+				setIn(w)
+				http.Redirect(w, r, "/stay", http.StatusSeeOther)
+				return
+			}
+			msg = `<p class="err">Wrong password. Try again.</p>`
+		}
+		fmt.Fprint(w, page("Sign in", msg+`<h1>Sign in</h1><form method="post"><input type="password" name="password"><button type="submit">Sign in</button></form>`))
+	})
+	mux.HandleFunc("/code", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			r.ParseForm()
+			code := strings.Join(r.Form["d"], "")
+			f.codeTyped.Store(code)
+			if code == testCode {
+				setIn(w)
+				http.Redirect(w, r, "/stay", http.StatusSeeOther)
+				return
+			}
+		}
+		var boxes strings.Builder
+		for i := 0; i < 6; i++ {
+			boxes.WriteString(`<input type="text" maxlength="1" name="d" style="width:30px">`)
+		}
+		fmt.Fprint(w, page("Verify", `<p>We sent a verification code to your e-mail.</p><form method="post">`+boxes.String()+`<button type="submit">Verify</button></form>`))
+	})
+	mux.HandleFunc("/stay", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, page("Stay", `<p>Stay signed in?</p><a href="/account" role="button">No</a> <a href="/account" role="button">Yes</a>`))
+	})
+	mux.HandleFunc("/mail", func(w http.ResponseWriter, r *http.Request) {
+		items := `<div role="option" aria-label="Old Corp Your verification code 111111 Sáb 09:00">old</div>`
+		if !f.mailSentAt.IsZero() {
+			items = `<div role="option" aria-label="Acme <no-reply@acme.test> Your verification code ` + f.mailSentAt.Format("15:04") + `">Use ` + testCode + ` to sign in</div>` + items
+		}
+		fmt.Fprint(w, page("Mail", `<div role="listbox">`+items+`</div>`))
+	})
+	return mux
+}
+
+func launch(t *testing.T) *browser.Browser {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("short")
+	}
+	bin, err := browser.Find("")
+	if err != nil {
+		t.Skip("no browser:", err)
+	}
+	b, err := browser.Launch(context.Background(), browser.Options{Bin: bin, ProfileDir: filepath.Join(t.TempDir(), "browser"), Mode: browser.Headless})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { b.Close() })
+	return b
+}
+
+func TestFlows(t *testing.T) {
+	b := launch(t)
+	cases := []struct {
+		name, mode, user, pass string
+		want                   Status
+		passPosts              int32
+	}{
+		{"password", "", testUser, testPass, StatusSignedIn, 1},
+		{"email code", "code", testUser, testPass, StatusSignedIn, 1},
+		{"wrong password", "", testUser, "nope-nope-1", StatusBadCredentials, 1},
+		{"no account", "", "other@example.com", testPass, StatusNoAccount, 0},
+		{"human check", "human", testUser, testPass, StatusNeedsOwner, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := &fakeSite{mode: c.mode}
+			srv := httptest.NewServer(fs.handler())
+			defer srv.Close()
+			// A fresh cookie jar per case: clear the cookies of the browser.
+			if err := b.SetCookies(nil); err != nil {
+				t.Fatal(err)
+			}
+			mem := secret.NewMemory()
+			mem.Set(secret.Credential{Site: "fake", User: c.user, Password: c.pass})
+			env := &Env{Browser: b, Secrets: mem, ShotDir: t.TempDir(), Timeout: 60 * time.Second, Log: t.Logf,
+				Mail: &Mailbox{Browser: b, URL: srv.URL + "/mail", In: regexp.MustCompile(`/mail`), Poll: 500 * time.Millisecond, Wait: 10 * time.Second}}
+			site := Site{Name: "fake", Check: srv.URL + "/account", In: regexp.MustCompile(`/account$`), MailFrom: regexp.MustCompile(`(?i)acme`)}
+			r := Run(context.Background(), env, site)
+			if r.Status != c.want {
+				t.Fatalf("status %s (%s), want %s", r.Status, r.Detail, c.want)
+			}
+			if n := fs.passPosts.Load(); n != c.passPosts {
+				t.Fatalf("password sent %d times, want %d", n, c.passPosts)
+			}
+			if strings.Contains(r.Detail, c.pass) {
+				t.Fatal("the result shows the password")
+			}
+			if c.want == StatusSignedIn {
+				again := Run(context.Background(), env, site)
+				if again.Status != StatusAlready {
+					t.Fatalf("second run: %s (%s)", again.Status, again.Detail)
+				}
+			}
+			if c.mode == "code" {
+				if got, _ := fs.codeTyped.Load().(string); got != testCode {
+					t.Fatalf("code typed %q", got)
+				}
+			}
+		})
+	}
+}

@@ -239,7 +239,15 @@ func Launch(ctx context.Context, o Options) (*Browser, error) {
 		lock.Release()
 		return nil, err
 	}
-	return &Browser{Browser: b, launcher: l, lock: lock, mode: o.Mode}, nil
+	br := &Browser{Browser: b, launcher: l, lock: lock, mode: o.Mode}
+	// One blank window stays open while the browser runs: closing the last
+	// window ends the browsing session, and with it the session cookies a
+	// sign-in just set.
+	if _, err := br.NewPage(); err != nil {
+		br.Close()
+		return nil, fmt.Errorf("open the first window: %w", err)
+	}
+	return br, nil
 }
 
 // PID is the process id of the browser.
