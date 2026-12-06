@@ -75,15 +75,40 @@ and a hash of the normalized company and title merges the same opening posted on
 - **Gaps.** Technologies from a curated dictionary ([techdict.go](internal/match/techdict.go)) that the job names
   and your profile lacks. `jobpilot gaps` counts them over all matched jobs: a study list.
 
+## Applying
+
+Requires Microsoft Edge or Google Chrome. The browser runs headless on its own profile in `$JOBPILOT_HOME/browser`;
+add `--visible` to any command to watch it.
+
+```sh
+cp examples/settings.yaml ~/.jobpilot/     # caps, live switches, pacing, default resume
+jobpilot browser import --from edge        # copy your sessions (close Edge first); --from chrome, --profile "Profile 1"
+jobpilot browser check                     # which boards the jobpilot browser is signed in to
+jobpilot apply 42 --dry-run                # fill the form, screenshot it, never submit
+```
+
+`apply` picks the adapter from the apply URL (Greenhouse, Lever and Ashby for now), uploads `out/<id>/resume.pdf` or
+`resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
+`profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
+answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
+marked `needs_input`: add the answer to `custom` in `answers.yaml` and run it again.
+
+An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
+attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or
+login wall pauses the platform for `pause_hours`.
+
 ## Layout
 
 ```
 cmd/jobpilot/       CLI
 internal/profile/   profile.yaml and answers.yaml: schema, loader, validation
 internal/source/    Source interface, HTTP client, one file per board
-internal/store/     SQLite schema and migrations: jobs, scores, applications, events, source_calls
+internal/store/     SQLite schema and migrations: jobs, scores, applications, events, source_calls, pauses, apply runs
 internal/match/     filter, Go detection, score, gaps, tech dictionary
-examples/           fake profile, answers and a starter company list
+internal/guard/     settings.yaml, daily caps, pacing, challenge detection, platform pause
+internal/browser/   Edge/Chrome launcher (go-rod), session import, one-browser lock
+internal/apply/     form engine, Greenhouse/Lever/Ashby adapters; apply/answer maps questions to answers
+examples/           fake profile, answers, settings and a starter company list
 ```
 
 ## License

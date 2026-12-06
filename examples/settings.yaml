@@ -21,8 +21,8 @@ pacing:
   between_fields_ms: {min: 400, max: 1500}
   between_applications_s: {min: 45, max: 120}
 
-# A platform that shows a captcha, a checkpoint, an "unusual activity" page
-# or a login wall is paused this long.
+# A platform that shows a captcha, a checkpoint, a block page, an "unusual
+# activity" page or a login wall is paused this long.
 pause_hours: 72
 
 # Resume used when out/<job-id>/ has no tailored one. Relative paths are

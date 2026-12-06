@@ -27,14 +27,15 @@ submit the application through a real browser.
 ## Layout
 
 ```
-cmd/jobpilot/          CLI: fetch, list, show, tailor, apply, run, login, report
+cmd/jobpilot/          CLI: fetch, list, show, tailor, apply, browser, run, report
 internal/source/       Source interface + one file per board
 internal/store/        SQLite (modernc.org/sqlite, no cgo): jobs, applications, events
 internal/match/        normalize, filter, score, gaps
 internal/profile/      profile.yaml + answers.yaml schema and loader
 internal/resume/       html/template -> PDF (headless Chrome via rod), ATS lint
 internal/llm/          Provider interface; Claude Code CLI (`claude -p`) by default
-internal/apply/        browser engine (go-rod, persistent profile) + adapters
+internal/browser/      Edge/Chrome launcher (go-rod, persistent profile), session import, lock
+internal/apply/        form engine + adapters; apply/answer maps questions to answers
 internal/guard/        caps, pacing, challenge detection, platform pause
 internal/notify/       daily report
 ```
@@ -82,8 +83,18 @@ handles best.
 
 ## Applying
 
-`jobpilot login <platform>` opens a visible browser on the private profile
-once, so the user signs in by hand. After that the engine runs headless.
+The engine drives Edge or Chrome (go-rod) on a private profile in
+`$JOBPILOT_HOME/browser`, headless, with the browser's own User-Agent and no
+stealth tricks. `jobpilot browser import --from edge` copies the signed-in
+sessions of the user's browser into it (the source browser must be closed),
+and `jobpilot browser check` reports which boards are signed in. A board that
+needs a manual sign-in gets one visible run (`--visible`); after that the
+engine runs headless. One browser runs at a time (a lock file).
+
+The guard (`settings.yaml`) caps applications per platform and day, keeps a
+`live` switch per adapter (all off: dry run), paces keys, fields and
+applications like a person, and pauses a platform for 72 hours when a page
+shows a captcha, a checkpoint, a block or "unusual activity".
 
 Adapters, in this order: Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply,
 then the Brazilian and LatAm boards (Indeed, Glassdoor, Catho, InfoJobs,
@@ -112,6 +123,7 @@ type (CLT or PJ).
 1. Sources, store, matching, `fetch`/`list`/`show`. Unit tests with recorded
    fixtures, CI.
 2. Profile schema, tailoring with the fact validator, PDF render, ATS lint.
-3. Browser engine, `login`, guard, Greenhouse/Lever/Ashby adapters (dry run).
+3. Browser engine, `browser import|check`, guard, question answerer,
+   Greenhouse/Lever/Ashby adapters (dry run), `apply`.
 4. Gupy and LinkedIn adapters (dry run), then live.
 5. `run` loop on a schedule and the daily report.
