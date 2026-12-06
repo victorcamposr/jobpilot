@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,12 +148,16 @@ func TestCoverageAndSummary(t *testing.T) {
 func TestShrink(t *testing.T) {
 	d := tailorExample(t)
 	before := len(d.Skills)
-	if !d.Shrink(1) {
+	steps := 0
+	for d.Shrink(1) {
+		steps++
+	}
+	if steps == 0 {
 		t.Fatal("level 1 changed nothing")
 	}
 	for _, g := range d.Skills {
-		if g.Matched != len(g.Skills) {
-			t.Errorf("unmatched skills left: %+v", g)
+		if g.Matched == 0 || (g.lines() > 1 && g.Matched != len(g.Skills)) {
+			t.Errorf("group left that could lose a line: %+v", g)
 		}
 	}
 	if len(d.Skills) >= before {
@@ -161,6 +166,40 @@ func TestShrink(t *testing.T) {
 	d.Shrink(3)
 	if len(d.Experience[0].Bullets) > 2 || len(d.Projects) > 1 {
 		t.Errorf("level 3: %d bullets, %d projects", len(d.Experience[0].Bullets), len(d.Projects))
+	}
+}
+
+// trimSkills takes one line per step, least relevant category first, and
+// never a skill the job names.
+func TestTrimSkills(t *testing.T) {
+	long := func(n int) []string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf("Skill%02d", i))
+		}
+		return out
+	}
+	d := &Doc{Skills: []SkillGroup{
+		{Label: "A", Skills: long(30), Matched: 2},
+		{Label: "B", Skills: long(30), Matched: 3},
+		{Label: "C", Skills: long(3), Matched: 0},
+	}}
+	if !d.trimSkills() || len(d.Skills) != 2 {
+		t.Fatalf("unmatched category kept: %+v", d.Skills)
+	}
+	linesA, linesB := d.Skills[0].lines(), d.Skills[1].lines()
+	if !d.trimSkills() || d.Skills[1].lines() != linesB-1 || d.Skills[0].lines() != linesA {
+		t.Fatalf("step 2: A %d->%d lines, B %d->%d", linesA, d.Skills[0].lines(), linesB, d.Skills[1].lines())
+	}
+	for d.trimSkills() {
+	}
+	for _, g := range d.Skills {
+		if g.lines() > 1 && len(g.Skills) > g.Matched {
+			t.Errorf("wrapped line left with unmatched skills: %+v", g)
+		}
+		if len(g.Skills) < g.Matched {
+			t.Errorf("matched skill dropped: %+v", g)
+		}
 	}
 }
 

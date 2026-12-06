@@ -264,6 +264,20 @@ func (t *tailor) display(s profile.Skill) string {
 	return displayName(s, t.jobForm(s), t.lang)
 }
 
+// factCount counts the facts that list a skill.
+func (t *tailor) factCount(s profile.Skill) int {
+	n := 0
+	for _, f := range t.p.Facts() {
+		for _, sk := range f.Skills {
+			if isSkillForm(&s, sk) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 // build fills the deterministic resume.
 func (t *tailor) build(doc *Doc) {
 	p := t.p
@@ -274,7 +288,9 @@ func (t *tailor) build(doc *Doc) {
 	doc.Headline = t.headline(doc)
 
 	// Skills: categories by relevance; in each, the job's skills first in
-	// the order the job names them, written the way the job writes them.
+	// the order the job names them, written the way the job writes them,
+	// then the other work and project skills, work first and the ones more
+	// facts list first. The page fit trims the tail (Doc.Shrink).
 	type group struct {
 		label  string
 		skills []profile.Skill
@@ -312,13 +328,25 @@ func (t *tailor) build(doc *Doc) {
 		}
 	}
 	sort.SliceStable(groups, func(a, b int) bool { return groups[a].weight > groups[b].weight })
+	evRank := map[profile.Evidence]int{profile.EvidenceWork: 0, profile.EvidenceProject: 1}
 	for _, g := range groups {
+		count := map[string]int{}
+		for _, s := range g.skills {
+			count[s.Name] = t.factCount(s)
+		}
 		sort.SliceStable(g.skills, func(a, b int) bool {
-			pa, pb := jobPos(g.skills[a]), jobPos(g.skills[b])
+			sa, sb := g.skills[a], g.skills[b]
+			pa, pb := jobPos(sa), jobPos(sb)
 			if (pa > 0) != (pb > 0) {
 				return pa > 0
 			}
-			return pa < pb
+			if pa > 0 {
+				return pa < pb
+			}
+			if evRank[sa.Evidence] != evRank[sb.Evidence] {
+				return evRank[sa.Evidence] < evRank[sb.Evidence]
+			}
+			return count[sa.Name] > count[sb.Name]
 		})
 		sg := SkillGroup{Label: g.label}
 		for _, s := range g.skills {

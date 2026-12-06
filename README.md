@@ -95,7 +95,8 @@ below stays inside what the profile supports:
   and personal projects, followed by your most relevant summary facts.
 - **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
-  ("Amazon Web Services (AWS)"). `studying` skills the job asks for go to a separate "currently learning" line.
+  ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts
+  list first. `studying` skills the job asks for go to a separate "currently learning" line.
 - **Language.** A skill may carry `label_pt` and `label_en` (they also count as aliases): a concept reads in the
   resume's language ("Mensageria", "Message queues"), followed by the job's own word in parentheses when that is
   another word ("Arquitetura orientada a eventos (event-driven)"); technology names stay as they are. `course_en`,
@@ -123,7 +124,8 @@ below stays inside what the profile supports:
   plain text, no tables, icons or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one)
   with your name as Title and Author metadata, and a plain DOCX for the ATSs that parse Word better. Typographic
   characters (dashes, curly quotes, ligatures, bullet glyphs) become plain ones. When the PDF spills past one page,
-  the command drops the skills the job does not name, then bullets, and prints again.
+  the command takes one skills line at a time off the least relevant categories (never a skill the job names),
+  then bullets, and prints again.
 - **ATS lint.** The PDF text (read back with [ledongthuc/pdf](https://github.com/ledongthuc/pdf)) and the DOCX text
   must contain your name, email, every heading in order, every title with its dates, and fit in two pages. A failed
   lint fails the command and leaves the job's status alone; a passing one marks it `tailored`.

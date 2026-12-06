@@ -115,25 +115,50 @@ type Doc struct {
 	vocab *match.Vocab
 }
 
-// Shrink makes the resume shorter, one step per level, and reports whether
-// it changed anything: level 1 drops the skills the job does not name,
-// level 2 keeps fewer bullets (3 for the current role, 1 for older roles, 3
-// per project, 2 projects), level 3 keeps 2 bullets for the current role
-// and per project, and 1 project.
+// skillLineChars is about how many characters of a skills line fit across
+// the page, used to guess where a line wraps.
+const skillLineChars = 110
+
+func (g SkillGroup) lines() int {
+	n := len([]rune(g.Label + ": " + strings.Join(g.Skills, ", ")))
+	return (n + skillLineChars - 1) / skillLineChars
+}
+
+// trimSkills takes one printed line off the skills section: from the least
+// relevant category on, it drops the skills the job does not name from the
+// end of a wrapped line until the line is one shorter, or drops a whole
+// category the job does not name. It reports whether it changed anything.
+func (d *Doc) trimSkills() bool {
+	for i := len(d.Skills) - 1; i >= 0; i-- {
+		g := &d.Skills[i]
+		if g.Matched == 0 {
+			d.Skills = append(d.Skills[:i], d.Skills[i+1:]...)
+			return true
+		}
+		before := g.lines()
+		if before < 2 || len(g.Skills) == g.Matched {
+			continue
+		}
+		for len(g.Skills) > g.Matched && g.lines() == before {
+			g.Skills = g.Skills[:len(g.Skills)-1]
+		}
+		return true
+	}
+	return false
+}
+
+// Shrink makes the resume shorter by one step of a level and reports
+// whether it changed anything. Level 1 takes one line off the skills
+// section (see trimSkills); call it again while the page spills, it reports
+// false once only the job's skills are left. Level 2 keeps fewer bullets (3
+// for the current role, 1 for older roles, 3 per project, 2 projects),
+// level 3 keeps 2 bullets for the current role and per project, and 1
+// project.
 func (d *Doc) Shrink(level int) bool {
 	changed := false
 	switch level {
 	case 1:
-		var out []SkillGroup
-		for _, g := range d.Skills {
-			if g.Matched < len(g.Skills) {
-				g.Skills, changed = g.Skills[:g.Matched], true
-			}
-			if len(g.Skills) > 0 {
-				out = append(out, g)
-			}
-		}
-		d.Skills = out
+		changed = d.trimSkills()
 	case 2, 3:
 		cur, past, proj, projs := 3, 1, 3, 2
 		if level == 3 {

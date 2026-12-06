@@ -15,6 +15,10 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
+// maxShrinkSteps bounds the reprints of one resume while it is fit to one
+// page.
+const maxShrinkSteps = 16
+
 // Seams for tests.
 var (
 	newProvider = func(c llm.Config) (llm.Provider, string, error) {
@@ -158,22 +162,32 @@ func tailorJob(ctx context.Context, e *env, id int64, opts resume.Options, model
 		stepErr = err
 	} else {
 		lintPDF = pdfPath
-		// One page is the target: shrink step by step while it spills.
-		for level := 1; level <= 3; level++ {
+		// One page is the target: shrink one step at a time while it
+		// spills, skills lines first (one line per step), then bullets.
+		level, steps := 1, map[int]int{}
+		for range maxShrinkSteps {
 			_, pages, err := resume.PDFText(pdfPath)
 			if err != nil || pages <= 1 {
 				break
 			}
-			if !doc.Shrink(level) {
-				continue
+			for level <= 3 && !doc.Shrink(level) {
+				level++
 			}
-			doc.Notes = append(doc.Notes, fmt.Sprintf("%d pages: shrink level %d applied", pages, level))
+			if level > 3 {
+				break
+			}
+			steps[level]++
 			if err := writeHTML(); err != nil {
 				return "", err
 			}
 			if err := resume.PrintPDF(ctx, browser, htmlPath, pdfPath); err != nil {
 				stepErr, lintPDF = err, ""
 				break
+			}
+		}
+		for l := 1; l <= 3; l++ {
+			if steps[l] > 0 {
+				doc.Notes = append(doc.Notes, fmt.Sprintf("to fit one page: shrink level %d applied %d time(s)", l, steps[l]))
 			}
 		}
 		if lintPDF != "" {
