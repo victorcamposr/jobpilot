@@ -69,6 +69,8 @@ func TestLevel(t *testing.T) {
 		{"Desenvolvedor Go Pleno", nil, def, true},
 		{"Mid-level Backend Engineer", nil, def, true},
 		{"Software Engineer II", nil, def, true},
+		{"SOFTWARE ENGINEER GO PL", nil, []Level{LevelMid}, true},
+		{"Go Developer with PL/SQL", nil, []Level{LevelMid}, false},
 		{"Software Engineer III", nil, def, false},
 		{"Software Engineer I", nil, def, false},
 		{"Software Engineer I", nil, all, true},

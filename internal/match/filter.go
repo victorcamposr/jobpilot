@@ -44,8 +44,9 @@ var (
 	// aboveRe are roles above senior, never accepted.
 	aboveRe = regexp.MustCompile(`(?i)\b(staff|principal|distinguished|lead|leader|l[íi]der|head|manager|gerente|director|diretor|diretora|coordenador|coordenadora|vp|vice[- ]president|chief|cto|executive)\b`)
 
-	// Level markers, English and Portuguese. Roman numerals only count in
-	// upper case and in the title ("Software Engineer II").
+	// Level markers, English and Portuguese. Roman numerals and "PL"
+	// (pleno) only count in upper case and in the title ("Software
+	// Engineer II", "Desenvolvedor Go PL").
 	levelRes = []struct {
 		level Level
 		re    *regexp.Regexp
@@ -59,10 +60,13 @@ var (
 		re    *regexp.Regexp
 	}{
 		{LevelJunior, regexp.MustCompile(`\bI\b`)},
-		{LevelMid, regexp.MustCompile(`\bII\b`)},
+		{LevelMid, regexp.MustCompile(`\b(II|PL)\b`)},
 		{LevelSenior, regexp.MustCompile(`\b(III|IV)\b`)},
 	}
 )
+
+// plSQL is a language, not the pleno marker "PL".
+var plSQL = regexp.MustCompile(`(?i)\bpl/sql\b`)
 
 // levelsIn returns the levels a text names, in junior, mid, senior order.
 // "Semi-senior" names mid (and senior), "Junior/Pleno" junior and mid.
@@ -71,7 +75,7 @@ func levelsIn(text string, roman bool) []Level {
 	for i, lr := range levelRes {
 		hit := lr.re.MatchString(text)
 		if roman && !hit {
-			hit = romanRes[i].re.MatchString(text)
+			hit = romanRes[i].re.MatchString(plSQL.ReplaceAllString(text, ""))
 		}
 		if hit {
 			out = append(out, lr.level)
