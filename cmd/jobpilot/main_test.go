@@ -122,7 +122,7 @@ func TestTailor(t *testing.T) {
 		t.Fatalf("tailor: %s", out)
 	}
 	dir := filepath.Join(os.Getenv("JOBPILOT_HOME"), "out", "1")
-	for _, f := range []string{"resume.html", "resume.pdf", "resume.docx", "report.md"} {
+	for _, f := range []string{"Ana-Example-CV-acme.html", "Ana-Example-CV-acme.pdf", "Ana-Example-CV-acme.docx", "report.md"} {
 		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Size() == 0 {
 			t.Errorf("%s: %v", f, err)
 		}

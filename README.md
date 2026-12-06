@@ -40,7 +40,7 @@ jobpilot list --all       # rejected jobs too, with the reason
 jobpilot show 42          # verdict, Go evidence, score breakdown, gaps, description
 jobpilot gaps             # skills the matched jobs ask for that your profile lacks
 jobpilot rescore          # after editing profile.yaml
-jobpilot tailor 42        # resume.html, resume.pdf, resume.docx and report.md in out/42/
+jobpilot tailor 42        # First-Last-CV-company.{html,pdf,docx} and report.md in out/42/
 jobpilot tailor --top 3   # the three best jobs not applied to yet
 ```
 
@@ -83,27 +83,45 @@ and a hash of the normalized company and title merges the same opening posted on
 ## Resume
 
 `jobpilot tailor` ranks your facts by the weight of the job's technologies they cover and builds a one-page resume
-in the job's language (`--lang pt|en` to force it): headline, summary, skill groups with the job's skills first,
-a "currently learning" line only for the `studying` skills the job asks for, the best bullets of every role, and
-the projects that match. Each bullet keeps the ids of the facts it came from.
+in the job's language (`--lang pt|en` to force it). Each bullet keeps the ids of the facts it came from. Everything
+below stays inside what the profile supports:
+
+- **Headline** phrased like the job title: back-end, Go spelled the job's way, the level of your current title and
+  nothing above it, then up to three technologies you have that the job asks for.
+- **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
+  and personal projects, followed by your most relevant summary facts.
+- **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
+  job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
+  ("Amazon Web Services (AWS)"). `studying` skills the job asks for go to a separate "currently learning" line.
+- **Experience and projects**: every role with its best facts, plus the projects that match, plus one fact for each
+  required term the chosen facts would otherwise miss.
+- **Headings** are the standard ones: Resumo Profissional, Competências Técnicas, Experiência Profissional, Projetos,
+  Formação Acadêmica, Idiomas; Professional Summary, Technical Skills, Professional Experience, Projects, Education,
+  Languages.
 
 - **LLM mode (default).** The selected facts, your skills and the job text (nothing else) go to the
   [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) in print mode, with no tools and your existing
   login; jobpilot reads no API key. The model rephrases and translates the facts to echo the job's wording and
-  answers JSON with the fact ids of every sentence. Model and timeout live in `settings.yaml`
-  ([example](examples/settings.yaml)); `--model` overrides them.
+  answers JSON with the fact ids of every sentence. When the bullets name less than 90% of the required terms your
+  facts back, a second pass asks for the missing ones and the better pass is kept. Model and timeout live in
+  `settings.yaml` ([example](examples/settings.yaml)); `--model` overrides them.
 - **Deterministic mode (`--no-llm`).** Original fact texts, selected and reordered; nothing is translated.
 - **Validator.** A generated sentence is refused, and its facts fall back to their original text, when it cites no
-  valid fact or a fact of another role, names a technology or a number its facts do not have, uses a seniority or
+  valid fact or a fact of another role, names a technology or a number its facts do not have (spelling included:
+  a fact about Kubernetes does not back "EKS"), uses a seniority or
   credential word they do not back (senior, lead, specialist, certified, expert), or claims a `studying` skill in
   the summary. `report.md` lists every refusal.
-- **Outputs.** HTML (one column, standard headings, MM/YYYY dates next to each role, contact in the body, no tables
-  or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one), and a plain DOCX for the ATSs
-  that parse Word better.
+- **Outputs.** `First-Last-CV-company` as HTML (one column, MM/YYYY dates next to each role, contact in the body as
+  plain text, no tables, icons or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one)
+  with your name as Title and Author metadata, and a plain DOCX for the ATSs that parse Word better. Typographic
+  characters (dashes, curly quotes, ligatures, bullet glyphs) become plain ones. When the PDF spills past one page,
+  the command drops the skills the job does not name, then bullets, and prints again.
 - **ATS lint.** The PDF text (read back with [ledongthuc/pdf](https://github.com/ledongthuc/pdf)) and the DOCX text
   must contain your name, email, every heading in order, every title with its dates, and fit in two pages. A failed
-  lint fails the command and leaves the job's status alone; a passing one marks it `tailored`. The report also
-  lists which of the job's keywords the resume names.
+  lint fails the command and leaves the job's status alone; a passing one marks it `tailored`.
+- **ATS self-score.** `report.md` gives the share of the job's required terms you cover that the Skills section and
+  the bullets name, the ones still missing, the gaps (required terms you lack, never inserted) and every validator
+  refusal.
 
 ## Layout
 

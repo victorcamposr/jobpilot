@@ -135,26 +135,20 @@ func tailorJob(ctx context.Context, e *env, id int64, opts resume.Options, model
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	htmlPath := filepath.Join(dir, "resume.html")
-	pdfPath := filepath.Join(dir, "resume.pdf")
-	docxPath := filepath.Join(dir, "resume.docx")
+	base := filepath.Join(dir, resume.FileBase(e.profile.Name, j.Company))
+	htmlPath, pdfPath, docxPath := base+".html", base+".pdf", base+".docx"
 
-	html, err := resume.RenderHTML(doc)
-	if err != nil {
-		return "", err
+	writeHTML := func() error {
+		html, err := resume.RenderHTML(doc)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(htmlPath, html, 0o600)
 	}
-	if err := os.WriteFile(htmlPath, html, 0o600); err != nil {
-		return "", err
-	}
-	docx, err := resume.RenderDOCX(doc)
-	if err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(docxPath, docx, 0o600); err != nil {
+	if err := writeHTML(); err != nil {
 		return "", err
 	}
 
-	files := []string{htmlPath, docxPath}
 	var stepErr error
 	lintPDF := ""
 	if browserErr != nil {
@@ -163,8 +157,41 @@ func tailorJob(ctx context.Context, e *env, id int64, opts resume.Options, model
 	} else if err := resume.PrintPDF(ctx, browser, htmlPath, pdfPath); err != nil {
 		stepErr = err
 	} else {
-		files = append(files, pdfPath)
 		lintPDF = pdfPath
+		// One page is the target: shrink step by step while it spills.
+		for level := 1; level <= 3; level++ {
+			_, pages, err := resume.PDFText(pdfPath)
+			if err != nil || pages <= 1 {
+				break
+			}
+			if !doc.Shrink(level) {
+				continue
+			}
+			doc.Notes = append(doc.Notes, fmt.Sprintf("%d pages: shrink level %d applied", pages, level))
+			if err := writeHTML(); err != nil {
+				return "", err
+			}
+			if err := resume.PrintPDF(ctx, browser, htmlPath, pdfPath); err != nil {
+				stepErr, lintPDF = err, ""
+				break
+			}
+		}
+		if lintPDF != "" {
+			if err := resume.SetPDFInfo(pdfPath, doc.Title, doc.Name); err != nil {
+				stepErr = err
+			}
+		}
+	}
+	docx, err := resume.RenderDOCX(doc)
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(docxPath, docx, 0o600); err != nil {
+		return "", err
+	}
+	files := []string{htmlPath, docxPath}
+	if lintPDF != "" {
+		files = append(files, pdfPath)
 	}
 	lints, err := resume.LintFiles(doc, e.profile, lintPDF, docxPath)
 	if err != nil && stepErr == nil {
