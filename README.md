@@ -155,6 +155,15 @@ jobpilot apply 42 --dry-run                # fill the form, screenshot it, never
 answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
 marked `needs_input`: add the answer to `custom` in `answers.yaml` and run it again.
 
+Some questions are answered by policy: required consents (privacy notice, LGPD data processing, interview recording,
+terms) are accepted; marketing opt-ins (talent pool, future jobs, newsletters) stay unchecked; self-identification
+questions (gender, race, disability, LGBTQIA+, veteran) get "prefer not to say" when the form offers it and stay empty
+when optional (a `custom` answer, such as a PcD answer, wins). Open text questions ("why do you want to join", "tell us
+about yourself", a cover letter box) go to the LLM with only the profile facts and the job text: at most 120 words,
+first person, in the question's language, and the resume fact validator must accept it (no technology, number or
+seniority word the cited facts do not back). A refused answer leaves the question for you; `--no-llm` skips the LLM.
+CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`.
+
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
 attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or
 login wall pauses the platform for `pause_hours`.

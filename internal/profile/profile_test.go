@@ -179,3 +179,24 @@ func TestHome(t *testing.T) {
 		t.Fatalf("Home() = %q, %v", h, err)
 	}
 }
+
+func TestCPF(t *testing.T) {
+	// 529.982.247-25 is the usual test number; never a real person here.
+	for _, s := range []string{"529.982.247-25", "52998224725", "529 982 247 25"} {
+		if !ValidCPF(s) {
+			t.Errorf("%q refused", s)
+		}
+		if FormatCPF(s) != "529.982.247-25" || CPFDigits(s) != "52998224725" {
+			t.Errorf("%q: format %q digits %q", s, FormatCPF(s), CPFDigits(s))
+		}
+	}
+	for _, s := range []string{"", "529.982.247-24", "111.111.111-11", "5299822472", "529.982.247-2a"} {
+		if ValidCPF(s) {
+			t.Errorf("%q accepted", s)
+		}
+	}
+	a := Answers{Contracts: []string{"pj"}, Salary: Salary{Currency: "BRL", PJ: SalaryRange{Floor: 1, DefaultMin: 1, DefaultMax: 2}}, CPF: "123.456.789-00"}
+	if err := a.Validate(); err == nil || !strings.Contains(err.Error(), "cpf") {
+		t.Errorf("bad cpf passed validation: %v", err)
+	}
+}

@@ -155,8 +155,8 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 		return Answer{Skip: true, Source: "follow-up of another question"}, true, nil
 	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
-		r.file, r.consent, r.custom, r.identity, r.salary, r.years, r.experience,
-		r.notice, r.authorization, r.english, r.demographic, r.referral, r.coverLetter, r.freeText,
+		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
+		r.notice, r.authorization, r.english, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
 			if a, ok = fit(f, a); ok {
@@ -166,14 +166,22 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 	}
 	if r.Fallback != nil {
 		a, ok, err := r.Fallback.Answer(ctx, f, r.Job)
-		if err != nil || !ok {
+		if err != nil {
 			return Answer{}, false, err
 		}
-		if a.Source == "" {
-			a.Source = "fallback"
+		if ok {
+			if a.Source == "" {
+				a.Source = "fallback"
+			}
+			if a, ok = fit(f, a); ok {
+				return a, true, nil
+			}
 		}
-		a, ok = fit(f, a)
-		return a, ok, nil
+	}
+	// A cover letter box nobody could write for gets the short note built
+	// from the contact data.
+	if r.isCoverLetter(f, q) {
+		return Answer{Value: r.CoverLetter(), Source: "cover letter"}, true, nil
 	}
 	return Answer{}, false, nil
 }
@@ -245,35 +253,6 @@ func exists(p string) bool {
 	return err == nil && !st.IsDir()
 }
 
-var (
-	consentQ   = regexp.MustCompile(`\b(i agree|agree|consent|acknowledge|privacy|privacidade|concordo|aceito|li e|termos|terms|lgpd|gdpr|data (processing|protection)|tratamento de dados|politica de)`)
-	marketingQ = regexp.MustCompile(`(future (job )?opportunit|other (job )?opportunit|talent (community|pool|network)|newsletter|marketing|receber (novidades|comunicac|vagas)|keep me (updated|informed)|contact (me|you) about|about (future )?job opportunities|sobre (futuras )?(vagas|oportunidades)|job alerts|alertas de vagas|sms|whatsapp messages|text messages)`)
-	recordingQ = regexp.MustCompile(`(record|grava)`)
-)
-
-// consent ticks a lone "I agree" box (privacy notice, data processing) and
-// leaves marketing opt-ins empty.
-func (r *Resolver) consent(f Field, q string, _ Lang) (Answer, bool) {
-	if f.Kind != KindCheckbox || len(f.Options) > 1 {
-		return Answer{}, false
-	}
-	text := q
-	if len(f.Options) == 1 {
-		text += " " + Fold(f.Options[0])
-	}
-	switch {
-	case marketingQ.MatchString(text):
-		return Answer{Skip: true, Source: "marketing opt-in"}, true
-	case consentQ.MatchString(text) && !recordingQ.MatchString(text):
-		a := Answer{Check: true, Source: "consent"}
-		if len(f.Options) == 1 {
-			a.Values = []string{f.Options[0]}
-		}
-		return a, true
-	}
-	return Answer{}, false
-}
-
 func (r *Resolver) custom(f Field, q string, _ Lang) (Answer, bool) {
 	if r.Answers == nil || f.Kind == KindFile {
 		return Answer{}, false
@@ -306,6 +285,8 @@ var (
 	companyQ    = regexp.MustCompile(`current (company|employer)|where are you (currently )?working|onde (voce )?trabalha( atualmente)?|empresa atual|^company$|^empresa$|^org(anization)?$|most recent (company|employer)|ultima empresa|empregador atual`)
 	titleQ      = regexp.MustCompile(`current (job )?title|current (role|position)|cargo atual|^title$|^job title|^cargo$|^headline|^current or most recent (job )?title|most recent (job )?title`)
 	hearAboutQ  = regexp.MustCompile(`how did you hear|como (voce )?(ficou sabendo|conheceu|soube)|where did you (hear|find|see)|onde (voce )?(viu|encontrou)`)
+	cpfQ        = regexp.MustCompile(`\bcpf\b|cadastro de pessoa fisica`)
+	digitsOnlyQ = regexp.MustCompile(`(somente|apenas|so) (os )?numeros|only (numbers|digits)|sem (pontos|pontuacao|tracos)|without (dots|dashes|punctuation)`)
 	whyQ        = regexp.MustCompile(`^(why|por que|porque|o que te|what (excites|motivates|interests|attracts))`)
 	uppercaseUF = regexp.MustCompile(`\b[A-Z]{2}\b`)
 )
@@ -321,6 +302,14 @@ func (r *Resolver) identity(f Field, q string, l Lang) (Answer, bool) {
 	switch {
 	case whyQ.MatchString(q) || hearAboutQ.MatchString(q):
 		return Answer{}, false
+	case cpfQ.MatchString(q):
+		if r.Answers == nil || r.Answers.CPF == "" {
+			return Answer{}, false
+		}
+		if digitsOnlyQ.MatchString(q) || digitsOnlyQ.MatchString(hint) {
+			return Answer{Value: profile.CPFDigits(r.Answers.CPF), Source: "answers.yaml cpf"}, true
+		}
+		return Answer{Value: profile.FormatCPF(r.Answers.CPF), Source: "answers.yaml cpf"}, true
 	case preferredQ.MatchString(q):
 		return Answer{Skip: true, Source: "optional"}, true
 	case firstNameQ.MatchString(q) || (q == "nome" && regexp.MustCompile(`first|given`).MatchString(hint)):
@@ -673,21 +662,6 @@ func (r *Resolver) english(f Field, q string, l Lang) (Answer, bool) {
 	return Answer{Value: englishText(level, l), Source: src}, true
 }
 
-var demographicQ = regexp.MustCompile(`\b(gender|genero|sexo|race|raca|\bcor\b|ethnic|ethnicity|etnia|veteran|disability|disabilities|deficiencia|pcd|hispanic|latino|latinx|sexual orientation|orientacao sexual|transgender|transgenero|lgbt|identidade de genero|gender identity|underrepresented|sub-?representad|minorit|diversity group|grupo de diversidade)`)
-
-func (r *Resolver) demographic(f Field, q string, _ Lang) (Answer, bool) {
-	if !demographicQ.MatchString(q) {
-		return Answer{}, false
-	}
-	if i := PickDecline(f.Options); i >= 0 {
-		return Answer{Value: f.Options[i], Source: "demographic: declined"}, true
-	}
-	if !f.Required {
-		return Answer{Skip: true, Source: "demographic: left empty"}, true
-	}
-	return Answer{}, false
-}
-
 var (
 	followUpQ = regexp.MustCompile(`^(if (yes|so|not|no|other|you selected|you checked|any|applicable)|se (sim|nao|positivo|for o caso|outro|voce (selecionou|marcou))|caso (sim|nao|positivo|negativo|tenha (selecionado|marcado))|em caso (afirmativo|positivo|negativo))\b`)
 	referralQ = regexp.MustCompile(`(were you referred|referred by|referral|employee referral|foi indicad|e indicacao|voce e indicacao|indicacao de (alguma|algum|um|uma)|alguem (te )?indicou)`)
@@ -702,11 +676,15 @@ func (r *Resolver) referral(f Field, q string, l Lang) (Answer, bool) {
 	return Answer{Value: pick(l, "No", "Não"), Source: "referral: none"}, true
 }
 
+func (r *Resolver) isCoverLetter(f Field, q string) bool {
+	return (f.Kind == KindTextarea || f.Kind == KindText) &&
+		(coverQ.MatchString(q) || strings.Contains(Fold(f.Hint), "cover_letter"))
+}
+
+// coverLetter pastes the tailored cover letter when there is one; without
+// it the box goes to the Fallback (the LLM), then to the short note.
 func (r *Resolver) coverLetter(f Field, q string, _ Lang) (Answer, bool) {
-	if f.Kind != KindTextarea && f.Kind != KindText {
-		return Answer{}, false
-	}
-	if !coverQ.MatchString(q) && !strings.Contains(Fold(f.Hint), "cover_letter") {
+	if !r.isCoverLetter(f, q) || !exists(r.Files.CoverLetter) {
 		return Answer{}, false
 	}
 	return Answer{Value: r.CoverLetter(), Source: "cover letter"}, true

@@ -15,8 +15,10 @@ import (
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
 	"github.com/victorcamposr/jobpilot/internal/apply/answer"
+	"github.com/victorcamposr/jobpilot/internal/apply/llmanswer"
 	"github.com/victorcamposr/jobpilot/internal/browser"
 	"github.com/victorcamposr/jobpilot/internal/guard"
+	"github.com/victorcamposr/jobpilot/internal/llm"
 	"github.com/victorcamposr/jobpilot/internal/profile"
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
@@ -53,6 +55,7 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 	dry := fs.Bool("dry-run", false, "fill the form and take a screenshot, never submit")
 	browserMode := browserFlags(fs)
 	noWait := fs.Bool("no-wait", false, "skip the pause between two applications")
+	noLLM := fs.Bool("no-llm", false, "leave open text questions (why us, about you) for you instead of asking the LLM")
 	id, err := parseIDArg(fs, args)
 	if err != nil {
 		return err
@@ -112,6 +115,21 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: pacer,
 	}
 
+	var llmAns *llmanswer.Answerer
+	if !*noLLM {
+		cfg, err := llm.LoadConfig(settingsPath(e.dir))
+		if err != nil {
+			return err
+		}
+		prov, _, err := newProvider(cfg)
+		if err != nil {
+			fmt.Fprintf(out, "warning: no LLM (%v); open text questions stay for you\n", err)
+		} else {
+			llmAns = llmanswer.New(prov, p)
+			in.Fallback = llmAns
+		}
+	}
+
 	mode := "dry run"
 	if !dryRun {
 		mode = "LIVE"
@@ -157,6 +175,11 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform)
 	}
 	printResult(out, res)
+	if llmAns != nil {
+		for _, r := range llmAns.Refusals {
+			fmt.Fprintf(out, "LLM answer refused for %q: %s\n", cut(r.Question, 60), r.Reason)
+		}
+	}
 	if applyErr != nil && !errors.Is(applyErr, apply.ErrChallenge) {
 		return applyErr
 	}

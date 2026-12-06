@@ -61,6 +61,7 @@ func testProfile(t *testing.T) (*profile.Profile, *profile.Answers) {
 		YearsBackend:            4,
 		WorkAuthorizationBrazil: true,
 		EnglishLevel:            "intermediário",
+		CPF:                     "52998224725",
 		Custom: []profile.CustomAnswer{
 			{Match: "(?i)how did you hear|como (você )?(ficou sabendo|conheceu)", Answer: "LinkedIn"},
 			{Match: "(?i)relocat", Answer: "No, remote only."},
@@ -192,7 +193,14 @@ func TestResolve(t *testing.T) {
 		{"I have read and agree to the Privacy Policy", KindCheckbox, nil, "", "checked"},
 		{"Send me future job opportunities", KindCheckbox, nil, "", "-"},
 		{"Do you agree to allow Acme to contact you about job opportunities for up to 2 years? Recruiting Privacy Policy", KindCheckbox, []string{"I agree"}, "I agree", "-"},
-		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", ""},
+		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", "Yes, I consent to be recorded"},
+		{"Consentimento D&I: autorizo o tratamento dos meus dados para fins de diversidade*", KindRadio, []string{"Sim, autorizo", "Não autorizo"}, "", "Sim, autorizo"},
+		{"Li e concordo com os Termos de Uso e a Política de Privacidade (LGPD)", KindCheckbox, nil, "", "checked"},
+		{"Quero receber novidades e vagas por e-mail", KindCheckbox, nil, "", "-"},
+		{"Can we contact you about future job opportunities?*", KindRadio, yn, "", "No"},
+		{"Você se identifica como pessoa LGBTQIA+?", KindRadio, []string{"Sim", "Não", "Prefiro não informar"}, "", "Prefiro não informar"},
+		{"Qual é a sua raça/etnia (autodeclaração)?", KindText, nil, "", "-"},
+		{"Do you identify as transgender?", KindSelect, []string{"Yes", "No"}, "", ""},
 		// files and cover letter
 		{"Resume/CV", KindFile, nil, "resume", "file resume.pdf"},
 		{"Anexar", KindFile, nil, "resume", "file resume.pdf"},
@@ -210,7 +218,8 @@ func TestResolve(t *testing.T) {
 		{"Personal pronoun (optional):", KindCheckbox, []string{"She / Her / Hers", "He / Him / His"}, "", "-"},
 		// unknown
 		{"What excites you about the opportunity to join Acme?", KindTextarea, nil, "", ""},
-		{"Qual é o seu CPF? (Formato: XXX.XXX.XXX-XX)*", KindText, nil, "", ""},
+		{"Qual é o seu CPF? (Formato: XXX.XXX.XXX-XX)*", KindText, nil, "", "529.982.247-25"},
+		{"CPF (somente números)", KindText, nil, "", "52998224725"},
 		{"Additional information", KindTextarea, nil, "", "-"},
 	}
 	for _, c := range cases {

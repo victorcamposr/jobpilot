@@ -11,6 +11,8 @@ years_backend: 6
 work_authorization_brazil: true
 english_level: intermediate
 international: false
+# Brazilian taxpayer number, only if forms ask for it (checked: 11 digits and both check digits).
+# cpf: "000.000.000-00"
 custom:
   - match: "(?i)how did you hear"
     answer: Job board

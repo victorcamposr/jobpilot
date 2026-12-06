@@ -17,15 +17,17 @@ const (
 
 // Answers holds the standard replies to application form questions.
 type Answers struct {
-	Contracts               []string       `yaml:"contracts"`
-	Salary                  Salary         `yaml:"salary"`
-	NoticePeriodDays        int            `yaml:"notice_period_days"`
-	YearsGo                 float64        `yaml:"years_go"`
-	YearsBackend            float64        `yaml:"years_backend"`
-	WorkAuthorizationBrazil bool           `yaml:"work_authorization_brazil"`
-	EnglishLevel            string         `yaml:"english_level"`
-	International           bool           `yaml:"international"`
-	Custom                  []CustomAnswer `yaml:"custom"`
+	Contracts               []string `yaml:"contracts"`
+	Salary                  Salary   `yaml:"salary"`
+	NoticePeriodDays        int      `yaml:"notice_period_days"`
+	YearsGo                 float64  `yaml:"years_go"`
+	YearsBackend            float64  `yaml:"years_backend"`
+	WorkAuthorizationBrazil bool     `yaml:"work_authorization_brazil"`
+	EnglishLevel            string   `yaml:"english_level"`
+	International           bool     `yaml:"international"`
+	// CPF is the Brazilian taxpayer number some forms require (optional).
+	CPF    string         `yaml:"cpf"`
+	Custom []CustomAnswer `yaml:"custom"`
 }
 
 type Salary struct {
@@ -95,6 +97,9 @@ func (a *Answers) Validate() error {
 	}
 	if a.NoticePeriodDays < 0 || a.YearsGo < 0 || a.YearsBackend < 0 {
 		bad("notice_period_days, years_go and years_backend cannot be negative")
+	}
+	if a.CPF != "" && !ValidCPF(a.CPF) {
+		bad("cpf: not a valid CPF (11 digits with matching check digits)")
 	}
 	for i := range a.Custom {
 		c := &a.Custom[i]
