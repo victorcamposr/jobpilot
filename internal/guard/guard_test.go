@@ -45,9 +45,14 @@ func TestLoadSettings(t *testing.T) {
 		t.Fatalf("pacing default lost: %+v", s.Pacing)
 	}
 
-	os.WriteFile(p, []byte("live: {lever: yes}\nbogus: 1\n"), 0o600)
+	os.WriteFile(p, []byte("live: {lever: yes}\npacing: {bogus_ms: {min: 1, max: 2}}\n"), 0o600)
 	if _, err := LoadSettings(p); err == nil {
-		t.Fatal("unknown key accepted")
+		t.Fatal("unknown pacing key accepted")
+	}
+	// Keys of other packages share the file.
+	os.WriteFile(p, []byte("llm:\n  command: claude\n  model: sonnet\nlevels: [mid, unspecified]\nlive: {lever: yes}\n"), 0o600)
+	if s, err := LoadSettings(p); err != nil || !s.IsLive("lever") {
+		t.Fatalf("shared file: %v, live %v", err, s.Live)
 	}
 	os.WriteFile(p, []byte("pacing: {keystroke_ms: {min: 200, max: 100}}\n"), 0o600)
 	if _, err := LoadSettings(p); err == nil {

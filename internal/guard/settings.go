@@ -45,6 +45,11 @@ type Settings struct {
 	ResumeDefaultDOCX string `yaml:"resume_default_docx"`
 }
 
+// settingsKeys are the top-level keys of settings.yaml that belong to the
+// apply engine.
+var settingsKeys = map[string]bool{"daily_caps": true, "live": true, "pacing": true, "pause_hours": true,
+	"resume_default_pdf": true, "resume_default_docx": true}
+
 // DefaultCap applies to platforms without their own cap.
 const DefaultCap = 20
 
@@ -114,10 +119,28 @@ func LoadSettings(path string) (Settings, error) {
 	if err != nil {
 		return s, err
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+	// settings.yaml is shared: other packages read their own keys (llm,
+	// levels). Keep the apply keys and decode those strictly.
+	var top map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &top); err != nil {
 		return s, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	mine := map[string]yaml.Node{}
+	for k, n := range top {
+		if settingsKeys[k] {
+			mine[k] = n
+		}
+	}
+	if len(mine) > 0 {
+		own, err := yaml.Marshal(mine)
+		if err != nil {
+			return s, err
+		}
+		dec := yaml.NewDecoder(bytes.NewReader(own))
+		dec.KnownFields(true)
+		if err := dec.Decode(&s); err != nil && !errors.Is(err, io.EOF) {
+			return s, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
 	}
 	if s.DailyCaps == nil {
 		s.DailyCaps = Defaults().DailyCaps
