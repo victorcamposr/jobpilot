@@ -124,7 +124,12 @@ func TestResolve(t *testing.T) {
 		// custom answers
 		{"How did you hear about this job?", KindText, nil, "", "LinkedIn"},
 		{"Como você conheceu a nossa empresa?", KindSelect, []string{"Indicação", "LinkedIn", "Outro"}, "", "LinkedIn"},
-		{"Como você conheceu a nossa empresa? *", KindCheckbox, []string{"Amigos", "Redes sociais", "Outro"}, "", ""},
+		{"Como você conheceu a nossa empresa? *", KindCheckbox, []string{"Amigos", "Redes sociais", "Outro"}, "", "Redes sociais"},
+		{"How did you hear about us?", KindSelect, []string{"Friend", "Glassdoor", "Other"}, "", ""},
+		{"Você é indicação de alguma pessoa que trabalha com a gente?*", KindCombobox, []string{"Yes", "No"}, "", "No"},
+		{"Were you referred by an employee?", KindRadio, yn, "", "No"},
+		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", "-"},
+		{"If yes, please describe", KindTextarea, nil, "", "-"},
 		{"Are you willing to relocate?", KindText, nil, "", "No, remote only."},
 		// salary
 		{"Qual é a sua pretensão salarial?*", KindText, nil, "", "R$ 9.000 a R$ 10.000 (CLT)"},
@@ -186,11 +191,23 @@ func TestResolve(t *testing.T) {
 		{"", KindCheckbox, []string{"I agree"}, "_systemfield_data_consent_ack", "I agree"},
 		{"I have read and agree to the Privacy Policy", KindCheckbox, nil, "", "checked"},
 		{"Send me future job opportunities", KindCheckbox, nil, "", "-"},
+		{"Do you agree to allow Acme to contact you about job opportunities for up to 2 years? Recruiting Privacy Policy", KindCheckbox, []string{"I agree"}, "I agree", "-"},
 		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", ""},
 		// files and cover letter
 		{"Resume/CV", KindFile, nil, "resume", "file resume.pdf"},
 		{"Anexar", KindFile, nil, "resume", "file resume.pdf"},
 		{"Cover Letter", KindFile, nil, "cover_letter", "-"},
+		// questions from a real English Greenhouse form (testdata/greenhouse-en.html)
+		{"Please select your Country Phone Code*", KindCombobox, []string{"Argentina (+54)", "Brazil (+55)", "Chile (+56)"}, "", "Brazil (+55)"},
+		{"How many years of experience do you have working with Node.js or Golang?*", KindText, nil, "", "4"},
+		{"If you’re currently employed, where are you currently working? (please enter the full company name)*", KindText, nil, "", "Acme"},
+		{"What is your current base salary? (in reais) *", KindText, nil, "", ""},
+		{"Do you currently receive any variable compensation (e.g., Annual Bonus/PLR, Commissions, Stock Options)?", KindText, nil, "", ""},
+		{"What is your expected base salary for this role? (in reais)*", KindText, nil, "", "R$ 9,000 to R$ 10,000 per month (CLT)"},
+		{"If you selected \"Other\", please specify.", KindText, nil, "", "-"},
+		{"Do you self-identify as belonging to an underrepresented group?", KindCombobox, []string{"Yes", "No", "I prefer not to answer"}, "", "I prefer not to answer"},
+		{"Which gender do you self-identify with?", KindCombobox, nil, "", "-"},
+		{"Personal pronoun (optional):", KindCheckbox, []string{"She / Her / Hers", "He / Him / His"}, "", "-"},
 		// unknown
 		{"What excites you about the opportunity to join Acme?", KindTextarea, nil, "", ""},
 		{"Qual é o seu CPF? (Formato: XXX.XXX.XXX-XX)*", KindText, nil, "", ""},

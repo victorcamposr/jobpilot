@@ -150,9 +150,13 @@ func (r *Resolver) Instructions() []Instruction {
 func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 	q := Fold(f.Label)
 	l := DetectLang(f.Label)
+	// "If yes, ..." follow-ups of a question answered no stay empty.
+	if !f.Required && followUpQ.MatchString(q) {
+		return Answer{Skip: true, Source: "follow-up of another question"}, true, nil
+	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
 		r.file, r.consent, r.custom, r.identity, r.salary, r.years, r.experience,
-		r.notice, r.authorization, r.english, r.demographic, r.coverLetter, r.freeText,
+		r.notice, r.authorization, r.english, r.demographic, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
 			if a, ok = fit(f, a); ok {
@@ -243,7 +247,7 @@ func exists(p string) bool {
 
 var (
 	consentQ   = regexp.MustCompile(`\b(i agree|agree|consent|acknowledge|privacy|privacidade|concordo|aceito|li e|termos|terms|lgpd|gdpr|data (processing|protection)|tratamento de dados|politica de)`)
-	marketingQ = regexp.MustCompile(`(future (job )?opportunit|other (job )?opportunit|talent (community|pool|network)|newsletter|marketing|receber (novidades|comunicac|vagas)|keep me (updated|informed)|contact me about|job alerts|alertas de vagas|sms|whatsapp messages|text messages)`)
+	marketingQ = regexp.MustCompile(`(future (job )?opportunit|other (job )?opportunit|talent (community|pool|network)|newsletter|marketing|receber (novidades|comunicac|vagas)|keep me (updated|informed)|contact (me|you) about|about (future )?job opportunities|sobre (futuras )?(vagas|oportunidades)|job alerts|alertas de vagas|sms|whatsapp messages|text messages)`)
 	recordingQ = regexp.MustCompile(`(record|grava)`)
 )
 
@@ -292,13 +296,14 @@ var (
 	emailQ      = regexp.MustCompile(`^(your |seu )?e-?mail( address)?( \(.*\))?$|^email address|^endereco de e-?mail|^e-?mail (pessoal|de contato)`)
 	referrerQ   = regexp.MustCompile(`indic|refer|recrutador|recruiter|manager|gestor|colleague|colega|friend|amigo`)
 	phoneQ      = regexp.MustCompile(`\b(phone|telefone|celular|whatsapp|mobile|telemovel)\b`)
+	phoneCodeQ  = regexp.MustCompile(`phone code|country code|calling code|codigo (do pais|de pais|internacional)|\bddi\b`)
 	countryQ    = regexp.MustCompile(`^(country|pais)( of residence| de residencia| where you live| onde mora)?$|which country|em qual pais|em que pais|country of residence|pais de residencia`)
 	locationQ   = regexp.MustCompile(`\b(location|localizacao|cidade|city|where are you (currently )?(based|located)|onde (voce )?(mora|reside)|current location|cidade e estado|city and state|endereco|address|residence|residencia)\b`)
 	linkedinQ   = regexp.MustCompile(`linked ?in`)
 	githubQ     = regexp.MustCompile(`git ?hub`)
 	websiteQ    = regexp.MustCompile(`\b(portfolio|website|web site|personal site|site pessoal|blog|other url|outro link|^url$|links?$)`)
 	twitterQ    = regexp.MustCompile(`twitter|\bx\.com|instagram|facebook|dribbble|behance|stack ?overflow`)
-	companyQ    = regexp.MustCompile(`current (company|employer)|empresa atual|^company$|^empresa$|^org(anization)?$|most recent (company|employer)|ultima empresa|empregador atual`)
+	companyQ    = regexp.MustCompile(`current (company|employer)|where are you (currently )?working|onde (voce )?trabalha( atualmente)?|empresa atual|^company$|^empresa$|^org(anization)?$|most recent (company|employer)|ultima empresa|empregador atual`)
 	titleQ      = regexp.MustCompile(`current (job )?title|current (role|position)|cargo atual|^title$|^job title|^cargo$|^headline|^current or most recent (job )?title|most recent (job )?title`)
 	hearAboutQ  = regexp.MustCompile(`how did you hear|como (voce )?(ficou sabendo|conheceu|soube)|where did you (hear|find|see)|onde (voce )?(viu|encontrou)`)
 	whyQ        = regexp.MustCompile(`^(why|por que|porque|o que te|what (excites|motivates|interests|attracts))`)
@@ -324,6 +329,8 @@ func (r *Resolver) identity(f Field, q string, l Lang) (Answer, bool) {
 		return src(last)
 	case fullNameQ.MatchString(q):
 		return src(p.Name)
+	case phoneCodeQ.MatchString(q):
+		return src(pick(l, "Brazil", "Brasil"))
 	case emailQ.MatchString(q) || (f.Kind == KindEmail && !referrerQ.MatchString(q)):
 		if referrerQ.MatchString(q) {
 			return Answer{}, false
@@ -398,7 +405,7 @@ func current(p *profile.Profile) (profile.Experience, bool) {
 
 var (
 	salaryQ        = regexp.MustCompile(`\b(salar|salary|pretensao|remuneracao|compensation|pay expectation|expected pay|desired pay|expectativa salarial|faixa salarial|ctc|rate expectation)`)
-	currentSalaryQ = regexp.MustCompile(`(current|atual|ultimo|last) (salary|salario|remuneracao|compensation)|salario atual`)
+	currentSalaryQ = regexp.MustCompile(`(current|present|last)( base| monthly| annual| gross)? (salary|pay|compensation)|(salario|remuneracao)( base| mensal)? (atual|ultimo|anterior)|ultimo salario|variable|bonus|plr|commission|comissao|stock|equity|benefits|beneficios|do you (currently )?receive|voce (recebe|possui) (atualmente )?`)
 )
 
 func (r *Resolver) salary(f Field, q string, l Lang) (Answer, bool) {
@@ -666,7 +673,7 @@ func (r *Resolver) english(f Field, q string, l Lang) (Answer, bool) {
 	return Answer{Value: englishText(level, l), Source: src}, true
 }
 
-var demographicQ = regexp.MustCompile(`\b(gender|genero|sexo|race|raca|\bcor\b|ethnic|ethnicity|etnia|veteran|disability|disabilities|deficiencia|pcd|hispanic|latino|latinx|sexual orientation|orientacao sexual|transgender|transgenero|lgbt|identidade de genero|gender identity)`)
+var demographicQ = regexp.MustCompile(`\b(gender|genero|sexo|race|raca|\bcor\b|ethnic|ethnicity|etnia|veteran|disability|disabilities|deficiencia|pcd|hispanic|latino|latinx|sexual orientation|orientacao sexual|transgender|transgenero|lgbt|identidade de genero|gender identity|underrepresented|sub-?representad|minorit|diversity group|grupo de diversidade)`)
 
 func (r *Resolver) demographic(f Field, q string, _ Lang) (Answer, bool) {
 	if !demographicQ.MatchString(q) {
@@ -679,6 +686,20 @@ func (r *Resolver) demographic(f Field, q string, _ Lang) (Answer, bool) {
 		return Answer{Skip: true, Source: "demographic: left empty"}, true
 	}
 	return Answer{}, false
+}
+
+var (
+	followUpQ = regexp.MustCompile(`^(if (yes|so|not|no|other|you selected|you checked|any|applicable)|se (sim|nao|positivo|for o caso|outro|voce (selecionou|marcou))|caso (sim|nao|positivo|negativo|tenha (selecionado|marcado))|em caso (afirmativo|positivo|negativo))\b`)
+	referralQ = regexp.MustCompile(`(were you referred|referred by|referral|employee referral|foi indicad|e indicacao|voce e indicacao|indicacao de (alguma|algum|um|uma)|alguem (te )?indicou)`)
+)
+
+// referral answers no to "were you referred?": a referral comes in through
+// a custom answer, never by default.
+func (r *Resolver) referral(f Field, q string, l Lang) (Answer, bool) {
+	if !referralQ.MatchString(q) || f.Kind == KindTextarea || (f.Kind == KindText && !f.Kind.Choice() && len(f.Options) == 0 && !strings.HasSuffix(q, "?")) {
+		return Answer{}, false
+	}
+	return Answer{Value: pick(l, "No", "Não"), Source: "referral: none"}, true
 }
 
 func (r *Resolver) coverLetter(f Field, q string, _ Lang) (Answer, bool) {

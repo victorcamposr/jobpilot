@@ -26,9 +26,12 @@ func IsNo(s string) bool {
 	return noOption.MatchString(f) && !notYesNo.MatchString(f)
 }
 
-var countrySyn = map[string][]string{
-	"brazil": {"brasil", "brazil", "br"},
-	"brasil": {"brasil", "brazil", "br"},
+// synonyms maps an answer to the option wordings that mean the same; the
+// first one present wins. LinkedIn is a social network and a job board.
+var synonyms = map[string][]string{
+	"brazil":   {"brasil", "brazil", "br"},
+	"brasil":   {"brasil", "brazil", "br"},
+	"linkedin": {"linkedin", "redes sociais", "rede social", "social media", "social network", "job board", "site de emprego", "sites de emprego"},
 }
 
 // PickOption returns the index of the option that best matches value:
@@ -46,9 +49,9 @@ func PickOption(value string, options []string) int {
 			return i
 		}
 	}
-	for _, syn := range countrySyn[v] {
+	for _, syn := range synonyms[v] {
 		for i, o := range folded {
-			if o == syn {
+			if o == syn || strings.HasPrefix(o, syn+" ") || strings.HasPrefix(o, syn+" (") {
 				return i
 			}
 		}
