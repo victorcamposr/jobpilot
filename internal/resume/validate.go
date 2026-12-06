@@ -100,8 +100,11 @@ func (v *Validator) Check(text string, factIDs []string, scope Scope) string {
 		if scope.Summary && v.studying[t.Name] {
 			return fmt.Sprintf("claims %s, a skill still being studied, as experience", t.Name)
 		}
-		if !backed(t, cited) {
-			return fmt.Sprintf("names %s, which the cited facts do not mention", t.Name)
+		if form := unbackedForm(t, text, cited); form != "" {
+			if form == t.Name {
+				return fmt.Sprintf("names %s, which the cited facts do not mention", t.Name)
+			}
+			return fmt.Sprintf("names %s (%s), which the cited facts do not mention", form, t.Name)
 		}
 	}
 
@@ -135,6 +138,19 @@ func (v *Validator) CheckHeadline(text string) string {
 		if t.Skill.Evidence == profile.EvidenceStudying {
 			return fmt.Sprintf("claims %s, a skill still being studied, as experience", t.Name)
 		}
+		for _, form := range t.Forms(text) {
+			if !isSkillForm(t.Skill, form) && !containsFold(v.p.Headline, form) {
+				return fmt.Sprintf("names %s, which is not how the profile spells %s", form, t.Name)
+			}
+		}
+	}
+	if !backEndRe.MatchString(text) {
+		return "does not say back-end"
+	}
+	if g, ok := v.p.Skill("Go"); ok && g.Evidence != profile.EvidenceStudying {
+		if gt, ok := v.vocab.ForSkill(g.Name); ok && !gt.InProse(text) {
+			return "does not name Go"
+		}
 	}
 	backing := v.p.Headline
 	if len(v.p.Experience) > 0 {
@@ -152,14 +168,51 @@ func (v *Validator) CheckHeadline(text string) string {
 	return ""
 }
 
-func backed(t *match.VocabTerm, cited []*citable) bool {
-	for _, s := range cited {
-		if s.terms[t.Name] || t.InProse(s.text) {
+// unbackedForm returns the first spelling of t in text that the cited facts
+// do not back, or "". A spelling is backed when a cited fact's text has it,
+// or when it is the name or an alias of a profile skill a cited fact lists.
+// Matching on the spelling, not only on the term, keeps "EKS" out of a
+// bullet whose fact only says Kubernetes.
+func unbackedForm(t *match.VocabTerm, text string, cited []*citable) string {
+	for _, form := range t.Forms(text) {
+		ok := false
+		for _, s := range cited {
+			if containsFold(s.text, form) || (s.terms[t.Name] && isSkillForm(t.Skill, form)) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return form
+		}
+	}
+	return ""
+}
+
+// isSkillForm reports whether form is the name or an alias of the skill.
+func isSkillForm(s *profile.Skill, form string) bool {
+	if s == nil {
+		return false
+	}
+	for _, n := range s.Terms() {
+		if foldKey(n) == foldKey(form) {
 			return true
 		}
 	}
 	return false
 }
+
+// foldKey lowercases and drops spaces and hyphens: "event driven" and
+// "Event-driven" are the same spelling.
+func foldKey(s string) string {
+	return strings.NewReplacer(" ", "", "-", "", "\u00a0", "").Replace(strings.ToLower(strings.TrimSpace(s)))
+}
+
+func containsFold(hay, needle string) bool {
+	return strings.Contains(foldKey(hay), foldKey(needle))
+}
+
+var backEndRe = regexp.MustCompile(`(?i)back[- ]?end`)
 
 // titleGroups are seniority and credential words. A word is allowed when any
 // word of its group appears in the backing text: "líder eleito" in a fact

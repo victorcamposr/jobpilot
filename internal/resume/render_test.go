@@ -132,12 +132,24 @@ func TestPDFLint(t *testing.T) {
 	if err := PrintPDF(context.Background(), browser, htmlPath, pdfPath); err != nil {
 		t.Fatal(err)
 	}
-	text, pages, err := PDFText(pdfPath)
+	if err := SetPDFInfo(pdfPath, d.Title, d.Name); err != nil {
+		t.Fatal(err)
+	}
+	docx, err := RenderDOCX(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := Lint(d, exampleProfile(t), "pdf", text, pages)
-	if !r.OK() || pages != 1 {
+	docxPath := filepath.Join(dir, "resume.docx")
+	if err := os.WriteFile(docxPath, docx, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lints, err := LintFiles(d, exampleProfile(t), pdfPath, docxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _, _ := PDFText(pdfPath)
+	r, pages := lints[0], lints[0].Pages
+	if !r.OK() || pages != 1 || !lints[1].OK() {
 		t.Errorf("PDF lint: pages %d, problems %v\n%s", pages, r.Problems, text)
 	}
 	if testing.Verbose() {

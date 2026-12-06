@@ -11,6 +11,8 @@ package resume
 import (
 	"fmt"
 	"strings"
+
+	"github.com/victorcamposr/jobpilot/internal/match"
 )
 
 // Lang is the language of the resume.
@@ -59,6 +61,9 @@ type Entry struct {
 type SkillGroup struct {
 	Label  string
 	Skills []string
+	// Matched is how many of the first Skills the job names; the rest can
+	// go when the resume must shrink to one page.
+	Matched int
 }
 
 // EducationLine is one course.
@@ -93,14 +98,67 @@ type Doc struct {
 	Education  []EducationLine
 	Languages  []string
 
+	// Title is the document title (HTML, PDF and DOCX metadata).
+	Title string
+
 	// Mode is "deterministic" or "llm".
 	Mode string
+	// Terms are the job's technologies in the order the job names them.
+	Terms []JobTerm
 	// JobTerms are the technologies recognized in the job, most weighted
 	// first; Gaps are the ones the profile lacks.
 	JobTerms   []string
 	Gaps       []string
 	Rejections []Rejection
 	Notes      []string
+
+	vocab *match.Vocab
+}
+
+// Shrink makes the resume shorter, one step per level, and reports whether
+// it changed anything: level 1 drops the skills the job does not name,
+// level 2 keeps fewer bullets (3 for the current role, 1 for older roles, 3
+// per project, 2 projects), level 3 keeps 2 bullets for the current role
+// and per project, and 1 project.
+func (d *Doc) Shrink(level int) bool {
+	changed := false
+	switch level {
+	case 1:
+		var out []SkillGroup
+		for _, g := range d.Skills {
+			if g.Matched < len(g.Skills) {
+				g.Skills, changed = g.Skills[:g.Matched], true
+			}
+			if len(g.Skills) > 0 {
+				out = append(out, g)
+			}
+		}
+		d.Skills = out
+	case 2, 3:
+		cur, past, proj, projs := 3, 1, 3, 2
+		if level == 3 {
+			cur, proj, projs = 2, 2, 1
+		}
+		cut := func(e *Entry, n int) {
+			if len(e.Bullets) > n {
+				e.Bullets, changed = e.Bullets[:n], true
+			}
+		}
+		for i := range d.Experience {
+			if i == 0 {
+				cut(&d.Experience[i], cur)
+			} else {
+				cut(&d.Experience[i], past)
+			}
+		}
+		for i := range d.Projects {
+			cut(&d.Projects[i], proj)
+		}
+		if len(d.Projects) > projs {
+			d.Projects, changed = d.Projects[:projs], true
+		}
+	}
+	return changed
 }
 
 // Contact returns the contact items in display order, empty ones dropped.
@@ -152,17 +210,19 @@ func Month(ym string) string {
 
 type labelSet struct {
 	summary, skills, experience, projects, education, languages string
-	studying, present, dateSep                                  string
+	studying, present, dateSep, resume                          string
 }
 
 var labels = map[Lang]labelSet{
 	PT: {
-		summary: "Resumo", skills: "Competências", experience: "Experiência", projects: "Projetos",
-		education: "Formação", languages: "Idiomas", studying: "Em estudo", present: "atual", dateSep: " a ",
+		summary: "Resumo Profissional", skills: "Competências Técnicas", experience: "Experiência Profissional",
+		projects: "Projetos", education: "Formação Acadêmica", languages: "Idiomas", studying: "Em estudo",
+		present: "atual", dateSep: " a ", resume: "Currículo",
 	},
 	EN: {
-		summary: "Summary", skills: "Skills", experience: "Experience", projects: "Projects",
-		education: "Education", languages: "Languages", studying: "Currently learning", present: "present", dateSep: " - ",
+		summary: "Professional Summary", skills: "Technical Skills", experience: "Professional Experience",
+		projects: "Projects", education: "Education", languages: "Languages", studying: "Currently learning",
+		present: "present", dateSep: " - ", resume: "Resume",
 	},
 }
 

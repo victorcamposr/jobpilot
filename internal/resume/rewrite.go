@@ -20,8 +20,11 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 4. Write in LANGUAGE. Translate faithfully; never translate technology names.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
 6. One bullet per fact, in the order given; two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
-7. "summary" has 2 or 3 sentences about the candidate's work, each citing the facts it restates; it may draw on facts of any entry. "headline" is one line with the candidate's role and the main technologies they used; no seniority word that the current title lacks.
-8. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
+7. "summary" has 2 or 3 sentences about the candidate's work, each citing the facts it restates; it may draw on facts of any entry. It names the summary_terms the facts back, never one they do not.
+8. "headline" is one line phrased like the job title: back-end, Go (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three technologies the candidate used. suggested_headline is a safe answer.
+9. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
+10. Applicant tracking systems match words. Where a fact backs a job term, write it the way the job does (job_terms.job_spelling) if that spelling is the skill's name or one of its aliases; otherwise keep the profile's name. Spell an acronym out once with the acronym in parentheses: "Amazon Web Services (AWS)", "Dead Letter Queue (DLQ)".
+11. Plain characters only: no em dashes, curly quotes, emoji, arrows or symbols.
 Answer with JSON only, no prose, in this shape:
 {"headline": "...", "summary": [{"text": "...", "fact_ids": ["..."]}], "entries": [{"id": "...", "line": "...", "bullets": [{"text": "...", "fact_ids": ["..."]}]}]}`
 
@@ -47,13 +50,24 @@ type llmSkill struct {
 }
 
 type llmRequest struct {
-	Language     string     `json:"language"`
-	Job          llmJob     `json:"job"`
-	Headline     string     `json:"current_headline"`
-	CurrentTitle string     `json:"current_title"`
-	SummaryFacts []string   `json:"summary_fact_ids"`
-	Skills       []llmSkill `json:"skills"`
-	Entries      []llmEntry `json:"entries"`
+	Language          string       `json:"language"`
+	Job               llmJob       `json:"job"`
+	JobTerms          []llmJobTerm `json:"job_terms"`
+	SummaryTerms      []string     `json:"summary_terms"`
+	Headline          string       `json:"current_headline"`
+	SuggestedHeadline string       `json:"suggested_headline"`
+	CurrentTitle      string       `json:"current_title"`
+	SummaryFacts      []string     `json:"summary_fact_ids"`
+	Skills            []llmSkill   `json:"skills"`
+	Entries           []llmEntry   `json:"entries"`
+}
+
+type llmJobTerm struct {
+	Term        string `json:"term"`
+	JobSpelling string `json:"job_spelling"`
+	Required    bool   `json:"required"`
+	// Candidate is the evidence of the profile skill, or "no".
+	Candidate string `json:"candidate_has"`
 }
 
 type llmJob struct {
@@ -86,15 +100,30 @@ func (t *tailor) request(doc *Doc) llmRequest {
 		text = string(r[:maxJobText])
 	}
 	req := llmRequest{
-		Language: lang,
-		Job:      llmJob{Title: t.job.Title, Company: t.job.Company, Text: text},
-		Headline: t.p.Headline,
+		Language:          lang,
+		Job:               llmJob{Title: t.job.Title, Company: t.job.Company, Text: text},
+		Headline:          t.p.Headline,
+		SuggestedHeadline: doc.Headline,
+	}
+	for _, jt := range doc.Terms {
+		has := string(jt.Evidence)
+		if has == "" {
+			has = "no"
+		}
+		req.JobTerms = append(req.JobTerms, llmJobTerm{Term: jt.Name, JobSpelling: jt.Form, Required: jt.Required, Candidate: has})
+	}
+	for _, jt := range t.summaryTermList(doc) {
+		req.SummaryTerms = append(req.SummaryTerms, jt.Form)
 	}
 	if len(t.p.Experience) > 0 {
 		req.CurrentTitle = t.p.Experience[0].Title
 	}
 	for _, b := range doc.Summary {
-		req.SummaryFacts = append(req.SummaryFacts, b.FactIDs...)
+		for _, id := range b.FactIDs {
+			if !strings.HasPrefix(id, "skill:") {
+				req.SummaryFacts = append(req.SummaryFacts, id)
+			}
+		}
 	}
 	for _, s := range t.p.Skills {
 		req.Skills = append(req.Skills, llmSkill{Name: s.Name, Aliases: s.Aliases, Evidence: string(s.Evidence)})
@@ -124,7 +153,8 @@ func (t *tailor) request(doc *Doc) llmRequest {
 
 // rewrite asks the model to rephrase the selected facts and keeps only what
 // the validator accepts. A refused bullet falls back to its fact's text.
-func (t *tailor) rewrite(ctx context.Context, doc *Doc, p llm.Provider) error {
+// focus lists job terms the bullets should name (second pass).
+func (t *tailor) rewrite(ctx context.Context, doc *Doc, p llm.Provider, focus []string) error {
 	req := t.request(doc)
 	payload, err := json.MarshalIndent(req, "", " ")
 	if err != nil {
@@ -132,6 +162,28 @@ func (t *tailor) rewrite(ctx context.Context, doc *Doc, p llm.Provider) error {
 	}
 	system := strings.Replace(systemPrompt, "LANGUAGE", req.Language, 1)
 	prompt := "Tailor this resume. Input:\n" + string(payload)
+	if len(focus) > 0 {
+		var lines []string
+		for _, name := range focus {
+			var ids []string
+			for _, e := range req.Entries {
+				for _, f := range e.Facts {
+					if t.factTerms(t.fact(f.ID))[name] {
+						ids = append(ids, f.ID)
+					}
+				}
+			}
+			form := name
+			for _, jt := range doc.Terms {
+				if jt.Name == name {
+					form = jt.Form
+				}
+			}
+			lines = append(lines, "- "+form+" (stated by facts "+strings.Join(ids, ", ")+")")
+		}
+		prompt += "\n\nA previous answer left these required job terms out of the bullets although the facts state them. " +
+			"Name each one in the bullet of a fact that states it, still following every rule:\n" + strings.Join(lines, "\n")
+	}
 
 	var reply llmReply
 	var lastErr error

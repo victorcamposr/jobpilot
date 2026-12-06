@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +28,12 @@ const (
 	maxBulletsProject = 4
 	minBullets        = 2 // kept even when no fact matches the job
 	maxProjects       = 3
-	maxSummary        = 3
+	maxSummary        = 3 // sentences written by the model
+	maxSummaryFacts   = 2 // fact sentences in the deterministic summary
+	summaryTerms      = 5 // required terms the summary names, at most
+	// minBackedPct is the share of the fact-backed required terms the
+	// bullets must name before a second LLM pass is asked for.
+	minBackedPct = 90
 )
 
 // tailor holds what one Tailor call computes once.
@@ -37,8 +43,10 @@ type tailor struct {
 	vocab   *match.Vocab
 	val     *Validator
 	weights map[string]float64 // job term -> weight of its best section
+	forms   map[string]string  // job term -> the job's spelling
 	rank    map[string]int     // fact id -> position in relevance order
 	score   map[string]float64 // fact id -> relevance
+	terms   map[string]map[string]bool
 }
 
 // Tailor builds a resume for one job from the profile. It never fails on the
@@ -48,35 +56,76 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	vocab := match.NewVocab(p)
 	t := &tailor{
 		p: p, job: job, vocab: vocab, val: NewValidator(p, vocab),
-		weights: map[string]float64{}, rank: map[string]int{}, score: map[string]float64{},
+		weights: map[string]float64{}, forms: map[string]string{}, rank: map[string]int{},
+		score: map[string]float64{}, terms: map[string]map[string]bool{},
 	}
 	res := match.New(p, nil).Evaluate(job)
 
 	doc := &Doc{
-		Lang: opts.Lang, Name: p.Name, Headline: p.Headline, Location: p.Location, Email: p.Email,
+		Lang: opts.Lang, Name: p.Name, Location: p.Location, Email: p.Email,
 		Phone: p.Phone, LinkedIn: p.LinkedIn, GitHub: p.GitHub, Mode: "deterministic", Gaps: res.GapTerms(),
+		vocab: vocab,
 	}
 	if doc.Lang == "" {
 		doc.Lang = DetectLang(job.Title + "\n" + job.Description)
 	}
+	doc.Title = p.Name + " - " + labels[doc.Lang].resume
 	for _, h := range res.Hits {
 		t.weights[h.Term] = h.Weight
 		doc.JobTerms = append(doc.JobTerms, h.Term)
+	}
+	doc.Terms = jobTerms(vocab, res.Hits, job.Title+"\n"+job.Description, p.Facts(), t.factTerms)
+	for _, jt := range doc.Terms {
+		t.forms[jt.Name] = jt.Form
 	}
 	t.rankFacts()
 	t.build(doc)
 
 	profileLang := t.profileLang()
 	if opts.LLM != nil {
-		if err := t.rewrite(ctx, doc, opts.LLM); err != nil {
+		base := doc.clone()
+		if err := t.rewrite(ctx, doc, opts.LLM, nil); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
 			doc.Notes = append(doc.Notes, "LLM rewrite failed, deterministic resume kept: "+err.Error())
 		} else {
 			doc.Mode = "llm"
+			// The bullets should name what the facts back; ask once more
+			// for the terms they still miss, and keep the better pass.
+			if c := doc.Coverage(); c.BackedPct() < minBackedPct {
+				second := base.clone()
+				if err := t.rewrite(ctx, second, opts.LLM, c.MissingInExperience); err == nil {
+					second.Mode = "llm"
+					before, after := c.BackedPct(), second.Coverage().BackedPct()
+					note := "second LLM pass for " + strings.Join(c.MissingInExperience, ", ") +
+						": bullets name " + strconv.Itoa(after) + "% of the backed terms (first pass " + strconv.Itoa(before) + "%)"
+					tag := func(rs []Rejection, pass string) []Rejection {
+						out := make([]Rejection, len(rs))
+						for i, r := range rs {
+							r.Where = pass + ": " + r.Where
+							out[i] = r
+						}
+						return out
+					}
+					all := append(tag(doc.Rejections, "pass 1"), tag(second.Rejections, "pass 2")...)
+					if after > before {
+						second.Notes = append(doc.Notes, note+"; kept the second pass")
+						*doc = *second
+					} else {
+						doc.Notes = append(doc.Notes, note+"; kept the first pass")
+					}
+					doc.Rejections = all
+				} else if ctx.Err() != nil {
+					return nil, ctx.Err()
+				} else {
+					doc.Notes = append(doc.Notes, "second LLM pass failed: "+err.Error())
+				}
+			}
 		}
+		t.ensureSummaryTerms(doc)
 	}
+	doc.plainDoc()
 	if doc.Lang != profileLang {
 		kept := 0
 		for _, b := range doc.allBullets() {
@@ -86,7 +135,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 		}
 		switch {
 		case doc.Mode == "deterministic":
-			doc.Notes = append(doc.Notes, "the job is in "+langName(doc.Lang)+"; the deterministic mode keeps the profile text in "+langName(profileLang)+" (headings are in "+langName(doc.Lang)+")")
+			doc.Notes = append(doc.Notes, "the job is in "+langName(doc.Lang)+"; the deterministic mode keeps the fact texts in "+langName(profileLang)+" (headings, headline and the skills sentence are in "+langName(doc.Lang)+")")
 		case kept > 0:
 			doc.Notes = append(doc.Notes, strconv.Itoa(kept)+" sentences kept in "+langName(profileLang)+" (original fact text)")
 		}
@@ -109,6 +158,25 @@ func (d *Doc) allBullets() []Bullet {
 	return out
 }
 
+// clone copies the doc deep enough for a second rewrite.
+func (d *Doc) clone() *Doc {
+	c := *d
+	cp := func(bs []Bullet) []Bullet { return append([]Bullet(nil), bs...) }
+	c.Summary = cp(d.Summary)
+	c.Skills = append([]SkillGroup(nil), d.Skills...)
+	c.Experience = append([]Entry(nil), d.Experience...)
+	for i := range c.Experience {
+		c.Experience[i].Bullets = cp(c.Experience[i].Bullets)
+	}
+	c.Projects = append([]Entry(nil), d.Projects...)
+	for i := range c.Projects {
+		c.Projects[i].Bullets = cp(c.Projects[i].Bullets)
+	}
+	c.Rejections = append([]Rejection(nil), d.Rejections...)
+	c.Notes = append([]string(nil), d.Notes...)
+	return &c
+}
+
 // profileLang guesses the language the facts are written in.
 func (t *tailor) profileLang() Lang {
 	var b strings.Builder
@@ -121,6 +189,9 @@ func (t *tailor) profileLang() Lang {
 // factTerms returns the vocabulary terms a fact covers: its skills and the
 // technologies its text names.
 func (t *tailor) factTerms(f profile.Fact) map[string]bool {
+	if m, ok := t.terms[f.ID]; ok {
+		return m
+	}
 	out := map[string]bool{}
 	for _, sk := range f.Skills {
 		if vt, ok := t.vocab.ForSkill(sk); ok {
@@ -130,6 +201,7 @@ func (t *tailor) factTerms(f profile.Fact) map[string]bool {
 	for _, vt := range t.vocab.FindProse(f.Text) {
 		out[vt.Name] = true
 	}
+	t.terms[f.ID] = out
 	return out
 }
 
@@ -176,34 +248,26 @@ func originals(facts []profile.Fact) []Bullet {
 	return out
 }
 
+// skill display name for this job.
+func (t *tailor) display(s profile.Skill) string {
+	form := ""
+	if vt, ok := t.vocab.ForSkill(s.Name); ok {
+		form = t.forms[vt.Name]
+	}
+	return displayName(s, form)
+}
+
 // build fills the deterministic resume.
 func (t *tailor) build(doc *Doc) {
 	p := t.p
-
-	// Summary: the profile's summary facts, most relevant first.
-	ids := p.Summary
-	if len(ids) == 0 {
-		for _, f := range p.Facts() {
-			ids = append(ids, f.ID)
-		}
-	}
 	byID := map[string]profile.Fact{}
 	for _, f := range p.Facts() {
 		byID[f.ID] = f
 	}
-	var sum []profile.Fact
-	for _, id := range ids {
-		if f, ok := byID[id]; ok {
-			sum = append(sum, f)
-		}
-	}
-	sort.SliceStable(sum, func(a, b int) bool { return t.rank[sum[a].ID] < t.rank[sum[b].ID] })
-	if len(sum) > maxSummary {
-		sum = sum[:maxSummary]
-	}
-	doc.Summary = originals(sum)
+	doc.Headline = t.headline(doc)
 
-	// Skills: categories by relevance, the job's skills first in each.
+	// Skills: categories by relevance; in each, the job's skills first in
+	// the order the job names them, written the way the job writes them.
 	type group struct {
 		label  string
 		skills []profile.Skill
@@ -211,16 +275,20 @@ func (t *tailor) build(doc *Doc) {
 	}
 	var groups []*group
 	byLabel := map[string]*group{}
-	skillWeight := func(s profile.Skill) float64 {
+	pos := map[string]int{}
+	for _, jt := range doc.Terms {
+		pos[jt.Name] = jt.Pos + 1
+	}
+	jobPos := func(s profile.Skill) int {
 		if vt, ok := t.vocab.ForSkill(s.Name); ok {
-			return t.weights[vt.Name]
+			return pos[vt.Name] // 0: the job does not name it
 		}
 		return 0
 	}
 	for _, s := range p.Skills {
 		if s.Evidence == profile.EvidenceStudying {
-			if skillWeight(s) > 0 {
-				doc.Studying = append(doc.Studying, s.Name)
+			if jobPos(s) > 0 {
+				doc.Studying = append(doc.Studying, t.display(s))
 			}
 			continue
 		}
@@ -232,14 +300,25 @@ func (t *tailor) build(doc *Doc) {
 			groups = append(groups, g)
 		}
 		g.skills = append(g.skills, s)
-		g.weight += skillWeight(s)
+		if vt, ok := t.vocab.ForSkill(s.Name); ok {
+			g.weight += t.weights[vt.Name]
+		}
 	}
 	sort.SliceStable(groups, func(a, b int) bool { return groups[a].weight > groups[b].weight })
 	for _, g := range groups {
-		sort.SliceStable(g.skills, func(a, b int) bool { return skillWeight(g.skills[a]) > skillWeight(g.skills[b]) })
+		sort.SliceStable(g.skills, func(a, b int) bool {
+			pa, pb := jobPos(g.skills[a]), jobPos(g.skills[b])
+			if (pa > 0) != (pb > 0) {
+				return pa > 0
+			}
+			return pa < pb
+		})
 		sg := SkillGroup{Label: g.label}
 		for _, s := range g.skills {
-			sg.Skills = append(sg.Skills, s.Name)
+			sg.Skills = append(sg.Skills, t.display(s))
+			if jobPos(s) > 0 {
+				sg.Matched++
+			}
 		}
 		doc.Skills = append(doc.Skills, sg)
 	}
@@ -274,11 +353,32 @@ func (t *tailor) build(doc *Doc) {
 		if i >= maxProjects || (i > 0 && x.score == 0) {
 			break
 		}
-		doc.Projects = append(doc.Projects, Entry{
-			ID: x.pr.ID, Title: x.pr.Name, Org: strings.Join(x.pr.Stack, ", "), URL: x.pr.URL,
-			Start: x.pr.Start, End: x.pr.End, Bullets: originals(t.pick(x.pr.Facts, maxBulletsProject)),
-		})
+		doc.Projects = append(doc.Projects, t.projectEntry(x.pr))
 	}
+	t.addBackingFacts(doc)
+
+	// Summary: one sentence naming the main required terms, then the most
+	// relevant summary facts.
+	ids := p.Summary
+	if len(ids) == 0 {
+		for _, f := range p.Facts() {
+			ids = append(ids, f.ID)
+		}
+	}
+	var sum []profile.Fact
+	for _, id := range ids {
+		if f, ok := byID[id]; ok {
+			sum = append(sum, f)
+		}
+	}
+	sort.SliceStable(sum, func(a, b int) bool { return t.rank[sum[a].ID] < t.rank[sum[b].ID] })
+	if len(sum) > maxSummaryFacts {
+		sum = sum[:maxSummaryFacts]
+	}
+	if b, ok := t.skillsSentence(doc); ok {
+		doc.Summary = append(doc.Summary, b)
+	}
+	doc.Summary = append(doc.Summary, originals(sum)...)
 
 	for _, ed := range p.Education {
 		doc.Education = append(doc.Education, EducationLine{
@@ -292,4 +392,271 @@ func (t *tailor) build(doc *Doc) {
 		}
 		doc.Languages = append(doc.Languages, s)
 	}
+}
+
+func (t *tailor) projectEntry(pr profile.Project) Entry {
+	return Entry{
+		ID: pr.ID, Title: pr.Name, Org: strings.Join(pr.Stack, ", "), URL: pr.URL,
+		Start: pr.Start, End: pr.End, Bullets: originals(t.pick(pr.Facts, maxBulletsProject)),
+	}
+}
+
+// addBackingFacts makes sure every required term a fact backs has one of
+// those facts on the resume, so the experience section can name it.
+func (t *tailor) addBackingFacts(doc *Doc) {
+	shown := func() map[string]bool {
+		m := map[string]bool{}
+		for _, e := range append(append([]Entry(nil), doc.Experience...), doc.Projects...) {
+			for _, b := range e.Bullets {
+				for _, id := range b.FactIDs {
+					for n := range t.factTerms(t.fact(id)) {
+						m[n] = true
+					}
+				}
+			}
+		}
+		return m
+	}
+	for _, jt := range doc.Terms {
+		if !jt.Required || !jt.Coverable() || !jt.Backed || shown()[jt.Name] {
+			continue
+		}
+		best, entry, isProject := "", "", false
+		for _, e := range t.p.Experience {
+			for _, f := range e.Facts {
+				if t.factTerms(f)[jt.Name] && (best == "" || t.rank[f.ID] < t.rank[best]) {
+					best, entry, isProject = f.ID, e.ID, false
+				}
+			}
+		}
+		for _, pr := range t.p.Projects {
+			for _, f := range pr.Facts {
+				if t.factTerms(f)[jt.Name] && (best == "" || t.rank[f.ID] < t.rank[best]) {
+					best, entry, isProject = f.ID, pr.ID, true
+				}
+			}
+		}
+		if best == "" {
+			continue
+		}
+		b := Bullet{Text: t.fact(best).Text, FactIDs: []string{best}, Original: true}
+		list := &doc.Experience
+		if isProject {
+			list = &doc.Projects
+		}
+		found := false
+		for i := range *list {
+			if (*list)[i].ID == entry {
+				e := &(*list)[i]
+				e.Bullets = append(e.Bullets, b)
+				sort.SliceStable(e.Bullets, func(x, y int) bool { return t.rank[e.Bullets[x].FactIDs[0]] < t.rank[e.Bullets[y].FactIDs[0]] })
+				found = true
+			}
+		}
+		if !found && isProject {
+			for _, pr := range t.p.Projects {
+				if pr.ID == entry {
+					e := t.projectEntry(pr)
+					if !containsFact(e.Bullets, best) {
+						e.Bullets = append(e.Bullets, b)
+					}
+					doc.Projects = append(doc.Projects, e)
+				}
+			}
+		}
+	}
+}
+
+func containsFact(bs []Bullet, id string) bool {
+	for _, b := range bs {
+		for _, x := range b.FactIDs {
+			if x == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (t *tailor) fact(id string) profile.Fact {
+	for _, f := range t.p.Facts() {
+		if f.ID == id {
+			return f
+		}
+	}
+	return profile.Fact{}
+}
+
+// summaryTermList picks the terms the summary names: the job's required
+// terms the profile covers, in job order, topped up with other covered terms
+// to reach three.
+func (t *tailor) summaryTermList(doc *Doc) []JobTerm {
+	var req, other []JobTerm
+	for _, jt := range doc.Terms {
+		if !jt.Coverable() {
+			continue
+		}
+		if jt.Required {
+			req = append(req, jt)
+		} else {
+			other = append(other, jt)
+		}
+	}
+	out := req
+	for _, o := range other {
+		if len(out) >= 3 {
+			break
+		}
+		out = append(out, o)
+	}
+	if len(out) > summaryTerms {
+		out = out[:summaryTerms]
+	}
+	return out
+}
+
+// skillsSentence names the main covered terms, split by where they were
+// used, so it never presents a project skill as work experience.
+func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
+	terms := t.summaryTermList(doc)
+	if len(terms) == 0 {
+		return Bullet{}, false
+	}
+	var work, proj []string
+	var ids []string
+	seen := map[string]bool{}
+	for _, jt := range terms {
+		name := jt.Name
+		if vt, ok := t.vocab.Term(jt.Name); ok && vt.Skill != nil {
+			name = t.display(*vt.Skill)
+		}
+		if jt.Evidence == profile.EvidenceWork {
+			work = append(work, name)
+		} else {
+			proj = append(proj, name)
+		}
+		id := "skill:" + jt.Name
+		best := ""
+		for _, f := range t.p.Facts() {
+			if t.factTerms(f)[jt.Name] && (best == "" || t.rank[f.ID] < t.rank[best]) {
+				best = f.ID
+			}
+		}
+		if best != "" {
+			id = best
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	var s string
+	if doc.Lang == PT {
+		switch {
+		case len(work) > 0 && len(proj) > 0:
+			s = "Experiência profissional com " + andList(work, "e") + "; em projetos próprios, " + andList(proj, "e") + "."
+		case len(work) > 0:
+			s = "Experiência profissional com " + andList(work, "e") + "."
+		default:
+			s = "Em projetos próprios, uso " + andList(proj, "e") + "."
+		}
+	} else {
+		switch {
+		case len(work) > 0 && len(proj) > 0:
+			s = "Professional experience with " + andList(work, "and") + "; in personal projects, " + andList(proj, "and") + "."
+		case len(work) > 0:
+			s = "Professional experience with " + andList(work, "and") + "."
+		default:
+			s = "Personal projects with " + andList(proj, "and") + "."
+		}
+	}
+	return Bullet{Text: s, FactIDs: ids, Original: true}, true
+}
+
+func andList(xs []string, and string) string {
+	switch len(xs) {
+	case 0:
+		return ""
+	case 1:
+		return xs[0]
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + " " + and + " " + xs[len(xs)-1]
+}
+
+// ensureSummaryTerms adds the skills sentence when the model's summary names
+// fewer than three of the main terms (or all of them, when fewer).
+func (t *tailor) ensureSummaryTerms(doc *Doc) {
+	terms := t.summaryTermList(doc)
+	var text strings.Builder
+	for _, b := range doc.Summary {
+		text.WriteString(b.Text + "\n")
+	}
+	named := 0
+	for _, jt := range terms {
+		if vt, ok := t.vocab.Term(jt.Name); ok && vt.InProse(text.String()) {
+			named++
+		}
+	}
+	if named >= min(3, len(terms)) {
+		return
+	}
+	if b, ok := t.skillsSentence(doc); ok {
+		doc.Summary = append([]Bullet{b}, doc.Summary...)
+	}
+}
+
+var levelRe = regexp.MustCompile(`(?i)\b(pleno|mid[- ]level|j[úu]nior)\b`)
+
+// headline phrases the target role like a job title: back-end, Go (spelled
+// the job's way), the current level when the current title states one, and
+// the first covered terms of the job. It never adds a level above the
+// current title. Without Go in the profile it keeps the profile headline.
+func (t *tailor) headline(doc *Doc) string {
+	lang := doc.Lang
+	goSkill, ok := t.p.Skill("Go")
+	if !ok || goSkill.Evidence == profile.EvidenceStudying {
+		return t.p.Headline
+	}
+	goName := t.display(goSkill)
+	level := ""
+	if len(t.p.Experience) > 0 {
+		level = strings.ToLower(levelRe.FindString(t.p.Experience[0].Title))
+	}
+	var h string
+	if lang == PT {
+		noun := "Desenvolvedor"
+		if strings.HasPrefix(t.p.Headline, "Desenvolvedora") {
+			noun = "Desenvolvedora"
+		}
+		h = noun + " Back-end " + goName
+		switch level {
+		case "pleno":
+			h += " Pleno"
+		case "júnior", "junior":
+			h += " Júnior"
+		}
+	} else {
+		h = "Back-end Developer (" + goName + ")"
+		switch level {
+		case "pleno", "mid-level", "mid level":
+			h = "Mid-level " + h
+		case "júnior", "junior":
+			h = "Junior " + h
+		}
+	}
+	var extra []string
+	for _, jt := range t.summaryTermList(doc) {
+		vt, ok := t.vocab.Term(jt.Name)
+		if !ok || vt.Skill == nil || vt.Skill.Name == goSkill.Name {
+			continue
+		}
+		extra = append(extra, t.display(*vt.Skill))
+		if len(extra) == 3 {
+			break
+		}
+	}
+	if len(extra) > 0 {
+		h += " | " + strings.Join(extra, ", ")
+	}
+	return h
 }

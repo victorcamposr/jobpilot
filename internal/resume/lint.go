@@ -57,6 +57,17 @@ func PDFText(path string) (string, int, error) {
 	return b.String(), r.NumPage(), nil
 }
 
+// PDFMeta reads the Title and Author of a PDF's Info dictionary.
+func PDFMeta(path string) (title, author string, err error) {
+	f, r, err := pdf.Open(path)
+	if err != nil {
+		return "", "", fmt.Errorf("read PDF: %w", err)
+	}
+	defer f.Close()
+	info := r.Trailer().Key("Info")
+	return info.Key("Title").Text(), info.Key("Author").Text(), nil
+}
+
 // DOCXText extracts the paragraphs of a DOCX, one per line.
 func DOCXText(data []byte) (string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -103,6 +114,51 @@ func documentText(r io.Reader) (string, error) {
 			}
 		}
 	}
+}
+
+// FileBase names the output files: First-Last-CV-company, ASCII only.
+func FileBase(name, company string) string {
+	words := strings.Fields(foldASCII(name))
+	person := "CV"
+	switch len(words) {
+	case 0:
+	case 1:
+		person = words[0] + "-CV"
+	default:
+		person = words[0] + "-" + words[len(words)-1] + "-CV"
+	}
+	if slug := slugify(company); slug != "" {
+		return person + "-" + slug
+	}
+	return person
+}
+
+var accentFold = strings.NewReplacer(
+	"á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a", "é", "e", "ê", "e", "è", "e", "ë", "e",
+	"í", "i", "ì", "i", "î", "i", "ï", "i", "ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u", "ç", "c", "ñ", "n",
+	"Á", "A", "À", "A", "Â", "A", "Ã", "A", "Ä", "A", "É", "E", "Ê", "E", "È", "E", "Ë", "E",
+	"Í", "I", "Ì", "I", "Î", "I", "Ï", "I", "Ó", "O", "Ò", "O", "Ô", "O", "Õ", "O", "Ö", "O",
+	"Ú", "U", "Ù", "U", "Û", "U", "Ü", "U", "Ç", "C", "Ñ", "N",
+)
+
+// foldASCII drops accents and keeps letters, digits and spaces.
+func foldASCII(s string) string {
+	s = accentFold.Replace(s)
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			b.WriteRune(r)
+		case unicode.IsSpace(r) || r == '-' || r == '.' || r == '_':
+			b.WriteRune(' ')
+		}
+	}
+	return b.String()
+}
+
+func slugify(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(foldASCII(s)), "-"))
 }
 
 // squeeze lowercases text and drops everything but letters and digits, so a
@@ -172,7 +228,18 @@ func LintFiles(d *Doc, p *profile.Profile, pdfPath, docxPath string) ([]LintResu
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Lint(d, p, "pdf", text, pages))
+		r := Lint(d, p, "pdf", text, pages)
+		title, author, err := PDFMeta(pdfPath)
+		if err != nil {
+			return nil, err
+		}
+		if author != d.Name {
+			r.Problems = append(r.Problems, fmt.Sprintf("metadata author %q, want %q", author, d.Name))
+		}
+		if title != d.Title {
+			r.Problems = append(r.Problems, fmt.Sprintf("metadata title %q, want %q", title, d.Title))
+		}
+		out = append(out, r)
 	}
 	data, err := os.ReadFile(docxPath)
 	if err != nil {

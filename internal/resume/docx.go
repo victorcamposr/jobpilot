@@ -84,7 +84,7 @@ func RenderDOCX(d *Doc) ([]byte, error) {
 		`</w:body></w:document>`
 
 	core := xml.Header + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
-		`<dc:title>` + esc(d.Name) + `</dc:title><dc:creator>` + esc(d.Name) + `</dc:creator></cp:coreProperties>`
+		`<dc:title>` + esc(d.Title) + `</dc:title><dc:creator>` + esc(d.Name) + `</dc:creator></cp:coreProperties>`
 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)

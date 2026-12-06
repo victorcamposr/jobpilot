@@ -51,6 +51,22 @@ func Report(d *Doc, in ReportInput) string {
 	w("- Gaps (the profile lacks them): %s\n", list(d.Gaps))
 	w("- Studying, shown as such: %s\n", list(d.Studying))
 
+	c := d.Coverage()
+	w("\n## ATS self-score\n\n")
+	w("Required terms are the ones the job names in its title, requirements or tags. Coverable ones are those the\n")
+	w("profile has from work or a project; gaps are never written into the resume.\n\n")
+	w("- Required (%d): %s\n", len(c.Required), list(c.Required))
+	w("- Coverable (%d): %s\n", len(c.Coverable), list(c.Coverable))
+	w("- In Skills: %d/%d (%d%%) %s\n", len(c.InSkills), len(c.Coverable), c.SkillsPct(), list(c.InSkills))
+	w("- In Experience and Projects bullets: %d/%d (%d%%) %s\n", len(c.InExperience), len(c.Coverable), c.ExperiencePct(), list(c.InExperience))
+	w("- Backed by a fact and named in the bullets: %d/%d (%d%%); missing: %s\n",
+		len(c.Backed)-len(c.MissingInExperience), len(c.Backed), c.BackedPct(), list(c.MissingInExperience))
+	w("- In the summary: %s\n", list(c.InSummary))
+	w("- Coverable but named nowhere: %s\n", list(c.Missing))
+	w("- Overall coverage of coverable terms: %d%%\n", c.TotalPct())
+	w("- Gaps (required, not in the profile): %s\n", list(c.Gaps))
+	w("- Studying (required, shown only as learning): %s\n", list(c.Studying))
+
 	w("\n## Validator\n\n")
 	if d.Mode != "llm" {
 		w("Deterministic mode: every bullet is the original text of its fact.\n")
