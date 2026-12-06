@@ -93,7 +93,7 @@ below stays inside what the profile supports:
   nothing above it, then up to three technologies you have that the job asks for.
 - **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
   and personal projects, followed by your most relevant summary facts. A summary sentence that repeats a bullet
-  (70% of its words in one bullet) is dropped.
+  (60% of its words in one bullet) is dropped. Every bullet opens with a capital and ends with a period.
 - **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts

@@ -651,7 +651,7 @@ func andList(xs []string, and string) string {
 
 // dupShare is the share of a summary sentence's words that, found in one
 // bullet, makes the sentence a repeat of that bullet.
-const dupShare = 0.7
+const dupShare = 0.6
 
 // words returns the words of four or more letters of a text, lower case and
 // without accents.

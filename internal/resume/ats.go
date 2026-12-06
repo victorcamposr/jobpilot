@@ -322,7 +322,7 @@ func plain(s string) string { return strings.TrimSpace(plainReplacer.Replace(s))
 func (d *Doc) plainDoc() {
 	fix := func(bs []Bullet) {
 		for i := range bs {
-			bs[i].Text = capFirst(plain(bs[i].Text))
+			bs[i].Text = sentence(plain(bs[i].Text))
 		}
 	}
 	d.Headline = capFirst(plain(d.Headline))
