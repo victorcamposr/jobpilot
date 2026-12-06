@@ -1,0 +1,369 @@
+package answer
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/victorcamposr/jobpilot/internal/profile"
+)
+
+var testNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+func testProfile(t *testing.T) (*profile.Profile, *profile.Answers) {
+	t.Helper()
+	p := &profile.Profile{
+		Name:     "Ana Maria Example",
+		Location: "Campinas, SP (remote)",
+		Email:    "ana@example.com",
+		Phone:    "+55 19 90000-0000",
+		LinkedIn: "linkedin.com/in/ana-example",
+		GitHub:   "github.com/ana-example",
+		Skills: []profile.Skill{
+			{Name: "Go", Aliases: []string{"Golang"}, Evidence: profile.EvidenceWork},
+			{Name: "Node.js", Aliases: []string{"Node"}, Evidence: profile.EvidenceWork},
+			{Name: "Docker", Evidence: profile.EvidenceWork},
+			{Name: "Kubernetes", Aliases: []string{"k8s"}, Evidence: profile.EvidenceProject},
+			{Name: "Apache Kafka", Aliases: []string{"Kafka"}, Evidence: profile.EvidenceStudying},
+			{Name: "PostgreSQL", Aliases: []string{"Postgres"}, Evidence: profile.EvidenceWork},
+		},
+		Experience: []profile.Experience{
+			{ID: "now", Company: "Acme", Title: "Backend Developer", Start: "2025-03", Facts: []profile.Fact{
+				{ID: "a1", Text: "Builds Go services", Skills: []string{"Go", "PostgreSQL"}},
+			}},
+			{ID: "before", Company: "Beta", Title: "Developer", Start: "2022-06", End: "2025-03", Facts: []profile.Fact{
+				{ID: "b1", Text: "Node.js APIs", Skills: []string{"Node", "Docker"}},
+				{ID: "b2", Text: "Some Go tools", Skills: []string{"Golang"}},
+			}},
+			{ID: "old", Company: "Gamma", Title: "Support", Start: "2020-01", End: "2021-12", Facts: []profile.Fact{
+				{ID: "c1", Text: "Docker images", Skills: []string{"Docker"}},
+			}},
+		},
+		Projects: []profile.Project{
+			{ID: "p", Name: "Side", Start: "2026-01", Stack: []string{"Go", "Kubernetes"}, Facts: []profile.Fact{
+				{ID: "p1", Text: "Runs on k8s", Skills: []string{"k8s"}},
+			}},
+		},
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	a := &profile.Answers{
+		Contracts: []string{"clt", "pj"},
+		Salary: profile.Salary{Currency: "BRL",
+			CLT: profile.SalaryRange{Floor: 8000, DefaultMin: 9000, DefaultMax: 10000},
+			PJ:  profile.SalaryRange{Floor: 11500, DefaultMin: 13000, DefaultMax: 14000}},
+		NoticePeriodDays:        0,
+		YearsGo:                 4,
+		YearsBackend:            4,
+		WorkAuthorizationBrazil: true,
+		EnglishLevel:            "intermediário",
+		Custom: []profile.CustomAnswer{
+			{Match: "(?i)how did you hear|como (você )?(ficou sabendo|conheceu)", Answer: "LinkedIn"},
+			{Match: "(?i)relocat", Answer: "No, remote only."},
+		},
+	}
+	if err := a.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	return p, a
+}
+
+func newResolver(t *testing.T, job Job) *Resolver {
+	p, a := testProfile(t)
+	dir := t.TempDir()
+	pdf := filepath.Join(dir, "resume.pdf")
+	docx := filepath.Join(dir, "resume.docx")
+	os.WriteFile(pdf, []byte("%PDF"), 0o600)
+	os.WriteFile(docx, []byte("PK"), 0o600)
+	return &Resolver{Profile: p, Answers: a, Job: job, Files: Files{ResumePDF: pdf, ResumeDOCX: docx},
+		Fallback: Unknown{}, Now: func() time.Time { return testNow }}
+}
+
+func TestResolve(t *testing.T) {
+	job := Job{Company: "Acme", Title: "Go Engineer", Description: "We build payments. You will work with Go."}
+	r := newResolver(t, job)
+	yn := []string{"Yes", "No"}
+	sn := []string{"Sim", "Não"}
+	cases := []struct {
+		label   string
+		kind    Kind
+		options []string
+		hint    string
+		want    string // "" means unanswered; "-" means skipped on purpose
+	}{
+		// identity and contact
+		{"First Name*", KindText, nil, "first_name", "Ana"},
+		{"Nome*", KindText, nil, "first_name", "Ana"},
+		{"Sobrenome*", KindText, nil, "last_name", "Maria Example"},
+		{"Last Name", KindText, nil, "", "Maria Example"},
+		{"Full name✱", KindText, nil, "name", "Ana Maria Example"},
+		{"Name", KindText, nil, "_systemfield_name", "Ana Maria Example"},
+		{"Nome completo", KindText, nil, "", "Ana Maria Example"},
+		{"E-mail*", KindText, nil, "email", "ana@example.com"},
+		{"Email", KindEmail, nil, "", "ana@example.com"},
+		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", ""},
+		{"Phone", KindTel, nil, "", "+55 19 90000-0000"},
+		{"Telefone celular (WhatsApp)", KindText, nil, "", "+55 19 90000-0000"},
+		{"LinkedIn URL", KindText, nil, "urls[LinkedIn]", "https://linkedin.com/in/ana-example"},
+		{"Qual é o seu perfil do Linkedin? *", KindText, nil, "", "https://linkedin.com/in/ana-example"},
+		{"GitHub URL", KindText, nil, "", "https://github.com/ana-example"},
+		{"Portfolio URL", KindText, nil, "", "https://github.com/ana-example"},
+		{"Twitter URL", KindText, nil, "", "-"},
+		{"Current company", KindText, nil, "org", "Acme"},
+		{"Current Title", KindText, nil, "", "Backend Developer"},
+		{"Cargo atual", KindText, nil, "", "Backend Developer"},
+		{"Current location", KindText, nil, "location", "Campinas, SP, Brazil"},
+		{"Localização (Cidade)*", KindCombobox, nil, "candidate-location", "Campinas"},
+		{"País*", KindCombobox, []string{"Argentina", "Brasil", "Chile"}, "country", "Brasil"},
+		{"Country", KindSelect, []string{"Brazil", "Canada"}, "", "Brazil"},
+		{"Preferred name", KindText, nil, "", "-"},
+		// custom answers
+		{"How did you hear about this job?", KindText, nil, "", "LinkedIn"},
+		{"Como você conheceu a nossa empresa?", KindSelect, []string{"Indicação", "LinkedIn", "Outro"}, "", "LinkedIn"},
+		{"Como você conheceu a nossa empresa? *", KindCheckbox, []string{"Amigos", "Redes sociais", "Outro"}, "", "Redes sociais"},
+		{"How did you hear about us?", KindSelect, []string{"Friend", "Glassdoor", "Other"}, "", ""},
+		{"Você é indicação de alguma pessoa que trabalha com a gente?*", KindCombobox, []string{"Yes", "No"}, "", "No"},
+		{"Were you referred by an employee?", KindRadio, yn, "", "No"},
+		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", "-"},
+		{"If yes, please describe", KindTextarea, nil, "", "-"},
+		{"Are you willing to relocate?", KindText, nil, "", "No, remote only."},
+		// salary
+		{"Qual é a sua pretensão salarial?*", KindText, nil, "", "R$ 9.000 a R$ 10.000 (CLT)"},
+		{"What are your salary expectations?", KindText, nil, "", "R$ 9,000 to R$ 10,000 per month (CLT)"},
+		{"Expected monthly salary (BRL)", KindNumber, nil, "", "9500"},
+		{"Pretensão salarial (apenas números)", KindText, nil, "", "9500"},
+		{"Pretensão salarial PJ", KindText, nil, "", "R$ 13.000 a R$ 14.000 (PJ)"},
+		{"Qual é a sua pretensão salarial?", KindSelect, []string{"Até R$ 5.000", "De R$ 5.001 a R$ 8.000", "De R$ 8.001 a R$ 12.000", "Acima de R$ 12.000"}, "", "De R$ 8.001 a R$ 12.000"},
+		{"Current salary", KindText, nil, "", ""},
+		// years of experience
+		{"How many years of experience do you have with Go?", KindNumber, nil, "", "4"},
+		{"Years of professional experience with Golang", KindText, nil, "", "4"},
+		{"Quantos anos de experiência você tem com Golang?", KindText, nil, "", "4"},
+		{"Tempo de experiência com Node.js", KindText, nil, "", "2"},
+		{"How many years of experience do you have with Docker?", KindSelect, []string{"0-1", "1-3", "3-5", "5+"}, "", "3-5"},
+		{"Years of experience with Kubernetes", KindNumber, nil, "", "0"},
+		{"Years of experience with Kafka", KindNumber, nil, "", "0"},
+		{"Years of experience with Rust", KindNumber, nil, "", "0"},
+		{"How many years of experience with Go do you have?", KindSelect, []string{"Less than 1 year", "1-2 years", "3-4 years", "5+ years"}, "", "3-4 years"},
+		{"Há quanto tempo você trabalha com PostgreSQL?", KindText, nil, "", "1"},
+		{"How many years of professional experience do you have?", KindNumber, nil, "", "4"},
+		{"Anos de experiência com desenvolvimento backend", KindText, nil, "", "4"},
+		{"Years of experience in a startup environment", KindNumber, nil, "", ""},
+		{"Golang experience (years)", KindNumber, nil, "", "4"},
+		// yes/no experience
+		{"Do you have experience with Go?", KindRadio, yn, "", "Yes"},
+		{"Do you have professional experience with Kubernetes?", KindRadio, yn, "", "Yes"},
+		{"Do you have experience with Kafka?", KindRadio, yn, "", "No"},
+		{"Have you worked with Rust?", KindSelect, yn, "", "No"},
+		{"Você possui experiência com Docker?", KindRadio, sn, "", "Sim"},
+		{"Você já trabalhou com Kafka?", KindRadio, sn, "", "Não"},
+		{"Possui conhecimento em Go e Rust?", KindRadio, sn, "", "Não"},
+		{"Do you have experience with Go or Rust?", KindButtons, yn, "", "Yes"},
+		{"Do you have experience working in a fast-paced startup?", KindRadio, yn, "", ""},
+		// notice period, authorization, location
+		{"What is your notice period?", KindText, nil, "", "Immediately"},
+		{"Qual é a sua disponibilidade para início?", KindText, nil, "", "Imediata"},
+		{"Earliest start date", KindDate, nil, "", "2026-12-06"},
+		{"When can you start?", KindSelect, []string{"Immediately", "2 weeks", "1 month"}, "", "Immediately"},
+		{"Are you legally authorized to work in Brazil?", KindRadio, yn, "", "Yes"},
+		{"Are you legally authorized to work in the United States?", KindRadio, yn, "", "No"},
+		{"Will you now or in the future require sponsorship for employment visa status?", KindRadio, yn, "", "No"},
+		{"Will you require visa sponsorship to work in the US?", KindRadio, yn, "", "Yes"},
+		{"Você possui autorização para trabalhar no Brasil?", KindRadio, sn, "", "Sim"},
+		{"Are you currently located in Brazil?", KindButtons, yn, "", "Yes"},
+		{"Are you located in Canada?", KindButtons, yn, "", "No"},
+		// English
+		{"What is your conversational English Level?", KindRadio, []string{"A1 - Elementary", "A2 - Pre Intermediate", "B1 - Intermediate", "B2 - Upper Intermediate", "C1 - Advanced", "C2 - Proficiency"}, "", "B1 - Intermediate"},
+		{"Nível de inglês", KindSelect, []string{"Básico", "Intermediário", "Avançado", "Fluente"}, "", "Intermediário"},
+		{"English level", KindText, nil, "", "Intermediate (B1)"},
+		{"Do you speak English fluently?", KindRadio, yn, "", "No"},
+		{"Are you comfortable communicating in English?", KindRadio, yn, "", "Yes"},
+		// demographic and consent
+		{"Gender", KindSelect, []string{"Male", "Female", "Decline To Self Identify"}, "", "Decline To Self Identify"},
+		{"Are you Hispanic/Latino?", KindSelect, []string{"Yes", "No", "Decline To Self Identify"}, "", "Decline To Self Identify"},
+		{"Veteran Status", KindSelect, []string{"I am a veteran", "I am not a protected veteran", "I don't wish to answer"}, "", "I don't wish to answer"},
+		{"Raça/cor", KindSelect, []string{"Branca", "Parda", "Prefiro não informar"}, "", "Prefiro não informar"},
+		{"Gênero", KindText, nil, "", "-"},
+		{"", KindCheckbox, []string{"I agree"}, "_systemfield_data_consent_ack", "I agree"},
+		{"I have read and agree to the Privacy Policy", KindCheckbox, nil, "", "checked"},
+		{"Send me future job opportunities", KindCheckbox, nil, "", "-"},
+		{"Do you agree to allow Acme to contact you about job opportunities for up to 2 years? Recruiting Privacy Policy", KindCheckbox, []string{"I agree"}, "I agree", "-"},
+		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", ""},
+		// files and cover letter
+		{"Resume/CV", KindFile, nil, "resume", "file resume.pdf"},
+		{"Anexar", KindFile, nil, "resume", "file resume.pdf"},
+		{"Cover Letter", KindFile, nil, "cover_letter", "-"},
+		// questions from a real English Greenhouse form (testdata/greenhouse-en.html)
+		{"Please select your Country Phone Code*", KindCombobox, []string{"Argentina (+54)", "Brazil (+55)", "Chile (+56)"}, "", "Brazil (+55)"},
+		{"How many years of experience do you have working with Node.js or Golang?*", KindText, nil, "", "4"},
+		{"If you’re currently employed, where are you currently working? (please enter the full company name)*", KindText, nil, "", "Acme"},
+		{"What is your current base salary? (in reais) *", KindText, nil, "", ""},
+		{"Do you currently receive any variable compensation (e.g., Annual Bonus/PLR, Commissions, Stock Options)?", KindText, nil, "", ""},
+		{"What is your expected base salary for this role? (in reais)*", KindText, nil, "", "R$ 9,000 to R$ 10,000 per month (CLT)"},
+		{"If you selected \"Other\", please specify.", KindText, nil, "", "-"},
+		{"Do you self-identify as belonging to an underrepresented group?", KindCombobox, []string{"Yes", "No", "I prefer not to answer"}, "", "I prefer not to answer"},
+		{"Which gender do you self-identify with?", KindCombobox, nil, "", "-"},
+		{"Personal pronoun (optional):", KindCheckbox, []string{"She / Her / Hers", "He / Him / His"}, "", "-"},
+		// unknown
+		{"What excites you about the opportunity to join Acme?", KindTextarea, nil, "", ""},
+		{"Qual é o seu CPF? (Formato: XXX.XXX.XXX-XX)*", KindText, nil, "", ""},
+		{"Additional information", KindTextarea, nil, "", "-"},
+	}
+	for _, c := range cases {
+		f := Field{Label: c.label, Kind: c.kind, Options: c.options, Hint: c.hint, Required: true}
+		if c.want == "-" {
+			f.Required = false
+		}
+		a, ok, err := r.Resolve(context.Background(), f)
+		if err != nil {
+			t.Fatalf("%q: %v", c.label, err)
+		}
+		got := ""
+		if ok {
+			got = a.Display()
+			if a.Skip {
+				got = "-"
+			}
+			if a.File != "" {
+				got = "file " + filepath.Base(a.File)
+			}
+		}
+		if got != c.want {
+			t.Errorf("%-75q got %q (%s), want %q", c.label, got, a.Source, c.want)
+		}
+	}
+}
+
+func TestSalaryFromJob(t *testing.T) {
+	cases := []struct {
+		job  Job
+		want string
+	}{
+		{Job{Salary: "R$ 12.000 - R$ 16.000"}, "R$ 14.000 por mês (CLT)"},
+		{Job{Salary: "R$ 6.000 a R$ 8.000", Contract: "clt"}, "R$ 8.000 por mês (CLT)"},                       // floor wins
+		{Job{Salary: "BRL 180,000 - 240,000 per year"}, "R$ 17.500 por mês (CLT)"},                            // yearly -> monthly
+		{Job{Salary: "$120K – $150K • Offers Equity"}, "R$ 9.000 a R$ 10.000 (CLT)"},                          // other currency: defaults
+		{Job{Description: "Contratação PJ. Faixa: R$ 15.000 a R$ 18.000 por mês."}, "R$ 16.500 por mês (PJ)"}, // range in the text
+		{Job{Description: "Modelo de contratação: PJ"}, "R$ 13.000 a R$ 14.000 (PJ)"},                         // contract hinted
+		{Job{Salary: "USD 4000-5000 / hour"}, "R$ 9.000 a R$ 10.000 (CLT)"},                                   // hourly ignored
+		{Job{Salary: "R$ 10.000,00 a R$ 11.000,00", Contract: "pj"}, "R$ 11.500 por mês (PJ)"},                // PJ floor
+		{Job{Salary: "R$ 9k - 11k"}, "R$ 10.000 por mês (CLT)"},                                               // k suffix
+		{Job{Salary: "R$ 20.000"}, "R$ 20.000 por mês (CLT)"},                                                 // single value
+		{Job{Salary: "", Description: "Salary: competitive"}, "R$ 9.000 a R$ 10.000 (CLT)"},                   // nothing
+		{Job{Salary: "R$ 12.000 - R$ 16.000", Description: "Contract: PJ"}, "R$ 14.000 por mês (PJ)"},         // above PJ floor
+		{Job{Salary: "R$ 12.000 - R$ 16.000", Contract: "clt", Description: "x"}, "R$ 14.000 por mês (CLT)"},  // job contract
+		{Job{Salary: "R$ 3.000 - R$ 4.000", Contract: "pj"}, "R$ 11.500 por mês (PJ)"},                        // way below
+		{Job{Salary: "R$ 10.000 - R$ 10.000"}, "R$ 10.000 por mês (CLT)"},                                     // flat range
+		{Job{Salary: "R$ 15.000 - R$ 12.000"}, "R$ 13.500 por mês (CLT)"},                                     // reversed
+		{Job{Salary: "R$ 12.345 - R$ 16.000"}, "R$ 14.200 por mês (CLT)"},                                     // rounded to 100
+		{Job{Salary: "EUR 60000 per year"}, "R$ 9.000 a R$ 10.000 (CLT)"},                                     // euro
+	}
+	for _, c := range cases {
+		c.job.Company, c.job.Title = "Acme", "Dev"
+		r := newResolver(t, c.job)
+		a, ok, _ := r.Resolve(context.Background(), Field{Label: "Pretensão salarial", Kind: KindText, Required: true})
+		if !ok || a.Value != c.want {
+			t.Errorf("salary %q / %q: got %q (%v), want %q", c.job.Salary, c.job.Description, a.Value, ok, c.want)
+		}
+	}
+	// A number field always gets one value: the job midpoint or the default midpoint.
+	r := newResolver(t, Job{Salary: "R$ 12.000 - R$ 16.000"})
+	if a, _, _ := r.Resolve(context.Background(), Field{Label: "Salary expectation", Kind: KindNumber}); a.Value != "14000" {
+		t.Errorf("number with job range = %q", a.Value)
+	}
+}
+
+func TestProfessionalYears(t *testing.T) {
+	p, _ := testProfile(t)
+	cases := map[string]int{
+		"Go":         4, // 2022-06..2026-12 = 55 months, the overlap month counted once
+		"golang":     4,
+		"Node.js":    2, // 2022-06..2025-03 = 34 months
+		"Docker":     4, // 24 + 34 months
+		"PostgreSQL": 1, // 2025-03..2026-12 = 22 months
+		"Kubernetes": 0, // project only
+		"Kafka":      0, // studying
+		"Rust":       0, // absent
+	}
+	for skill, want := range cases {
+		if got := ProfessionalYears(p, skill, testNow); got != want {
+			t.Errorf("%s: %d years, want %d", skill, got, want)
+		}
+	}
+}
+
+func TestFindInstructions(t *testing.T) {
+	cases := []struct {
+		desc string
+		want []string
+	}{
+		{`Great team. To show you read this, please mention the word "pineapple" in your application.`, []string{"pineapple"}},
+		{`If you read this far, include the keyword 'gopher42' in your cover letter.`, []string{"gopher42"}},
+		{`Please start your application with "I love Go".`, []string{"I love Go"}},
+		{`Add the tag #rocket to your message.`, []string{"#rocket"}},
+		{`Use the code word BLUEBIRD when you apply.`, []string{"BLUEBIRD"}},
+		{`Para mostrar que leu até aqui, mencione a palavra "abacaxi" na sua candidatura.`, []string{"abacaxi"}},
+		{`Escreva o código "GO-2026" no campo de observações.`, []string{"GO-2026"}},
+		{`Inclua a palavra-chave Tartaruga na sua mensagem.`, []string{"Tartaruga"}},
+		{`Comece sua mensagem com "Olá, mundo".`, []string{"Olá, mundo"}},
+		{`We use Go and Postgres. Mention your favorite project in the interview.`, nil},
+		{`Use the word below in your application.`, nil},
+	}
+	for _, c := range cases {
+		var got []string
+		for _, i := range FindInstructions(c.desc) {
+			got = append(got, i.Token)
+		}
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%q: got %q, want %q", c.desc, got, c.want)
+		}
+	}
+}
+
+func TestCoverLetter(t *testing.T) {
+	r := newResolver(t, Job{Company: "Acme", Title: "Go Engineer",
+		Description: "You will build APIs. Mention the word \"pineapple\" in your application."})
+	cl := r.CoverLetter()
+	for _, want := range []string{"Hello Acme team", "Go Engineer", "https://github.com/ana-example", "pineapple", "Ana Maria Example"} {
+		if !strings.Contains(cl, want) {
+			t.Errorf("cover letter lacks %q:\n%s", want, cl)
+		}
+	}
+	a, ok, _ := r.Resolve(context.Background(), Field{Label: "Additional information", Kind: KindTextarea})
+	if !ok || a.Value != "pineapple" {
+		t.Errorf("additional info = %q %v", a.Value, ok)
+	}
+	pt := newResolver(t, Job{Company: "Acme", Title: "Dev Go", Description: "Você vai trabalhar com Go em uma equipe de pagamentos na empresa."})
+	if cl := pt.CoverLetter(); !strings.HasPrefix(cl, "Olá, equipe Acme") {
+		t.Errorf("Portuguese cover letter:\n%s", cl)
+	}
+	// A tailored letter from the out dir wins, and still gets the token.
+	f := filepath.Join(t.TempDir(), "cover_letter.txt")
+	os.WriteFile(f, []byte("Tailored letter."), 0o600)
+	r.Files.CoverLetter = f
+	if cl := r.CoverLetter(); cl != "Tailored letter.\n\npineapple" {
+		t.Errorf("tailored = %q", cl)
+	}
+}
+
+func TestPickHelpers(t *testing.T) {
+	if i := PickNumber(2, []string{"1", "2", "3", "4", "5+"}); i != 1 {
+		t.Errorf("PickNumber single = %d", i)
+	}
+	if i := PickNumber(7, []string{"1", "2", "3", "4", "5+"}); i != 4 {
+		t.Errorf("PickNumber 5+ = %d", i)
+	}
+	if i := PickNumber(0, []string{"None", "1-2 years"}); i != 0 {
+		t.Errorf("PickNumber none = %d", i)
+	}
+	if i := PickOption("No", []string{"Not sure", "No", "Yes"}); i != 1 {
+		t.Errorf("PickOption no = %d", i)
+	}
+	if DetectLang("Qual é a sua pretensão salarial?") != PT || DetectLang("What are your salary expectations?") != EN {
+		t.Error("DetectLang")
+	}
+}

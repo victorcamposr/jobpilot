@@ -144,6 +144,27 @@ var migrations = []string{
 		error  TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX source_calls_source_at ON source_calls(source, at);`,
+
+	// 2: apply guard (platform pauses) and the log of apply attempts.
+	`CREATE TABLE platform_pauses (
+		platform TEXT PRIMARY KEY,
+		until    TEXT NOT NULL,
+		reason   TEXT NOT NULL DEFAULT '',
+		at       TEXT NOT NULL
+	);
+
+	CREATE TABLE apply_runs (
+		id         INTEGER PRIMARY KEY,
+		job_id     INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+		platform   TEXT NOT NULL,
+		live       INTEGER NOT NULL,
+		status     TEXT NOT NULL,
+		detail     TEXT NOT NULL DEFAULT '{}',
+		screenshot TEXT NOT NULL DEFAULT '',
+		at         TEXT NOT NULL
+	);
+	CREATE INDEX apply_runs_platform_at ON apply_runs(platform, at);
+	CREATE INDEX apply_runs_job ON apply_runs(job_id);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

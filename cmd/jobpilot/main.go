@@ -10,6 +10,9 @@
 //	jobpilot rescore
 //	jobpilot tailor <id> [--no-llm] [--lang pt|en] [--model m]
 //	jobpilot tailor --top N [--no-llm] [--lang pt|en] [--model m]
+//	jobpilot apply <id> [--dry-run] [--visible]
+//	jobpilot browser import --from edge|chrome [--profile Default]
+//	jobpilot browser check [--site name] [--visible]
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
 // answers.yaml, companies.yaml, settings.yaml (optional), jobpilot.db, and
@@ -38,6 +41,9 @@ Usage:
   jobpilot tailor <id> [--no-llm] [--lang pt|en]    tailored resume (HTML, PDF, DOCX) and report in out/<id>/
   jobpilot tailor --top N [--no-llm] [--lang pt|en] the same for the N best jobs not applied to yet
                                                     (--model m overrides the LLM model of settings.yaml)
+  jobpilot apply <id> [--dry-run] [--visible]       fill the application form (dry run unless live in settings.yaml)
+  jobpilot browser import --from edge|chrome        copy your browser sessions into jobpilot's profile
+  jobpilot browser check [--site name]              which job sites the jobpilot browser is signed in to
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -75,6 +81,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdRescore(ctx, rest, out)
 	case "tailor":
 		return cmdTailor(ctx, rest, out)
+	case "apply":
+		return cmdApply(ctx, rest, out)
+	case "browser":
+		return cmdBrowser(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)
