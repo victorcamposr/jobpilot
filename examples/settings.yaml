@@ -1,0 +1,8 @@
+# Optional settings. Copy to your data dir (JOBPILOT_HOME) to change a default.
+llm:
+  # The Claude Code CLI runs in print mode with no tools and your existing login;
+  # jobpilot never reads an API key.
+  command: claude
+  model: sonnet     # alias or full model name, passed to --model
+  timeout: 3m       # one completion
+  extra_args: []    # appended to the command line
