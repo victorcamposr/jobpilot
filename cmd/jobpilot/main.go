@@ -8,6 +8,9 @@
 //	jobpilot show <id> [--full]
 //	jobpilot gaps [--top N]
 //	jobpilot rescore
+//	jobpilot apply <id> [--dry-run] [--visible]
+//	jobpilot browser import --from edge|chrome [--profile Default]
+//	jobpilot browser check [--site name] [--visible]
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
 // answers.yaml, companies.yaml and jobpilot.db.
@@ -32,6 +35,9 @@ Usage:
   jobpilot show <id> [--full]                       one job: verdict, score breakdown and gaps
   jobpilot gaps [--top N]                           skills matched jobs ask for that you lack
   jobpilot rescore                                  score every stored job again (after editing the profile)
+  jobpilot apply <id> [--dry-run] [--visible]       fill the application form (dry run unless live in settings.yaml)
+  jobpilot browser import --from edge|chrome        copy your browser sessions into jobpilot's profile
+  jobpilot browser check [--site name]              which job sites the jobpilot browser is signed in to
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -67,6 +73,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdGaps(ctx, rest, out)
 	case "rescore":
 		return cmdRescore(ctx, rest, out)
+	case "apply":
+		return cmdApply(ctx, rest, out)
+	case "browser":
+		return cmdBrowser(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)
