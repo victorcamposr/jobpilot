@@ -37,7 +37,10 @@ var (
 		Box:       ".application-question",
 		BoxLabel:  ".application-label",
 		WrapLabel: ".application-label",
-		Submit:    "#btn-submit",
+		// The location box clears free text: a suggestion must be picked.
+		Autocomplete: "#location-input, .location-input",
+		Suggestions:  ".dropdown-results > div",
+		Submit:       "#btn-submit",
 	}
 	ashbySpec = FormSpec{
 		Root:     ".ashby-application-form-container",

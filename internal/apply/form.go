@@ -39,7 +39,11 @@ type FormSpec struct {
 	// control (Lever).
 	WrapLabel string `json:"wrapLabel"`
 	Buttons   string `json:"buttons"` // button groups (Yes / No)
-	Submit    string `json:"-"`       // submit button; never clicked in dry run
+	// Autocomplete matches text inputs that keep only a value picked from
+	// their suggestions (Lever's location); Suggestions matches the items.
+	Autocomplete string `json:"-"`
+	Suggestions  string `json:"-"`
+	Submit       string `json:"-"` // submit button; never clicked in dry run
 }
 
 // formField is one question found on the page.
@@ -75,6 +79,7 @@ func Discover(page *rod.Page, spec FormSpec) ([]formField, error) {
 // filler fills one form.
 type filler struct {
 	page  *rod.Page
+	spec  FormSpec
 	pacer *guard.Pacer
 	res   *answer.Resolver
 	out   *Result
@@ -106,6 +111,7 @@ func FillForm(ctx context.Context, page *rod.Page, spec FormSpec, in Input, out 
 		return errors.New("no form fields found")
 	}
 	fl := newFiller(page, in, out)
+	fl.spec = spec
 	out.Instructions = fl.res.Instructions()
 	for _, f := range fields {
 		if err := ctx.Err(); err != nil {
@@ -123,7 +129,8 @@ func FillForm(ctx context.Context, page *rod.Page, spec FormSpec, in Input, out 
 type typed struct {
 	f     formField
 	value string
-	at    int // index in Result.Filled
+	at    int  // index in Result.Filled
+	pick  bool // autocomplete: pick a suggestion after typing
 }
 
 // verify reads every typed field back. A form that parses the uploaded
@@ -143,7 +150,13 @@ func (fl *filler) verify(ctx context.Context) error {
 		}
 	}
 	for _, t := range lost {
-		if err := fl.typeInto(ctx, t.f.ID, t.value); err != nil || !fl.holds(t) {
+		var err error
+		if t.pick {
+			_, err = fl.typeAndPick(ctx, t.f.ID, t.value)
+		} else {
+			err = fl.typeInto(ctx, t.f.ID, t.value, true)
+		}
+		if err != nil || !fl.holds(t) {
 			fl.out.Filled[t.at].Source += " (did not stick)"
 			fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: t.f.Label, Kind: t.f.Kind,
 				Required: t.f.Required, Note: "typed value was cleared by the page"})
@@ -223,7 +236,16 @@ func (fl *filler) fill(ctx context.Context, f formField) error {
 			return err
 		}
 	default:
-		if err := fl.typeInto(ctx, f.ID, a.Value); err != nil {
+		if fl.autocomplete(f.ID) {
+			v, err := fl.typeAndPick(ctx, f.ID, a.Value)
+			if err != nil {
+				return err
+			}
+			a.Value = v
+			fl.typed = append(fl.typed, typed{f: f, value: v, at: len(fl.out.Filled), pick: true})
+			break
+		}
+		if err := fl.typeInto(ctx, f.ID, a.Value, true); err != nil {
 			return err
 		}
 		fl.typed = append(fl.typed, typed{f: f, value: a.Value, at: len(fl.out.Filled)})
@@ -251,7 +273,115 @@ func (fl *filler) opt(id string, i int) (*rod.Element, error) {
 }
 
 // typeInto clears a text control and types the value key by key.
-func (fl *filler) typeInto(ctx context.Context, id, value string) error {
+// autocomplete reports whether the control only keeps a picked suggestion.
+func (fl *filler) autocomplete(id string) bool {
+	if fl.spec.Autocomplete == "" {
+		return false
+	}
+	el, err := fl.el(id)
+	if err != nil {
+		return false
+	}
+	ok, err := el.Matches(fl.spec.Autocomplete)
+	return err == nil && ok
+}
+
+// typeAndPick types the answer, waits for the suggestions and clicks the one
+// that fits. Without suggestions (a static page) the typed text stays.
+func (fl *filler) typeAndPick(ctx context.Context, id, value string) (string, error) {
+	if err := fl.typeInto(ctx, id, value, false); err != nil {
+		return "", err
+	}
+	// Some lists search on key events, which inserted text does not send.
+	_ = fl.page.Keyboard.Type(input.End)
+	sel := fl.spec.Suggestions
+	if sel == "" {
+		sel = optionSelector
+	}
+	// The list refreshes while the query is typed: poll until one fits.
+	var opts []string
+	i := -1
+	deadline := time.Now().Add(6 * time.Second)
+	for i < 0 && time.Now().Before(deadline) {
+		opts = fl.listOptionsIn(sel, 500*time.Millisecond)
+		i = pickSuggestion(value, opts)
+	}
+	if len(opts) == 0 {
+		if el, err := fl.el(id); err == nil {
+			_, _ = el.Eval(`function() { this.blur(); }`)
+		}
+		return value, nil
+	}
+	if i < 0 {
+		_ = fl.page.Keyboard.Type(input.Escape)
+		return "", fmt.Errorf("no suggestion fits %q (got %s)", value, strings.Join(opts, " | "))
+	}
+	// Arrow keys pick it like a person would; a banner over the list
+	// (Lever's cookie notice) blocks a mouse click.
+	for k := 0; k <= i; k++ {
+		_ = fl.page.Keyboard.Type(input.ArrowDown)
+	}
+	_ = fl.page.Keyboard.Type(input.Enter)
+	_ = guard.Sleep(ctx, 500*time.Millisecond)
+	if !fl.valueIs(id, opts[i]) {
+		if err := fl.clickListOptionIn(sel, opts[i]); err != nil {
+			return "", err
+		}
+		_ = guard.Sleep(ctx, 500*time.Millisecond)
+	}
+	if el, err := fl.el(id); err == nil {
+		if v, err := el.Property("value"); err == nil && strings.TrimSpace(v.String()) != "" {
+			return strings.TrimSpace(v.String()), nil
+		}
+	}
+	return opts[i], nil
+}
+
+func (fl *filler) valueIs(id, want string) bool {
+	el, err := fl.el(id)
+	if err != nil {
+		return false
+	}
+	v, err := el.Property("value")
+	return err == nil && answer.Fold(v.String()) == answer.Fold(want)
+}
+
+// pickSuggestion finds the suggestion for a place such as "São Paulo, SP,
+// Brazil": an exact option, else one whose first part is the same city.
+func pickSuggestion(value string, opts []string) int {
+	if i := answer.PickOption(value, opts); i >= 0 {
+		return i
+	}
+	city := answer.Fold(strings.TrimSpace(strings.Split(value, ",")[0]))
+	if city == "" {
+		return -1
+	}
+	for i, o := range opts {
+		if answer.Fold(strings.TrimSpace(strings.Split(o, ",")[0])) == city {
+			return i
+		}
+	}
+	return -1
+}
+
+// typeInto types value into a text control. It tries twice: a page that
+// moves the focus away (an autocomplete closing late) loses the first try.
+func (fl *filler) typeInto(ctx context.Context, id, value string, blur bool) error {
+	var err error
+	for try := 0; try < 2; try++ {
+		if err = fl.typeOnce(ctx, id, value, blur); err == nil || ctx.Err() != nil {
+			return err
+		}
+		if err := guard.Sleep(ctx, 500*time.Millisecond); err != nil {
+			return err
+		}
+	}
+	return err
+}
+
+var errNotStuck = errors.New("typed text did not stick")
+
+func (fl *filler) typeOnce(ctx context.Context, id, value string, blur bool) error {
 	el, err := fl.el(id)
 	if err != nil {
 		return err
@@ -265,7 +395,11 @@ func (fl *filler) typeInto(ctx context.Context, id, value string) error {
 	if err := el.SelectAllText(); err == nil {
 		_ = fl.page.Keyboard.Type(input.Backspace)
 	}
-	for _, r := range value {
+	for i, r := range value {
+		// Keys go to whatever has the focus: stop if it moved.
+		if i%8 == 0 && !fl.focused(el) {
+			return errors.New("the page moved the focus while typing")
+		}
 		if r == '\n' {
 			if err := fl.page.Keyboard.Type(input.Enter); err != nil {
 				return err
@@ -277,13 +411,20 @@ func (fl *filler) typeInto(ctx context.Context, id, value string) error {
 			return err
 		}
 	}
-	// Leaving the field closes autocomplete popups (Lever's location).
+	if !blur {
+		return nil
+	}
 	_, _ = el.Eval(`function() { this.blur(); }`)
 	got, err := el.Property("value")
 	if err == nil && strings.TrimSpace(got.String()) == "" && strings.TrimSpace(value) != "" {
-		return errors.New("typed text did not stick")
+		return errNotStuck
 	}
 	return nil
+}
+
+func (fl *filler) focused(el *rod.Element) bool {
+	res, err := el.Eval(`function() { return document.activeElement === this; }`)
+	return err != nil || res.Value.Bool()
 }
 
 // setValue sets a value through the native setter (date inputs), so React
@@ -357,11 +498,13 @@ func (fl *filler) combobox(ctx context.Context, f formField) error {
 	if err != nil {
 		return err
 	}
+	// A menu left open by the previous question would lend its options.
+	fl.closeMenus()
 	_ = el.ScrollIntoView()
 	if err := fl.pacer.Field(ctx); err != nil {
 		return err
 	}
-	if err := el.Click(proto.InputMouseButtonLeft, 1); err != nil {
+	if err := el.Timeout(4*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
 		_ = el.Focus()
 	}
 	opts := fl.listOptions(800 * time.Millisecond)
@@ -408,19 +551,31 @@ func (fl *filler) combobox(ctx context.Context, f formField) error {
 	if err := fl.clickListOption(a.Value); err != nil {
 		return err
 	}
+	fl.closeMenus()
 	fl.out.Filled = append(fl.out.Filled, Filled{Label: labelOr(f), Value: a.Value, Source: a.Source})
 	return nil
 }
 
-const visibleOptionsJS = `() => Array.from(document.querySelectorAll('[role="option"]'))
+// closeMenus blurs the focused control, which closes its option list.
+func (fl *filler) closeMenus() {
+	_, _ = fl.page.Timeout(2 * time.Second).Eval(`() => { const a = document.activeElement; if (a && a !== document.body) a.blur(); }`)
+}
+
+const optionSelector = `[role="option"]`
+
+const visibleOptionsJS = `(sel) => Array.from(document.querySelectorAll(sel))
 	.filter(o => { const r = o.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
 	.map(o => (o.innerText || o.textContent || '').replace(/\s+/g, ' ').trim())`
 
 // listOptions waits up to d for a visible list of options and returns them.
 func (fl *filler) listOptions(d time.Duration) []string {
+	return fl.listOptionsIn(optionSelector, d)
+}
+
+func (fl *filler) listOptionsIn(sel string, d time.Duration) []string {
 	deadline := time.Now().Add(d)
 	for {
-		res, err := fl.page.Eval(visibleOptionsJS)
+		res, err := fl.page.Eval(visibleOptionsJS, sel)
 		if err == nil {
 			var opts []string
 			if json.Unmarshal([]byte(res.Value.JSON("", "")), &opts) == nil && len(opts) > 0 {
@@ -444,14 +599,18 @@ func isPlaceholder(s string) bool {
 }
 
 func (fl *filler) clickListOption(text string) error {
-	res, err := fl.page.Eval(`(t) => {
-		const o = Array.from(document.querySelectorAll('[role="option"]'))
+	return fl.clickListOptionIn(optionSelector, text)
+}
+
+func (fl *filler) clickListOptionIn(sel, text string) error {
+	res, err := fl.page.Eval(`(t, sel) => {
+		const o = Array.from(document.querySelectorAll(sel))
 			.find(o => (o.innerText || o.textContent || '').replace(/\s+/g, ' ').trim() === t);
 		if (!o) return false;
 		o.scrollIntoView({block: 'nearest'});
 		o.setAttribute('data-jp-pick', '1');
 		return true;
-	}`, text)
+	}`, text, sel)
 	if err != nil {
 		return err
 	}
@@ -462,9 +621,13 @@ func (fl *filler) clickListOption(text string) error {
 	if err != nil {
 		return err
 	}
-	defer o.Eval(`function() { this.removeAttribute('data-jp-pick'); }`)
-	if err := o.Click(proto.InputMouseButtonLeft, 1); err != nil {
-		_, err = o.Eval(`function() { this.click(); }`)
+	// The lookup timeout would also cancel the click and its fallback.
+	o = o.CancelTimeout()
+	defer o.Timeout(2 * time.Second).Eval(`function() { this.removeAttribute('data-jp-pick'); }`)
+	if err := o.Timeout(4*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+		_, err = o.Timeout(2 * time.Second).Eval(`function() {
+			for (const t of ['mousedown', 'mouseup', 'click']) this.dispatchEvent(new MouseEvent(t, {bubbles: true}));
+		}`)
 		return err
 	}
 	return nil
