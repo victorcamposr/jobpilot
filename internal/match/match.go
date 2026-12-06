@@ -75,42 +75,19 @@ func (r Result) GapTerms() []string {
 	return out
 }
 
-type scored struct {
-	term
-	skill *profile.Skill // nil when the profile lacks it
-}
-
 // Matcher evaluates jobs against one profile.
 type Matcher struct {
 	answers *profile.Answers
-	terms   []scored
+	vocab   *Vocab
 }
 
-// New builds a matcher. Terms are the tech dictionary plus every profile
-// skill that is not in it.
+// New builds a matcher over the vocabulary of the profile (see NewVocab).
 func New(p *profile.Profile, a *profile.Answers) *Matcher {
-	m := &Matcher{answers: a}
-	linked := map[string]bool{}
-	for _, t := range TechDict {
-		var sk *profile.Skill
-		for _, name := range append([]string{t.Name}, t.Aliases...) {
-			if s, ok := p.Skill(name); ok {
-				sk = &s
-				linked[s.Name] = true
-				break
-			}
-		}
-		m.terms = append(m.terms, scored{term: newTerm(t.Name, t.Aliases, t.CaseSensitive), skill: sk})
-	}
-	for i := range p.Skills {
-		s := p.Skills[i]
-		if linked[s.Name] {
-			continue
-		}
-		m.terms = append(m.terms, scored{term: newTerm(s.Name, s.Aliases, false), skill: &s})
-	}
-	return m
+	return &Matcher{answers: a, vocab: NewVocab(p)}
 }
+
+// Vocab returns the terms the matcher recognizes.
+func (m *Matcher) Vocab() *Vocab { return m.vocab }
 
 // Evaluate filters and scores a job. The score is computed even when a
 // filter fails, so `list --all` can still rank rejected jobs.
@@ -157,7 +134,7 @@ func (m *Matcher) score(j source.Job, r *Result) {
 	}
 
 	var total, credit float64
-	for _, t := range m.terms {
+	for _, t := range m.vocab.terms {
 		best := ""
 		bestW := 0.0
 		for _, p := range parts {
@@ -175,24 +152,31 @@ func (m *Matcher) score(j source.Job, r *Result) {
 		if best == "" {
 			continue
 		}
-		h := Hit{Term: t.name, Section: best, Weight: bestW}
-		if t.skill != nil {
-			h.Evidence = t.skill.Evidence
-			h.Credit = bestW * evidenceWeight[t.skill.Evidence]
+		h := Hit{Term: t.Name, Section: best, Weight: bestW}
+		if t.Skill != nil {
+			h.Evidence = t.Skill.Evidence
+			h.Credit = bestW * evidenceWeight[t.Skill.Evidence]
 		} else {
-			r.Gaps = append(r.Gaps, Gap{Term: t.name, Section: best})
+			r.Gaps = append(r.Gaps, Gap{Term: t.Name, Section: best})
 		}
 		total += bestW
 		credit += h.Credit
 		r.Hits = append(r.Hits, h)
 	}
 	if total > 0 {
-		r.Score = int(math.Round(100 * credit / total))
+		r.Score = int(math.Round(100 * credit / total * damping(len(r.Hits))))
 	}
 	sort.SliceStable(r.Hits, func(a, b int) bool { return r.Hits[a].Weight > r.Hits[b].Weight })
 	sort.SliceStable(r.Gaps, func(a, b int) bool {
 		return sectionWeight[r.Gaps[a].Section] > sectionWeight[r.Gaps[b].Section]
 	})
+}
+
+// damping shrinks the score of a job that names few technologies: one or two
+// recognized terms say little about the fit, so such a job tops out at 63 or
+// 70 instead of 100. Six terms or more count in full.
+func damping(terms int) float64 {
+	return math.Min(1, 0.55+0.075*float64(terms))
 }
 
 type part struct {

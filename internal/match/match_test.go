@@ -190,6 +190,28 @@ func TestEvaluate(t *testing.T) {
 	}
 }
 
+// A job that names one or two technologies the profile has cannot score
+// 100: the sample is too small to say much about the fit.
+func TestScoreDamping(t *testing.T) {
+	m := testMatcher(t)
+	cases := []struct {
+		desc string
+		max  int
+	}{
+		{"Requisitos\n- Experiência com Go", 63},
+		{"Requisitos\n- Experiência com Go\n- PostgreSQL", 70},
+	}
+	for _, c := range cases {
+		r := m.Evaluate(source.Job{Title: "Backend", Remote: true, Description: c.desc})
+		if r.Score > c.max || r.Score < c.max-1 {
+			t.Errorf("%q: score %d with %d hits, want %d", c.desc, r.Score, len(r.Hits), c.max)
+		}
+	}
+	if d := damping(6); d != 1 {
+		t.Errorf("six terms should count in full, got %v", d)
+	}
+}
+
 func TestEvaluateRejects(t *testing.T) {
 	m := testMatcher(t)
 	base := source.Job{Title: "Go Developer", Remote: true, Countries: []string{"Brazil"}, Description: "Go and Postgres"}

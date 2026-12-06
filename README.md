@@ -71,7 +71,9 @@ and a hash of the normalized company and title merges the same opening posted on
   not count. Internships, junior-only, staff, principal, lead and manager roles fail.
 - **Score (0-100).** Each technology the job names counts by where it appears (title and requirements 1.0, tags
   0.8, other text 0.6, nice-to-have 0.4) and earns credit by how you used it (work 1.0, project 0.7, studying
-  0.25). Sections are found by their headings in Portuguese, English and Spanish.
+  0.25). Sections are found by their headings in Portuguese, English and Spanish. The score is the weighted share
+  of the job's technologies you cover, damped when the job names few of them: one or two recognized terms top out
+  at 63 and 70, six or more count in full.
 - **Gaps.** Technologies from a curated dictionary ([techdict.go](internal/match/techdict.go)) that the job names
   and your profile lacks. `jobpilot gaps` counts them over all matched jobs: a study list.
 
