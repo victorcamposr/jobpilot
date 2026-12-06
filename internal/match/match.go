@@ -1,0 +1,283 @@
+// Package match filters jobs (remote, region, Go, level), scores them
+// against the profile and lists the skills they ask for that the profile
+// lacks.
+package match
+
+import (
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/victorcamposr/jobpilot/internal/profile"
+	"github.com/victorcamposr/jobpilot/internal/source"
+)
+
+// Section of a job description a term was found in.
+const (
+	SectionTitle    = "title"
+	SectionTags     = "tags"
+	SectionRequired = "required"
+	SectionNice     = "nice"
+	SectionOther    = "other"
+)
+
+// Weights of a term by section. When the description has no requirements
+// heading, "other" text counts as required: there is nothing to tell them
+// apart.
+var sectionWeight = map[string]float64{
+	SectionTitle:    1.0,
+	SectionRequired: 1.0,
+	SectionTags:     0.8,
+	SectionOther:    0.6,
+	SectionNice:     0.4,
+}
+
+// Weights of a profile skill by evidence.
+var evidenceWeight = map[profile.Evidence]float64{
+	profile.EvidenceWork:     1.0,
+	profile.EvidenceProject:  0.7,
+	profile.EvidenceStudying: 0.25,
+}
+
+// Hit is one term found in a job.
+type Hit struct {
+	Term     string           `json:"term"`
+	Section  string           `json:"section"`
+	Weight   float64          `json:"weight"`
+	Evidence profile.Evidence `json:"evidence,omitempty"` // empty: not in the profile
+	Credit   float64          `json:"credit"`
+}
+
+// Gap is a term the job asks for and the profile does not have.
+type Gap struct {
+	Term    string `json:"term"`
+	Section string `json:"section"`
+}
+
+// Result is the verdict on one job.
+type Result struct {
+	Passed     bool     `json:"passed"`
+	Reason     string   `json:"reason,omitempty"` // first filter that failed
+	Notes      []string `json:"notes,omitempty"`
+	GoEvidence string   `json:"go_evidence,omitempty"`
+	Score      int      `json:"score"`
+	Hits       []Hit    `json:"hits"`
+	Gaps       []Gap    `json:"gaps"`
+}
+
+// GapTerms returns the names of the gaps.
+func (r Result) GapTerms() []string {
+	out := make([]string, len(r.Gaps))
+	for i, g := range r.Gaps {
+		out[i] = g.Term
+	}
+	return out
+}
+
+type scored struct {
+	term
+	skill *profile.Skill // nil when the profile lacks it
+}
+
+// Matcher evaluates jobs against one profile.
+type Matcher struct {
+	answers *profile.Answers
+	terms   []scored
+}
+
+// New builds a matcher. Terms are the tech dictionary plus every profile
+// skill that is not in it.
+func New(p *profile.Profile, a *profile.Answers) *Matcher {
+	m := &Matcher{answers: a}
+	linked := map[string]bool{}
+	for _, t := range TechDict {
+		var sk *profile.Skill
+		for _, name := range append([]string{t.Name}, t.Aliases...) {
+			if s, ok := p.Skill(name); ok {
+				sk = &s
+				linked[s.Name] = true
+				break
+			}
+		}
+		m.terms = append(m.terms, scored{term: newTerm(t.Name, t.Aliases, t.CaseSensitive), skill: sk})
+	}
+	for i := range p.Skills {
+		s := p.Skills[i]
+		if linked[s.Name] {
+			continue
+		}
+		m.terms = append(m.terms, scored{term: newTerm(s.Name, s.Aliases, false), skill: &s})
+	}
+	return m
+}
+
+// Evaluate filters and scores a job. The score is computed even when a
+// filter fails, so `list --all` can still rank rejected jobs.
+func (m *Matcher) Evaluate(j source.Job) Result {
+	r := Result{Passed: true}
+	fail := func(reason string) {
+		if r.Passed {
+			r.Passed, r.Reason = false, reason
+		}
+	}
+	if !j.Remote {
+		fail("not remote")
+	}
+	ok, reason, note := regionOK(j, m.answers != nil && m.answers.International)
+	if !ok {
+		fail(reason)
+	}
+	if note != "" {
+		r.Notes = append(r.Notes, note)
+	}
+	hasGo, ev := HasGo(j)
+	r.GoEvidence = ev
+	if !hasGo {
+		fail("no Go")
+	}
+	if ok, reason := levelOK(j); !ok {
+		fail(reason)
+	}
+	if m.answers != nil && j.Contract != "" && !m.answers.AcceptsContract(j.Contract) {
+		r.Notes = append(r.Notes, "contract "+j.Contract+" not in answers")
+	}
+	m.score(j, &r)
+	return r
+}
+
+func (m *Matcher) score(j source.Job, r *Result) {
+	parts := []part{{SectionTitle, j.Title}, {SectionTags, strings.Join(j.Tags, "\n")}}
+	parts = append(parts, splitSections(j.Description)...)
+	hasRequired := false
+	for _, p := range parts {
+		if p.section == SectionRequired {
+			hasRequired = true
+		}
+	}
+
+	var total, credit float64
+	for _, t := range m.terms {
+		best := ""
+		bestW := 0.0
+		for _, p := range parts {
+			if p.text == "" {
+				continue
+			}
+			w := sectionWeight[p.section]
+			if p.section == SectionOther && !hasRequired {
+				w = sectionWeight[SectionRequired]
+			}
+			if w > bestW && t.in(p.text) {
+				best, bestW = p.section, w
+			}
+		}
+		if best == "" {
+			continue
+		}
+		h := Hit{Term: t.name, Section: best, Weight: bestW}
+		if t.skill != nil {
+			h.Evidence = t.skill.Evidence
+			h.Credit = bestW * evidenceWeight[t.skill.Evidence]
+		} else {
+			r.Gaps = append(r.Gaps, Gap{Term: t.name, Section: best})
+		}
+		total += bestW
+		credit += h.Credit
+		r.Hits = append(r.Hits, h)
+	}
+	if total > 0 {
+		r.Score = int(math.Round(100 * credit / total))
+	}
+	sort.SliceStable(r.Hits, func(a, b int) bool { return r.Hits[a].Weight > r.Hits[b].Weight })
+	sort.SliceStable(r.Gaps, func(a, b int) bool {
+		return sectionWeight[r.Gaps[a].Section] > sectionWeight[r.Gaps[b].Section]
+	})
+}
+
+type part struct {
+	section string
+	text    string
+}
+
+var (
+	niceHeadRe   = regexp.MustCompile(`(?i)(diferencia(l|is)|nice[- ]to[- ]haves?|desej[áa]ve(l|is)|\bbonus\b|\bb[ôo]nus\b|\bplus(es)?\b|preferred|good to have|pontos extras|extra points|would be (great|nice)|seria (legal|ótimo|bom)|ser[áa] um diferencial|not required)`)
+	reqHeadRe    = regexp.MustCompile(`(?i)^(requisitos|requirements?|required|qualifications|qualificaç(ões|ão)|minimum qualifications|basic qualifications|what you('ll| will)? need|what we('re| are)? looking for|what you bring|what you have|o que (você precisa|esperamos|buscamos|procuramos)|o que (é|e) necess[áa]rio|must[- ]haves?|you (have|bring|should have)|who you are|about you|sobre (você|voce)|(technical |key )?skills|habilidades|compet[êe]ncias|conhecimentos|experi[êe]ncias?( necess[áa]rias?)?|(seu |your |nosso |our )?perfil|your profile|(tech )?stack|nossa stack|requisitos e qualificaç(ões|ão)|o que você precisa ter|lo que buscamos|requisitos excluyentes)\b`)
+	otherHeadRe  = regexp.MustCompile(`(?i)^(benef[íi]cios|benefits|perks|about (us|the (company|team|role|job))|sobre (a|o|n[óo]s)\b|responsabilidades|responsibilities|what you('ll| will) do|o que você (vai|ir[áa]) fazer|atividades|the role|a vaga|descriç(ão|ao)|(job )?description|our (team|culture|values)|nossa cultura|why (join|us)|por que|how to apply|como se candidatar|etapas|processo seletivo|(the )?hiring process|compensation|salary|remuneraç(ão|ao)|informaç(ões|ão) adicionais|local|location)`)
+	inlineNiceRe = regexp.MustCompile(`(?i)(is a (big )?plus|are a plus|nice to have|é um diferencial|será um diferencial|são diferenciais|desejável|is a bonus|bonus points|preferred but not required)`)
+	headTrimRe   = regexp.MustCompile(`^[\s#*•\-–:]+|[\s#*•\-–:]+$`)
+)
+
+// splitSections cuts a description into requirement, nice-to-have and other
+// parts using PT, EN and ES headings. A line that says "is a plus" inline is
+// nice-to-have wherever it is.
+func splitSections(desc string) []part {
+	cur := SectionOther
+	var out []part
+	var buf []string
+	flush := func() {
+		if len(buf) > 0 {
+			out = append(out, part{cur, strings.Join(buf, "\n")})
+			buf = nil
+		}
+	}
+	for _, line := range strings.Split(desc, "\n") {
+		if kind, ok := heading(line); ok {
+			flush()
+			cur = kind
+			buf = append(buf, line) // a heading can name a skill too
+			continue
+		}
+		if cur != SectionNice && inlineNiceRe.MatchString(line) {
+			for _, sent := range sentences(line) {
+				if inlineNiceRe.MatchString(sent) {
+					flush()
+					out = append(out, part{SectionNice, sent})
+				} else {
+					buf = append(buf, sent)
+				}
+			}
+			continue
+		}
+		buf = append(buf, line)
+	}
+	flush()
+	return out
+}
+
+// heading reports whether a line is a section heading and which kind.
+func heading(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") || strings.HasPrefix(line, "•") {
+		return "", false // list item
+	}
+	h := headTrimRe.ReplaceAllString(line, "")
+	if h == "" || len([]rune(h)) > 70 || len(strings.Fields(h)) > 9 || strings.HasSuffix(h, ".") {
+		return "", false
+	}
+	switch {
+	case niceHeadRe.MatchString(h):
+		return SectionNice, true
+	case reqHeadRe.MatchString(h):
+		return SectionRequired, true
+	case otherHeadRe.MatchString(h):
+		return SectionOther, true
+	}
+	return "", false
+}
+
+// sentences splits a line after ". ", "! " and "? ".
+func sentences(line string) []string {
+	var out []string
+	start := 0
+	for i := 0; i+1 < len(line); i++ {
+		if (line[i] == '.' || line[i] == '!' || line[i] == '?') && line[i+1] == ' ' {
+			out = append(out, strings.TrimSpace(line[start:i+1]))
+			start = i + 2
+		}
+	}
+	if rest := strings.TrimSpace(line[start:]); rest != "" {
+		out = append(out, rest)
+	}
+	return out
+}
