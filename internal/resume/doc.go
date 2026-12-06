@@ -42,6 +42,8 @@ type Bullet struct {
 	FactIDs []string `json:"fact_ids"`
 	// Original is true when Text is the fact text as written in the profile.
 	Original bool `json:"original,omitempty"`
+	// skillsLine marks the summary sentence that names the job's terms.
+	skillsLine bool
 }
 
 // Entry is a role or a project.

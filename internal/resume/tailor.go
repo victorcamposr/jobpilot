@@ -125,8 +125,9 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 				}
 			}
 		}
-		t.ensureSummaryTerms(doc)
 	}
+	t.dedupeSummary(doc)
+	t.ensureSummaryTerms(doc)
 	doc.plainDoc()
 	if doc.Lang != profileLang {
 		kept := 0
@@ -635,7 +636,7 @@ func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 			s = "Personal projects with " + andList(proj, "and") + "."
 		}
 	}
-	return Bullet{Text: s, FactIDs: ids, Original: true}, true
+	return Bullet{Text: s, FactIDs: ids, Original: true, skillsLine: true}, true
 }
 
 func andList(xs []string, and string) string {
@@ -646,6 +647,65 @@ func andList(xs []string, and string) string {
 		return xs[0]
 	}
 	return strings.Join(xs[:len(xs)-1], ", ") + " " + and + " " + xs[len(xs)-1]
+}
+
+// dupShare is the share of a summary sentence's words that, found in one
+// bullet, makes the sentence a repeat of that bullet.
+const dupShare = 0.7
+
+// words returns the words of four or more letters of a text, lower case and
+// without accents.
+func words(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(foldASCII(strings.ToLower(s))) {
+		if len(w) >= 4 {
+			out[w] = true
+		}
+	}
+	return out
+}
+
+// repeats reports whether most words of a sentence are in another text.
+func repeats(sentence, other string) bool {
+	a, b := words(sentence), words(other)
+	if len(a) == 0 {
+		return false
+	}
+	n := 0
+	for w := range a {
+		if b[w] {
+			n++
+		}
+	}
+	return float64(n) >= dupShare*float64(len(a))
+}
+
+// dedupeSummary drops the summary sentences that repeat a bullet of the
+// resume: the reader sees the same line twice and the summary says nothing
+// new. The skills sentence stays.
+func (t *tailor) dedupeSummary(doc *Doc) {
+	var bullets []string
+	for _, e := range append(append([]Entry(nil), doc.Experience...), doc.Projects...) {
+		for _, b := range e.Bullets {
+			bullets = append(bullets, b.Text)
+		}
+	}
+	var out []Bullet
+	for _, s := range doc.Summary {
+		dup := false
+		for _, b := range bullets {
+			if repeats(s.Text, b) {
+				dup = true
+				break
+			}
+		}
+		if dup && !s.skillsLine {
+			doc.Notes = append(doc.Notes, "summary sentence dropped, it repeats a bullet: "+s.Text)
+			continue
+		}
+		out = append(out, s)
+	}
+	doc.Summary = out
 }
 
 // ensureSummaryTerms adds the skills sentence when the model's summary names

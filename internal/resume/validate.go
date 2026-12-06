@@ -19,6 +19,8 @@ type citable struct {
 	terms  map[string]bool // vocabulary terms of its skills
 	extra  string          // more text that backs seniority words (the role title)
 	isLine bool
+	// project is true for a fact of a personal project.
+	project bool
 }
 
 // Validator checks generated text against the facts it cites. It is the
@@ -34,9 +36,9 @@ type Validator struct {
 // NewValidator indexes the facts of a profile.
 func NewValidator(p *profile.Profile, vocab *match.Vocab) *Validator {
 	v := &Validator{p: p, vocab: vocab, sources: map[string]*citable{}, studying: map[string]bool{}}
-	add := func(entry, title string, facts []profile.Fact) {
+	add := func(entry, title string, project bool, facts []profile.Fact) {
 		for _, f := range facts {
-			s := &citable{id: f.ID, entry: entry, text: f.Text, terms: map[string]bool{}, extra: title}
+			s := &citable{id: f.ID, entry: entry, text: f.Text, terms: map[string]bool{}, extra: title, project: project}
 			for _, sk := range f.Skills {
 				if t, ok := vocab.ForSkill(sk); ok {
 					s.terms[t.Name] = true
@@ -46,13 +48,13 @@ func NewValidator(p *profile.Profile, vocab *match.Vocab) *Validator {
 		}
 	}
 	for _, e := range p.Experience {
-		add(e.ID, e.Title, e.Facts)
+		add(e.ID, e.Title+"\n"+e.TitleEN, false, e.Facts)
 		if e.SummaryLine != "" {
 			v.sources[lineID(e.ID)] = &citable{id: lineID(e.ID), entry: e.ID, text: e.SummaryLine, terms: map[string]bool{}, extra: e.Title, isLine: true}
 		}
 	}
 	for _, pr := range p.Projects {
-		add(pr.ID, "", pr.Facts)
+		add(pr.ID, "", true, pr.Facts)
 	}
 	for _, t := range vocab.Terms() {
 		if t.Skill != nil && t.Skill.Evidence == profile.EvidenceStudying {
@@ -94,6 +96,13 @@ func (v *Validator) Check(text string, factIDs []string, scope Scope) string {
 	}
 	if len(cited) == 0 {
 		return "no fact id"
+	}
+	if scope.Summary && !projectWordRe.MatchString(text) {
+		for _, s := range cited {
+			if s.project {
+				return fmt.Sprintf("restates project fact %q without saying it was a personal project", s.id)
+			}
+		}
 	}
 
 	for _, t := range v.vocab.FindProse(text) {
@@ -211,6 +220,10 @@ func foldKey(s string) string {
 func containsFold(hay, needle string) bool {
 	return strings.Contains(foldKey(hay), foldKey(needle))
 }
+
+// projectWordRe finds the words that place a summary sentence in a personal
+// project, so a project fact never reads as work at a company.
+var projectWordRe = regexp.MustCompile(`(?i)\b(projetos?|projects?|open[- ]source|pessoa(l|is)|personal|pr[óo]prios?|side)\b`)
 
 var backEndRe = regexp.MustCompile(`(?i)back[- ]?end`)
 

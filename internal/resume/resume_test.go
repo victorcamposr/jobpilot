@@ -60,6 +60,7 @@ func TestValidatorRejects(t *testing.T) {
 		{"no fact id", "Built the settlement service in Go.", nil, Scope{Entry: "acme"}},
 		{"unknown fact id", "Built the settlement service in Go.", []string{"nope"}, Scope{Entry: "acme"}},
 		{"fact of another entry", "Runs on a local Kubernetes cluster with three replicas.", []string{"side-k8s"}, Scope{Entry: "acme"}},
+		{"project fact read as work", "Backend engineer who built a Go settlement service and a small job queue with gRPC.", []string{"acme-payments", "side-queue"}, Scope{Summary: true}},
 		{"studying skill in summary", "Backend engineer with AWS experience who built a settlement service in Go.", []string{"acme-payments"}, Scope{Summary: true}},
 	}
 	for _, c := range cases {
@@ -83,7 +84,7 @@ func TestValidatorAccepts(t *testing.T) {
 		{"spelled number in the fact", "Runs on a local Kubernetes cluster with 3 replicas.", []string{"side-k8s"}, Scope{Entry: "side"}},
 		{"translation", "Construí em Go o serviço de liquidação que paga os lojistas toda noite.", []string{"acme-payments"}, Scope{Entry: "acme"}},
 		{"merge", "Built a settlement service in Go and cut checkout p99 latency from 800 ms to 120 ms with Redis.", []string{"acme-payments", "acme-latency"}, Scope{Entry: "acme"}},
-		{"summary", "Backend engineer who built a Go settlement service and a small job queue with gRPC.", []string{"acme-payments", "side-queue"}, Scope{Summary: true}},
+		{"summary", "Backend engineer who built a Go settlement service and, in a personal project, a small job queue with gRPC.", []string{"acme-payments", "side-queue"}, Scope{Summary: true}},
 	}
 	for _, c := range cases {
 		if reason := v.Check(c.text, c.ids, c.scope); reason != "" {

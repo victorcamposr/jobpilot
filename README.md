@@ -92,7 +92,8 @@ below stays inside what the profile supports:
 - **Headline** phrased like the job title: back-end, Go spelled the job's way, the level of your current title and
   nothing above it, then up to three technologies you have that the job asks for.
 - **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
-  and personal projects, followed by your most relevant summary facts.
+  and personal projects, followed by your most relevant summary facts. A summary sentence that repeats a bullet
+  (70% of its words in one bullet) is dropped.
 - **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts
@@ -118,8 +119,8 @@ below stays inside what the profile supports:
 - **Validator.** A generated sentence is refused, and its facts fall back to their original text, when it cites no
   valid fact or a fact of another role, names a technology or a number its facts do not have (spelling included:
   a fact about Kubernetes does not back "EKS"), uses a seniority or
-  credential word they do not back (senior, lead, specialist, certified, expert), or claims a `studying` skill in
-  the summary. `report.md` lists every refusal.
+  credential word they do not back (senior, lead, specialist, certified, expert), claims a `studying` skill in
+  the summary, or restates a project fact in the summary without saying it was a personal project. `report.md` lists every refusal.
 - **Outputs.** `First-Last-CV-company` as HTML (one column, MM/YYYY dates next to each role, contact in the body as
   plain text, no tables, icons or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one)
   with your name as Title and Author metadata, and a plain DOCX for the ATSs that parse Word better. Typographic

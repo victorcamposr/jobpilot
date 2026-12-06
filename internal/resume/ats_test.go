@@ -264,3 +264,23 @@ func TestPDFInfo(t *testing.T) {
 		t.Errorf("PDF no longer readable: %q %v", text, err)
 	}
 }
+
+// A summary sentence that repeats a bullet goes; the skills sentence and a
+// broader sentence stay.
+func TestDedupeSummary(t *testing.T) {
+	d := &Doc{
+		Summary: []Bullet{
+			{Text: "Professional experience with Go and Redis.", Original: true, skillsLine: true},
+			{Text: "Cut the p99 latency of the checkout API from 800 ms to 120 ms by caching merchant data in Redis."},
+			{Text: "Back-end developer focused on payment services and fast APIs."},
+		},
+		Experience: []Entry{{Bullets: []Bullet{
+			{Text: "Cut the checkout API p99 latency from 800 ms to 120 ms by caching merchant data in Redis."},
+			{Text: "Professional experience with Go and Redis at Acme."},
+		}}},
+	}
+	(&tailor{}).dedupeSummary(d)
+	if len(d.Summary) != 2 || !d.Summary[0].skillsLine || !strings.HasPrefix(d.Summary[1].Text, "Back-end developer") {
+		t.Errorf("summary %+v", d.Summary)
+	}
+}
