@@ -142,3 +142,27 @@ func TestTailorDeterministic(t *testing.T) {
 		t.Errorf("project bullets %+v", d.Projects[0].Bullets)
 	}
 }
+
+// A spelling the dictionary files under another term still counts when it
+// is a skill of its own that the fact lists: the dictionary makes MariaDB a
+// MySQL alias, this profile has both.
+func TestValidatorSkillUnderOtherTerm(t *testing.T) {
+	p := exampleProfile(t)
+	p.Skills = append(p.Skills, profile.Skill{Name: "MariaDB", Evidence: profile.EvidenceProject, Category: "data"})
+	for i := range p.Skills {
+		if p.Skills[i].Name == "MySQL" {
+			p.Skills[i].Aliases = nil
+		}
+	}
+	p.Projects[0].Facts = append(p.Projects[0].Facts, profile.Fact{ID: "side-db", Text: "Keeps the queue state in one table.", Skills: []string{"MariaDB"}})
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	v := NewValidator(p, match.NewVocab(p))
+	if r := v.Check("Keeps the queue state in one MariaDB table.", []string{"side-db"}, Scope{Entry: "side"}); r != "" {
+		t.Errorf("refused: %s", r)
+	}
+	if r := v.Check("Keeps the queue state in one MySQL table.", []string{"side-db"}, Scope{Entry: "side"}); r == "" {
+		t.Error("MySQL accepted for a MariaDB fact")
+	}
+}

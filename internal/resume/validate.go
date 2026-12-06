@@ -21,6 +21,8 @@ type citable struct {
 	isLine bool
 	// project is true for a fact of a personal project.
 	project bool
+	// skills are the profile skills the fact lists.
+	skills []profile.Skill
 }
 
 // Validator checks generated text against the facts it cites. It is the
@@ -42,6 +44,9 @@ func NewValidator(p *profile.Profile, vocab *match.Vocab) *Validator {
 			for _, sk := range f.Skills {
 				if t, ok := vocab.ForSkill(sk); ok {
 					s.terms[t.Name] = true
+				}
+				if ps, ok := p.Skill(sk); ok {
+					s.skills = append(s.skills, ps)
 				}
 			}
 			v.sources[f.ID] = s
@@ -179,7 +184,9 @@ func (v *Validator) CheckHeadline(text string) string {
 
 // unbackedForm returns the first spelling of t in text that the cited facts
 // do not back, or "". A spelling is backed when a cited fact's text has it,
-// or when it is the name or an alias of a profile skill a cited fact lists.
+// or when it is the name or an alias of a profile skill a cited fact lists
+// (also when the dictionary files that spelling under another term:
+// "MariaDB" is a MySQL alias there, and a skill of its own in a profile).
 // Matching on the spelling, not only on the term, keeps "EKS" out of a
 // bullet whose fact only says Kubernetes.
 func unbackedForm(t *match.VocabTerm, text string, cited []*citable) string {
@@ -188,6 +195,14 @@ func unbackedForm(t *match.VocabTerm, text string, cited []*citable) string {
 		for _, s := range cited {
 			if containsFold(s.text, form) || (s.terms[t.Name] && isSkillForm(t.Skill, form)) {
 				ok = true
+				break
+			}
+			for i := range s.skills {
+				if isSkillForm(&s.skills[i], form) {
+					ok = true
+				}
+			}
+			if ok {
 				break
 			}
 		}
