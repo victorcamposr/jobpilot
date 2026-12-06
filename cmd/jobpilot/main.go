@@ -13,6 +13,7 @@
 //	jobpilot apply <id> [--dry-run] [--visible]
 //	jobpilot browser import --from edge|chrome [--profile Default]
 //	jobpilot browser check [--site name] [--visible]
+//	jobpilot secret set|list|delete|generate <site> [--user u]
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
 // answers.yaml, companies.yaml, settings.yaml (optional), jobpilot.db, and
@@ -44,6 +45,9 @@ Usage:
   jobpilot apply <id> [--dry-run] [--visible]       fill the application form (dry run unless live in settings.yaml)
   jobpilot browser import --from edge|chrome        copy your browser sessions into jobpilot's profile
   jobpilot browser check [--site name]              which job sites the jobpilot browser is signed in to
+  jobpilot secret set <site> --user u               store a site sign-in (password read from stdin, never shown)
+  jobpilot secret list | delete <site>              stored sign-ins (site and user only) / forget one
+  jobpilot secret generate <site> --user u          store a new random password for an account jobpilot creates
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -85,6 +89,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdApply(ctx, rest, out)
 	case "browser":
 		return cmdBrowser(ctx, rest, out)
+	case "secret":
+		return cmdSecret(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)
