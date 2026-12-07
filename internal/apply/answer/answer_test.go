@@ -107,6 +107,8 @@ func TestResolve(t *testing.T) {
 		{"Full name✱", KindText, nil, "name", "Ana Maria Example"},
 		{"Name", KindText, nil, "_systemfield_name", "Ana Maria Example"},
 		{"Nome completo", KindText, nil, "", "Ana Maria Example"},
+		{"First and Last Name", KindText, nil, "_systemfield_name", "Ana Maria Example"},
+		{"Telephone Number", KindTel, nil, "", "+55 19 90000-0000"},
 		{"E-mail*", KindText, nil, "email", "ana@example.com"},
 		{"Email", KindEmail, nil, "", "ana@example.com"},
 		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", ""},

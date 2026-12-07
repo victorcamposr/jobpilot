@@ -291,11 +291,11 @@ func (r *Resolver) custom(f Field, q string, _ Lang) (Answer, bool) {
 var (
 	firstNameQ  = regexp.MustCompile(`^(legal |preferred )?first name|^given name|^primeiro nome|^nome \(primeiro\)|^first$`)
 	lastNameQ   = regexp.MustCompile(`^(legal )?(last name|surname|family name)|^sobrenome|^ultimo nome|^last$`)
-	fullNameQ   = regexp.MustCompile(`^(your )?(full |legal |complete )?name$|^(your )?full name|^nome completo|^nome$|^seu nome|^nome e sobrenome|^name \(|^candidate name`)
+	fullNameQ   = regexp.MustCompile(`^(your )?(full |legal |complete )?name$|^(your )?full name|^nome completo|^nome$|^seu nome|^nome e sobrenome|^name \(|^candidate name|^(your )?first (name )?(and|&) last name`)
 	preferredQ  = regexp.MustCompile(`preferred name|nome social|nickname|apelido|pronoun|pronome`)
 	emailQ      = regexp.MustCompile(`^(your |seu )?e-?mail( address)?( \(.*\))?$|^email address|^endereco de e-?mail|^e-?mail (pessoal|de contato)`)
 	referrerQ   = regexp.MustCompile(`indic|refer|recrutador|recruiter|manager|gestor|colleague|colega|friend|amigo`)
-	phoneQ      = regexp.MustCompile(`\b(phone|telefone|celular|whatsapp|mobile|telemovel)\b`)
+	phoneQ      = regexp.MustCompile(`\b(phone|telephone|telefone|telefono|celular|whatsapp|mobile|telemovel)\b`)
 	phoneCodeQ  = regexp.MustCompile(`phone code|country code|calling code|codigo (do pais|de pais|internacional)|\bddi\b`)
 	countryQ    = regexp.MustCompile(`^(country|pais)( of residence| de residencia| where you live| onde mora)?$|which country|em qual pais|em que pais|country of residence|pais de residencia`)
 	locationQ   = regexp.MustCompile(`\b(location|localizacao|cidade|city|where are you (currently )?(based|located)|onde (voce )?(mora|reside)|current location|cidade e estado|city and state|endereco|address|residence|residencia)\b`)
