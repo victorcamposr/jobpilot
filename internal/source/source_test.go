@@ -498,3 +498,43 @@ func TestTechTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestRemotar(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/jobs": "remotar.json"})
+	r := &Remotar{Client: testClient(), BaseURL: srv.URL, Terms: []string{"golang", "go developer"}}
+	jobs, err := r.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two terms, one page each, the same jobs: each once, the expired one dropped.
+	if len(jobs) != 2 || srv.hits.Load() != 2 {
+		t.Fatalf("%d jobs after %d requests: %+v", len(jobs), srv.hits.Load(), jobs)
+	}
+	a := find(t, jobs, "Software Engineer Pleno")
+	if a.Source != "remotar" || a.ExternalID != "174552" || a.Company != "Acme" || !a.Remote ||
+		a.ApplyURL != "https://acme.inhire.app/vagas/abc/software-engineer" || !strings.Contains(a.Description, "Golang") ||
+		!slices.Equal(a.Tags, []string{"Pleno"}) || a.PostedAt.IsZero() || a.Salary != "" {
+		t.Errorf("inhire job: %+v", a)
+	}
+	b := find(t, jobs, "Desenvolvedor(a) Fullstack")
+	if b.Remote || b.ApplyURL != "https://beta.gupy.io/jobs/12955657" || b.Salary != "BRL 8000 - 12000" {
+		t.Errorf("gupy job: %+v", b)
+	}
+}
+
+func TestJobicy(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{"/api/v2/remote-jobs": "jobicy.json"})
+	s := &Jobicy{Client: testClient(), BaseURL: srv.URL}
+	jobs, err := s.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Fatalf("%d jobs: %+v", len(jobs), jobs)
+	}
+	j := jobs[0]
+	if j.ExternalID != "154677" || j.Company != "Five" || !j.Remote || j.ApplyURL != "https://jobicy.com/jobs/154677-backend-go" ||
+		!slices.Equal(j.Countries, []string{"LATAM", "Canada"}) || j.Salary != "USD 60000 - 80000 a year" || j.PostedAt.IsZero() {
+		t.Errorf("job: %+v", j)
+	}
+}

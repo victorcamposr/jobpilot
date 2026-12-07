@@ -120,6 +120,8 @@ func All(cfg Config) []Source {
 		&WeWorkRemotely{Client: c},
 		&Remotive{Client: c, Calls: cfg.Calls},
 		&Gupy{Client: c, Terms: cfg.GupyTerms},
+		&Remotar{Client: c},
+		&Jobicy{Client: c},
 	}
 }
 

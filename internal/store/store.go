@@ -391,7 +391,7 @@ func (s *Store) UpsertJob(ctx context.Context, j source.Job) (id int64, created 
 
 // aggregatorHosts list job boards whose apply link is their own posting
 // page, not the employer's form.
-var aggregatorHosts = []string{"himalayas.app", "weworkremotely.com", "remoteok.com", "remotive.com"}
+var aggregatorHosts = []string{"himalayas.app", "weworkremotely.com", "remoteok.com", "remotive.com", "jobicy.com"}
 
 var aggregatorSQL = func() string {
 	var parts []string

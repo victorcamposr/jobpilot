@@ -1,0 +1,5 @@
+{"meta":{"total":3,"per_page":50,"current_page":1,"last_page":1},"data":[
+{"id":"174552","companyDisplayName":null,"title":"Software Engineer Pleno","subtitle":"","description":"<p>APIs em <b>Golang</b>.</p>","city":"","state":"","type":"remote","expired":false,"active":true,"createdAt":"2026-12-03T09:21:19.991-03:00","externalLink":"https://acme.inhire.app/vagas/abc/software-engineer?utm_source=remotar&utm_medium=x","company":{"name":"Acme"},"country":null,"jobTags":[{"tag":{"name":"🧑 Pleno"}}],"jobSalary":{"from":null,"to":null,"currency":null,"type":"uninformed"}},
+{"id":"174168","title":"Desenvolvedor(a) Fullstack","description":"<p>Go e React</p>","type":"hybrid","city":"Sao Paulo","state":"SP","expired":false,"active":true,"createdAt":"2026-11-28T00:25:32.322-03:00","externalLink":"https://beta.gupy.io/job/eyJqb2JJZCI6MTI5NTU2NTcsInNvdXJjZSI6InJlbW90YXIifQ==?jobBoardSource=remotar","company":{"name":"Beta"},"jobSalary":{"from":8000,"to":12000,"currency":"BRL","type":"monthly"}},
+{"id":"170000","title":"Old Go job","description":"Go","type":"remote","expired":true,"externalLink":"https://x.example/1","company":{"name":"Gamma"}}
+]}
