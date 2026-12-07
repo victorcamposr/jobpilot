@@ -82,6 +82,9 @@ type Site struct {
 	// NoAccount and BadPassword match the site's own error messages, on
 	// top of the common ones.
 	NoAccount, BadPassword *regexp.Regexp
+	// SSO, when set, is a "sign in with <provider>" button preferred over
+	// the site's own form, which is then never filled.
+	SSO *SSO
 }
 
 // Common wording of the sign-in pages.
@@ -148,8 +151,19 @@ func (e *Env) logf(format string, args ...any) {
 	}
 }
 
-// Run signs in to one site.
+// Run signs in to one site, in a new tab.
 func Run(ctx context.Context, env *Env, s Site) Result {
+	return run1(ctx, env, s, nil)
+}
+
+// RunOn signs in to one site in a tab that is already open (an apply page
+// that sent the browser to the company's own sign-in page). The tab stays
+// open, on the page the sign-in ends on.
+func RunOn(ctx context.Context, env *Env, s Site, page *rod.Page) Result {
+	return run1(ctx, env, s, page)
+}
+
+func run1(ctx context.Context, env *Env, s Site, page *rod.Page) Result {
 	res := Result{Site: s.Name}
 	if env.Guard != nil {
 		if err := env.Guard.Allow(ctx, s.Name); err != nil && errors.Is(err, guard.ErrPaused) {
@@ -166,12 +180,15 @@ func Run(ctx context.Context, env *Env, s Site) Result {
 		res.Status, res.Detail = StatusFailed, err.Error()
 		return res
 	}
-	page, err := env.Browser.NewPage()
-	if err != nil {
-		res.Status, res.Detail = StatusFailed, err.Error()
-		return res
+	if page == nil {
+		p, err := env.Browser.NewPage()
+		if err != nil {
+			res.Status, res.Detail = StatusFailed, err.Error()
+			return res
+		}
+		defer p.Close()
+		page = p
 	}
-	defer page.Close()
 	timeout := env.Timeout
 	if timeout == 0 {
 		timeout = 3 * time.Minute
@@ -204,6 +221,9 @@ type run struct {
 	reveals, stays, skips, ways     int
 	switches, backs, others, stalls int
 	wrongAccount, hinted            bool
+	ssoClicked, backFromSSO         bool
+	providerTyped                   bool
+	ssoPages, ssoBack, consents     int
 	lastURL                         string
 }
 
@@ -306,6 +326,11 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 	}
 	if c, ok := guard.DetectChallenge(snap); ok {
 		return Result{Status: StatusNeedsOwner, Detail: c.Kind + ": " + c.Reason}, true
+	}
+	if r.site.SSO != nil {
+		if res, done, handled := r.ssoStep(snap, f); handled {
+			return res, done
+		}
 	}
 	if m := tryLater.FindString(head); m != "" && !f.Password && !f.Email {
 		return Result{Status: StatusNeedsOwner, Detail: "site says " + strings.ToLower(m)}, true
@@ -506,12 +531,16 @@ func (r *run) signedIn(snap guard.Snapshot) bool {
 
 // code reads the verification code from the mailbox and types it.
 func (r *run) code(f form) (Result, bool) {
-	if r.env.Mail == nil || r.site.MailFrom == nil {
+	from := r.site.MailFrom
+	if s := r.site.SSO; s != nil && s.MailFrom != nil && s.Pages.MatchString(r.lastURL) {
+		from = s.MailFrom // the provider's own code
+	}
+	if r.env.Mail == nil || from == nil {
 		return Result{Status: StatusNeedsOwner, Detail: "asks for an e-mail code and no mailbox is set"}, true
 	}
 	r.env.logf("%s: waiting for the e-mail code", r.site.Name)
 	since := r.started.Add(-time.Minute)
-	code, err := r.env.Mail.Code(r.ctx, r.site.MailFrom, since)
+	code, err := r.env.Mail.Code(r.ctx, from, since)
 	if err != nil {
 		return Result{Status: StatusNeedsOwner, Detail: "e-mail code: " + err.Error()}, true
 	}

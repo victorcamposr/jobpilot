@@ -206,3 +206,137 @@ func TestFlows(t *testing.T) {
 		})
 	}
 }
+
+// fakeSSO serves a site whose sign-in page offers "Sign in with Acme ID"
+// next to its own form, and the provider's consent page on /oauth/.
+type fakeSSO struct {
+	srv           *httptest.Server
+	redirect      string // redirect_uri the site asks for ("" = its own callback)
+	signedOut     bool   // the provider shows its sign-in form
+	allowed       atomic.Int32
+	formPosted    atomic.Int32
+	providerPosts atomic.Int32
+}
+
+func (f *fakeSSO) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/account", func(w http.ResponseWriter, r *http.Request) {
+		if c, err := r.Cookie("s"); err != nil || c.Value != "ok" {
+			http.Redirect(w, r, "/signin", http.StatusFound)
+			return
+		}
+		fmt.Fprint(w, page("My account", `<h1>Your account</h1>`))
+	})
+	mux.HandleFunc("/signin", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			f.formPosted.Add(1)
+		}
+		redirect := f.redirect
+		if redirect == "" {
+			redirect = f.srv.URL + "/callback"
+		}
+		auth := "/oauth/authorize?response_type=code&client_id=c1&redirect_uri=" + redirect + "&state=xyz"
+		fmt.Fprint(w, page("Sign in", `<form method="post"><input type="email" name="email"><input type="password" name="password"><button type="submit">Sign in</button></form><a href="`+auth+`">Sign in with Acme ID</a>`))
+	})
+	mux.HandleFunc("/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			r.ParseForm()
+			f.providerPosts.Add(1)
+			if r.FormValue("session_key") == testUser && r.FormValue("session_password") == "provider-pass-1" {
+				f.signedOut = false
+			}
+		}
+		if f.signedOut {
+			fmt.Fprint(w, page("Acme ID", `<p>Welcome back</p><form method="post"><input type="email" name="session_key" value="`+testUser+`"><input type="password" name="session_password"><button type="submit">Sign in</button></form>`))
+			return
+		}
+		back := r.URL.Query().Get("redirect_uri") + "?code=1"
+		fmt.Fprint(w, page("Acme ID", `<p>Example Site wants to use your Acme ID profile.</p><a href="/oauth/deny">Cancel</a> <a href="/oauth/allow?to=`+back+`" role="button">Allow</a>`))
+	})
+	mux.HandleFunc("/oauth/allow", func(w http.ResponseWriter, r *http.Request) {
+		f.allowed.Add(1)
+		http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
+	})
+	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "s", Value: "ok", Path: "/"})
+		http.Redirect(w, r, "/account", http.StatusFound)
+	})
+	return mux
+}
+
+func TestSSO(t *testing.T) {
+	b := launch(t)
+	cases := []struct {
+		name, redirect string
+		signedOut      bool
+		want           Status
+		allowed        int32
+	}{
+		{"consent", "", false, StatusSignedIn, 1},
+		{"foreign client", "https://evil.example/callback", false, StatusNeedsOwner, 0},
+		{"provider signed out", "", true, StatusNeedsOwner, 0},
+		{"provider asks its password again", "", true, StatusSignedIn, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := &fakeSSO{redirect: c.redirect, signedOut: c.signedOut}
+			fs.srv = httptest.NewServer(fs.handler())
+			defer fs.srv.Close()
+			if err := b.SetCookies(nil); err != nil {
+				t.Fatal(err)
+			}
+			mem := secret.NewMemory()
+			mem.Set(secret.Credential{Site: "fake", User: testUser, Password: testPass})
+			provider := ""
+			if c.name == "provider asks its password again" {
+				provider = "acme-id"
+				mem.Set(secret.Credential{Site: "acme-id", User: testUser, Password: "provider-pass-1"})
+			}
+			env := &Env{Browser: b, Secrets: mem, ShotDir: t.TempDir(), Timeout: 60 * time.Second, Log: t.Logf}
+			site := Site{Name: "fake", Check: fs.srv.URL + "/account", In: regexp.MustCompile(`/account$`),
+				MailFrom: regexp.MustCompile(`(?i)acme`),
+				SSO: &SSO{Provider: "Acme ID", Button: regexp.MustCompile(`(?i)^sign in with acme id$`),
+					Pages: regexp.MustCompile(`/oauth/`), Client: regexp.MustCompile(`^127\.0\.0\.1$`), Secret: provider}}
+			r := Run(context.Background(), env, site)
+			if r.Status != c.want {
+				t.Fatalf("status %s (%s), want %s", r.Status, r.Detail, c.want)
+			}
+			if n := fs.allowed.Load(); n != c.allowed {
+				t.Fatalf("consent given %d times, want %d", n, c.allowed)
+			}
+			if n := fs.formPosted.Load(); n != 0 {
+				t.Fatalf("the site's own form was sent %d times", n)
+			}
+			if n := fs.providerPosts.Load(); (provider == "" && n != 0) || (provider != "" && n != 1) {
+				t.Fatalf("the provider's form was sent %d times", n)
+			}
+		})
+	}
+}
+
+func TestOAuthRequest(t *testing.T) {
+	for _, c := range []struct{ url, host, id string }{
+		{"https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=abc&redirect_uri=https://secure-v2.gupy.io/candidates/linkedin/callback&scope=x", "secure-v2.gupy.io", "abc"},
+		{"https://www.linkedin.com/uas/login?session_redirect=%2Foauth%2Fv2%2Flogin-success%3Fclient_id%3Dabc%26redirect_uri%3Dhttps%253A%252F%252Fsecure-v2.gupy.io%252Fcb", "secure-v2.gupy.io", "abc"},
+		{"https://www.linkedin.com/feed/", "", ""},
+	} {
+		req, ok := oauthRequest(c.url)
+		if ok != (c.host != "") || req.host != c.host || req.clientID != c.id {
+			t.Errorf("%s: %+v %v", c.url, req, ok)
+		}
+	}
+	for text, host := range map[string]string{
+		"A Gupy gostaria de: ... Cancelar Permitir Redirecionaremos você ao https://secure-v2.gupy.io Política": "secure-v2.gupy.io",
+		"Cancel Allow We'll redirect you to https://example.com.":                                               "example.com",
+		"Allow access": "",
+	} {
+		req, ok := redirectNamed(text)
+		if ok != (host != "") || req.host != host {
+			t.Errorf("%q: %+v %v", text, req, ok)
+		}
+	}
+	s := &SSO{Provider: "LinkedIn", Client: regexp.MustCompile(`(^|\.)gupy\.io$`)}
+	if s.refuse(oauthReq{host: "secure-v2.gupy.io"}) != "" || s.refuse(oauthReq{host: "gupy.io.evil.example"}) == "" {
+		t.Fatal("client check")
+	}
+}
