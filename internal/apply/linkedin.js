@@ -121,5 +121,19 @@
       !!(fs && fs.getAttribute('aria-required') === 'true');
     g.label = unstar(label);
   }
+
+  // Upload boxes other than the resume picker ("Please upload a copy of
+  // your transcripts.*"): a paragraph, the accepted types and an upload
+  // button, with no file input until clicked. A required one is reported so
+  // the step is not left half done; optional ones are skipped.
+  for (const b of root.querySelectorAll('button')) {
+    if (b.matches('[data-view-name="upload-document-unify"]') || !/^(carregar|upload|subir|enviar arquivo)\b/i.test(txt(b))) continue;
+    if (!shown(b)) continue;
+    const ps = Array.from(b.parentElement ? b.parentElement.querySelectorAll(':scope > p') : []);
+    const label = ps.length ? txt(ps[0]) : '';
+    if (!label || !star(label)) continue;
+    b.setAttribute('data-jp', String(n));
+    fields.push({ id: String(n++), kind: 'file', label: unstar(label), options: [], required: true, hint: 'upload box', value: '' });
+  }
   return fields;
 }

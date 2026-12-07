@@ -19,6 +19,7 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/linkedin"
+	"github.com/victorcamposr/jobpilot/internal/resume"
 )
 
 //go:embed linkedin.js
@@ -231,7 +232,7 @@ func (st eaState) has(kind string) bool {
 // walk fills every step of the dialog and stops before the submit button
 // in dry run.
 func (l LinkedIn) walk(ctx context.Context, page *rod.Page, in Input, res Result) (Result, error) {
-	spec := FormSpec{Script: linkedinJS, AllowEmpty: true, Autocomplete: "[data-jp-typeahead]", Suggestions: `[role="option"]`,
+	spec := FormSpec{Script: linkedinJS, AllowEmpty: true, Autocomplete: "[data-jp-typeahead]", Suggestions: `[role="option"]`, MustPick: true,
 		Preset: linkedInPreset(in)}
 	res.Instructions = nil
 	for step := 1; step <= maxEasyApplySteps; step++ {
@@ -260,6 +261,7 @@ func (l LinkedIn) walk(ctx context.Context, page *rod.Page, in Input, res Result
 		}
 		_ = guard.Sleep(ctx, time.Second)
 		shot := eaStepShot(in.Screenshot, step)
+		saveDialogHTML(page, strings.TrimSuffix(shot, ".png")+".html")
 		if err := saveDialogShot(page, shot); err != nil {
 			return res, err
 		}
@@ -340,7 +342,9 @@ func (LinkedIn) advance(ctx context.Context, page *rod.Page, in Input, res *Resu
 			return nil
 		}
 	}
-	_ = saveDialogShot(page, strings.TrimSuffix(in.Screenshot, filepath.Ext(in.Screenshot))+"-stuck.png")
+	stuck := strings.TrimSuffix(in.Screenshot, filepath.Ext(in.Screenshot)) + "-stuck"
+	saveDialogHTML(page, stuck+".html")
+	_ = saveDialogShot(page, stuck+".png")
 	return fmt.Errorf("the dialog did not move past %q (screenshot *-stuck.png)", st.Counter)
 }
 
@@ -364,6 +368,21 @@ func (l LinkedIn) submitEasyApply(ctx context.Context, page *rod.Page, in Input,
 	if err := dialogClick(page, btn); err != nil {
 		return res, fmt.Errorf("click submit: %w", err)
 	}
+	shot := strings.TrimSuffix(in.Screenshot, ".png") + "-submitted.png"
+	confirmed := func(how string) (Result, error) {
+		_ = saveScreenshot(page, shot)
+		res.Screenshot = shot
+		res.Status = StatusSubmitted
+		res.Note = "LinkedIn confirmed: " + how
+		// The "application sent" dialog stays over the posting: close it.
+		if st, err := easyApplyState(page); err == nil && (st.Open || st.Done) {
+			_ = closeDialogs(page)
+		} else if t, _ := linkedin.AppliedText(page); t != "" {
+			_ = closeSentDialog(page)
+		}
+		return res, nil
+	}
+	var refused []string
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if err := guard.Sleep(ctx, time.Second); err != nil {
@@ -372,26 +391,68 @@ func (l LinkedIn) submitEasyApply(ctx context.Context, page *rod.Page, in Input,
 		if ch, err := checkChallenge(page, true); err == nil && ch != nil {
 			return challengedPage(page, in, res, ch)
 		}
-		st, err := easyApplyState(page)
-		if err == nil && (st.Done || !st.Open) {
-			shot := strings.TrimSuffix(in.Screenshot, ".png") + "-submitted.png"
-			_ = saveScreenshot(page, shot)
-			res.Screenshot = shot
-			if st.Done {
-				res.Status = StatusSubmitted
-				_ = closeDialogs(page)
-				return res, nil
-			}
-			// The dialog closed without the sent screen: check the posting.
-			if post, _, err := linkedin.ReadPosting(ctx, page, linkedin.JobID(in.Job.ApplyURL), time.Now()); err == nil && post.AlreadyApplied {
-				res.Status = StatusSubmitted
-				return res, nil
-			}
-			break
+		// The sent dialog, the "Application status" card or the button
+		// turned into "Applied": any of them is the confirmation.
+		if t, err := linkedin.AppliedText(page); err == nil && t != "" {
+			return confirmed(t)
 		}
+		st, err := easyApplyState(page)
+		if err != nil {
+			continue
+		}
+		if st.Done {
+			return confirmed("the application sent screen")
+		}
+		if st.Open {
+			refused = st.Errors
+			continue
+		}
+		// The dialog closed without saying anything yet: give the page a
+		// few seconds, then read the posting again.
+		if err := guard.Sleep(ctx, 3*time.Second); err != nil {
+			return res, err
+		}
+		if t, err := linkedin.AppliedText(page); err == nil && t != "" {
+			return confirmed(t)
+		}
+		break
+	}
+	_ = saveScreenshot(page, shot)
+	res.Screenshot = shot
+	if post, d, err := linkedin.ReadPosting(ctx, page, linkedin.JobID(in.Job.ApplyURL), time.Now()); err == nil && post.AlreadyApplied {
+		_ = saveScreenshot(page, shot)
+		res.Status = StatusSubmitted
+		res.Note = "LinkedIn confirmed on the posting: " + d.AlreadyText
+		return res, nil
 	}
 	res.Note = "no confirmation after submit; check the screenshot and LinkedIn's applied jobs"
+	if len(refused) > 0 {
+		res.Note += " (the dialog showed: " + strings.Join(refused, "; ") + ")"
+	}
 	return res, errors.New(res.Note)
+}
+
+// closeSentDialog closes the "application sent" dialog, which is not the
+// Easy Apply form: its dismiss or "Done" button.
+func closeSentDialog(page *rod.Page) error {
+	r, err := page.Timeout(5 * time.Second).Eval(`() => {
+		const dialogs = Array.from(document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"]'));
+		for (const d of dialogs) {
+			const b = Array.from(d.querySelectorAll('button')).find((x) => x.hasAttribute('data-dialog-dismiss') ||
+				/^(fechar|dismiss|close|cerrar)$/i.test(x.getAttribute('aria-label') || '') ||
+				/^(conclu[ií]do|done|listo|ok)$/i.test((x.innerText || '').trim()));
+			if (b) { b.setAttribute('data-jp-close', '1'); return true; }
+		}
+		return false;
+	}`)
+	if err != nil || !r.Value.Bool() {
+		return err
+	}
+	el, err := page.Timeout(3 * time.Second).Element(`[data-jp-close="1"]`)
+	if err != nil {
+		return err
+	}
+	return dialogClick(page, el.CancelTimeout())
 }
 
 // linkedInPreset answers the contact step from what LinkedIn already holds:
@@ -510,21 +571,36 @@ func chooseResume(ctx context.Context, page *rod.Page, in Input, res *Result) er
 		return nil
 	}
 	name := filepath.Base(want)
-	for i, c := range cards {
-		if !strings.EqualFold(c.Name, name) {
-			continue
-		}
-		if !c.Checked {
+	sel := func(i int, source string) error {
+		if !cards[i].Checked {
 			el, err := page.Timeout(5 * time.Second).Element(`[data-jp-resume="` + strconv.Itoa(i) + `"]`)
 			if err != nil {
 				return err
 			}
 			if err := dialogClick(page, el.CancelTimeout()); err != nil {
-				return fmt.Errorf("select resume %s: %w", name, err)
+				return fmt.Errorf("select resume %s: %w", cards[i].Name, err)
 			}
 		}
-		res.Filled = append(res.Filled, Filled{Label: "Resume", Value: name, Source: "selected (uploaded before)"})
+		res.Filled = append(res.Filled, Filled{Label: "Resume", Value: cards[i].Name, Source: source})
 		return nil
+	}
+	for i, c := range cards {
+		if strings.EqualFold(c.Name, name) {
+			return sel(i, "selected (uploaded before)")
+		}
+	}
+	if in.DryRun {
+		// Every upload stays in the account's resume list: a dry run picks
+		// one already there and uploads nothing.
+		i, why := existingResume(cards, in)
+		if i >= 0 {
+			return sel(i, why+" (dry run: "+name+" not uploaded)")
+		}
+		if selected != "" {
+			res.Filled = append(res.Filled, Filled{Label: "Resume", Value: selected, Source: "LinkedIn's selected resume (dry run: " + name + " not uploaded)"})
+			return nil
+		}
+		return errors.New("dry run: no resume of ours on LinkedIn and none selected; a live run uploads " + name)
 	}
 	if _, err := os.Stat(want); err != nil {
 		return err
@@ -549,6 +625,37 @@ func chooseResume(ctx context.Context, page *rod.Page, in Input, res *Result) er
 		}
 	}
 	return fmt.Errorf("uploaded %s but it is not selected on the picker", name)
+}
+
+// existingResume picks the resume a dry run selects on the board: the most
+// recent one jobpilot made (tailor names them First-Last-CV-company.pdf,
+// and the board lists the newest first), else the default resume. -1 when
+// none is there.
+func existingResume(cards []resumeCard, in Input) (int, string) {
+	if in.Profile != nil {
+		if base := resume.FileBase(in.Profile.Name, ""); base != "CV" {
+			prefix := strings.ToLower(base)
+			for i, c := range cards {
+				n := strings.ToLower(c.Name)
+				ext := filepath.Ext(n)
+				if ext != ".pdf" && ext != ".docx" {
+					continue
+				}
+				if stem := strings.TrimSuffix(n, ext); stem == prefix || strings.HasPrefix(stem, prefix+"-") {
+					return i, "the newest jobpilot resume on LinkedIn"
+				}
+			}
+		}
+	}
+	if in.ResumeDefault != "" {
+		def := filepath.Base(in.ResumeDefault)
+		for i, c := range cards {
+			if strings.EqualFold(c.Name, def) {
+				return i, "the default resume on LinkedIn"
+			}
+		}
+	}
+	return -1, ""
 }
 
 // uploadResume sets the file on the dialog's file input, or answers the
@@ -615,6 +722,22 @@ func unfollowCompany(page *rod.Page, res *Result) error {
 		res.Filled = append(res.Filled, Filled{Label: "Follow the company", Value: "unchecked", Source: "already unchecked"})
 	}
 	return nil
+}
+
+// saveDialogHTML keeps the dialog's markup next to the step screenshot (in
+// the private out/ folder), to see why a step was refused.
+func saveDialogHTML(page *rod.Page, path string) {
+	if path == ".html" {
+		return
+	}
+	r, err := page.Timeout(5 * time.Second).Eval(`() => {
+		const d = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find((x) => x.querySelector('[data-view-name="unified-apply"]'));
+		return d ? d.outerHTML : '';
+	}`)
+	if err != nil || r.Value.String() == "" {
+		return
+	}
+	_ = os.WriteFile(path, []byte(r.Value.String()), 0o600)
 }
 
 // saveDialogShot takes a full-page screenshot with the dialog's scroll box

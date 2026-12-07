@@ -376,3 +376,22 @@ func TestPickHelpers(t *testing.T) {
 		t.Error("DetectLang")
 	}
 }
+
+// TestSalaryOtherCurrency: the ranges are in BRL; a question asking for
+// dollars is left for the user instead of answered in reais.
+func TestSalaryOtherCurrency(t *testing.T) {
+	r := newResolver(t, Job{Company: "Acme", Title: "Dev"})
+	for _, q := range []string{
+		"What is your monthly GROSS salary expectation (in US Dollars)?",
+		"Salary expectation (USD)",
+		"Pretensão salarial em dólares",
+		"Expected salary in EUR per month",
+	} {
+		if a, ok, _ := r.Resolve(context.Background(), Field{Label: q, Kind: KindText, Required: true}); ok {
+			t.Errorf("%q answered %q (%s)", q, a.Value, a.Source)
+		}
+	}
+	if a, ok, _ := r.Resolve(context.Background(), Field{Label: "Pretensão salarial (R$)", Kind: KindText}); !ok || !strings.HasPrefix(a.Value, "R$") {
+		t.Errorf("BRL question: %q %v", a.Value, ok)
+	}
+}

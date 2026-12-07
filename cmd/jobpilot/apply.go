@@ -22,6 +22,8 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/llm"
 	"github.com/victorcamposr/jobpilot/internal/profile"
+	"github.com/victorcamposr/jobpilot/internal/redirect"
+	"github.com/victorcamposr/jobpilot/internal/source"
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
@@ -104,6 +106,7 @@ type applier struct {
 	pacer    *guard.Pacer
 	llm      *llmanswer.Answerer
 	b        *browser.Browser
+	short    *redirect.Resolver
 }
 
 // errNoAdapter is returned for a job whose apply page no adapter handles.
@@ -119,7 +122,8 @@ func newApplier(ctx context.Context, e *env, o applyOptions, out io.Writer) (*ap
 		return nil, err
 	}
 	ap := &applier{e: e, o: o, out: out, p: p, a: a, settings: settings,
-		guard: &guard.Guard{Settings: settings, Store: e.store}, pacer: guard.NewPacer(settings.Pacing)}
+		guard: &guard.Guard{Settings: settings, Store: e.store}, pacer: guard.NewPacer(settings.Pacing),
+		short: redirect.New(source.UserAgent)}
 	if !o.NoLLM {
 		cfg, err := llm.LoadConfig(settingsPath(e.dir))
 		if err != nil {
@@ -192,6 +196,25 @@ func adapterFor(job store.JobRecord) (apply.Adapter, error) {
 	return ad, nil
 }
 
+// resolveShort replaces a short apply link (grnh.se, lnkd.in) with the page
+// it leads to, in the job and in the store, so the adapter of the real site
+// is chosen. Only the redirect is read; a failure keeps the short link.
+func (ap *applier) resolveShort(ctx context.Context, job *store.JobRecord) {
+	if ap.short == nil || !ap.short.IsShort(job.ApplyURL) {
+		return
+	}
+	to, err := ap.short.Resolve(ctx, job.ApplyURL)
+	if err != nil {
+		fmt.Fprintf(ap.out, "job %d: %v\n", job.ID, err)
+		return
+	}
+	fmt.Fprintf(ap.out, "job %d: %s leads to %s\n", job.ID, job.ApplyURL, to)
+	if err := ap.e.store.SetApplyURL(ctx, job.ID, to); err != nil {
+		fmt.Fprintf(ap.out, "warning: job %d: %v\n", job.ID, err)
+	}
+	job.ApplyURL = to
+}
+
 // Apply applies to one job. The result is nil when the guard or a missing
 // adapter stopped it before the browser.
 func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
@@ -200,6 +223,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	ap.resolveShort(ctx, &job)
 	ad, err := adapterFor(job)
 	if err != nil {
 		return nil, err
@@ -227,7 +251,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	in := apply.Input{
 		Job: apply.Job{ApplyURL: job.ApplyURL, Job: answer.Job{ID: id, Company: job.Company, Title: job.Title,
 			Location: job.Location, Description: job.Description, Salary: job.Salary, Contract: job.Contract}},
-		Profile: ap.p, Answers: ap.a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover,
+		Profile: ap.p, Answers: ap.a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover, ResumeDefault: ap.settings.ResumeDefaultPDF,
 		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: ap.pacer,
 	}
 	if ap.llm != nil {
@@ -272,7 +296,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 			fmt.Fprintf(out, "%d question(s) for answers.yaml custom saved in %s\n", n, questionsPath(e.dir))
 		}
 	case apply.StatusSubmitted:
-		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform)
+		_ = e.store.SetStatus(context.WithoutCancel(ctx), id, store.StatusApplied, platform+": submitted "+time.Now().UTC().Format(time.RFC3339))
 	case apply.StatusAlreadyApplied:
 		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform+": applied before")
 	}

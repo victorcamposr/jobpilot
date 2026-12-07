@@ -43,7 +43,10 @@ type FormSpec struct {
 	// their suggestions (Lever's location); Suggestions matches the items.
 	Autocomplete string `json:"-"`
 	Suggestions  string `json:"-"`
-	Submit       string `json:"-"` // submit button; never clicked in dry run
+	// MustPick: an autocomplete box refuses typed text that no suggestion
+	// confirmed (LinkedIn's city), so no suggestion is an unanswered field.
+	MustPick bool   `json:"-"`
+	Submit   string `json:"-"` // submit button; never clicked in dry run
 	// Script replaces discover.js for forms it cannot read (LinkedIn).
 	Script string `json:"-"`
 	// Preset answers a field before the rules (contact data the board
@@ -317,24 +320,39 @@ func (fl *filler) autocomplete(id string) bool {
 // typeAndPick types the answer, waits for the suggestions and clicks the one
 // that fits. Without suggestions (a static page) the typed text stays.
 func (fl *filler) typeAndPick(ctx context.Context, id, value string) (string, error) {
-	if err := fl.typeInto(ctx, id, value, false); err != nil {
-		return "", err
-	}
-	// Some lists search on key events, which inserted text does not send.
-	_ = fl.page.Keyboard.Type(input.End)
 	sel := fl.spec.Suggestions
 	if sel == "" {
 		sel = optionSelector
 	}
-	// The list refreshes while the query is typed: poll until one fits.
 	var opts []string
 	i := -1
-	deadline := time.Now().Add(6 * time.Second)
-	for i < 0 && time.Now().Before(deadline) {
-		opts = fl.listOptionsIn(sel, 500*time.Millisecond)
-		i = pickSuggestion(value, opts)
+	// A place search may find nothing for "São Paulo, SP, Brazil" (LinkedIn
+	// in Portuguese): the city alone is tried next.
+	for _, q := range suggestionQueries(value) {
+		if err := fl.typeInto(ctx, id, q, false); err != nil {
+			return "", err
+		}
+		// Some lists search on key events, which inserted text does not send.
+		_ = fl.page.Keyboard.Type(input.End)
+		// The list refreshes while the query is typed: poll until one fits.
+		opts, i = nil, -1
+		deadline := time.Now().Add(6 * time.Second)
+		for i < 0 && time.Now().Before(deadline) {
+			opts = fl.listOptionsIn(sel, 500*time.Millisecond)
+			i = pickSuggestion(value, opts)
+		}
+		if i >= 0 {
+			break
+		}
 	}
 	if len(opts) == 0 {
+		if fl.spec.MustPick {
+			return "", fmt.Errorf("no suggestion for %q", value)
+		}
+		// A static page: the whole answer stays typed.
+		if qs := suggestionQueries(value); len(qs) > 1 {
+			return value, fl.typeInto(ctx, id, value, true)
+		}
 		if el, err := fl.el(id); err == nil {
 			_, _ = el.Eval(`function() { this.blur(); }`)
 		}
@@ -372,6 +390,16 @@ func (fl *filler) valueIs(id, want string) bool {
 	}
 	v, err := el.Property("value")
 	return err == nil && answer.Fold(v.String()) == answer.Fold(want)
+}
+
+// suggestionQueries is what is typed into a type-to-search box: the answer,
+// then its first part ("São Paulo" of "São Paulo, SP, Brazil").
+func suggestionQueries(value string) []string {
+	qs := []string{value}
+	if city := strings.TrimSpace(strings.Split(value, ",")[0]); city != "" && city != strings.TrimSpace(value) {
+		qs = append(qs, city)
+	}
+	return qs
 }
 
 // pickSuggestion finds the suggestion for a place such as "São Paulo, SP,

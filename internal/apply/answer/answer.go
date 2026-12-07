@@ -154,6 +154,15 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 	if !f.Required && followUpQ.MatchString(q) {
 		return Answer{Skip: true, Source: "follow-up of another question"}, true, nil
 	}
+	// An upload takes a file we have (resume, cover letter) or nothing: no
+	// text rule and no fallback writes into it.
+	if f.Kind == KindFile {
+		a, ok := r.file(f, q, l)
+		if ok {
+			a, ok = fit(f, a)
+		}
+		return a, ok, nil
+	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
 		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
 		r.notice, r.authorization, r.english, r.referral, r.coverLetter, r.freeText,
@@ -397,8 +406,32 @@ var (
 	currentSalaryQ = regexp.MustCompile(`(current|present|last)( base| monthly| annual| gross)? (salary|pay|compensation)|(salario|remuneracao)( base| mensal)? (atual|ultimo|anterior)|ultimo salario|variable|bonus|plr|commission|comissao|stock|equity|benefits|beneficios|do you (currently )?receive|voce (recebe|possui) (atualmente )?`)
 )
 
+var (
+	usdQ = regexp.MustCompile(`(\bus ?dollars?\b|\bdollars?\b|\bdolar(es)?\b|\busd\b|us\$)`)
+	eurQ = regexp.MustCompile(`(\beuros?\b|\beur\b|€)`)
+	brlQ = regexp.MustCompile(`(\breais\b|\bbrl\b|r\$)`)
+)
+
+// questionCurrency is the currency a salary question names ("" if none).
+func questionCurrency(q string) string {
+	switch {
+	case brlQ.MatchString(q):
+		return "BRL"
+	case usdQ.MatchString(q):
+		return "USD"
+	case eurQ.MatchString(q):
+		return "EUR"
+	}
+	return ""
+}
+
 func (r *Resolver) salary(f Field, q string, l Lang) (Answer, bool) {
 	if r.Answers == nil || !salaryQ.MatchString(q) || currentSalaryQ.MatchString(q) {
+		return Answer{}, false
+	}
+	// The ranges are in one currency: a question asking for another one
+	// ("in US Dollars") is left for the user, never converted.
+	if c := questionCurrency(q); c != "" && !strings.EqualFold(c, r.Answers.Salary.Currency) {
 		return Answer{}, false
 	}
 	p := planSalary(r.Answers, r.Job, f.Label)

@@ -17,3 +17,8 @@ removed, the person's name, e-mail, phone, city and resume file names
 replaced by fake ones, the phone country list cut to a few entries. The
 contact step keeps the values LinkedIn prefills; the questions step is the
 "Additional Questions" page of a public posting.
+
+`linkedin-easyapply-upload.html` is the "Additional Questions" page of a
+public posting with a required upload box (transcripts) that is not the
+resume picker and a salary question asked in US dollars; values, links and
+the typed answers were removed.

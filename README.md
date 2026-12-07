@@ -187,12 +187,19 @@ seniority word the cited facts do not back). A refused answer leaves the questio
 CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`.
 
 **LinkedIn.** A LinkedIn job with Easy Apply goes to the `linkedin` adapter; one whose button leads to the company's
-site is applied to on that site by the Greenhouse, Lever or Ashby adapter, and any other host is `needs_adapter`. The
-Easy Apply adapter walks the dialog step by step: the profile e-mail (or the account's one when the profile's is not on
-the list), the +55 country code and the phone without it; the job's resume (the tailored PDF is uploaded, or picked
-when LinkedIn already has a file with that name); then every question with the same rules as the other forms. It
-unchecks "follow the company", saves `out/<id>/apply-linkedin-stepN.png` for each step and stops at the submit button
-in dry run. A cancelled dialog is discarded, never saved as a draft; a job applied to before is marked applied.
+site is applied to on that site by the Greenhouse, Lever or Ashby adapter, and any other host is `needs_adapter`. A
+short apply link (grnh.se, lnkd.in, bit.ly) is resolved first by reading its redirect, without opening the target,
+and the job keeps the real URL. The Easy Apply adapter walks the dialog step by step: the profile e-mail (or the
+account's one when the profile's is not on the list), the +55 country code and the phone without it; the city typed
+into the place search and picked from its suggestions; the job's resume (live, the tailored PDF is uploaded, or picked
+when LinkedIn already has a file with that name; a dry run uploads nothing and selects the newest resume jobpilot made,
+or the default one, since every upload stays in the account's list); then every question with the same rules as the
+other forms. A required upload box other than the resume, or a salary asked in a currency `answers.yaml` does not use,
+is left for you. It unchecks "follow the company", saves `out/<id>/apply-linkedin-stepN.png` (and the dialog's HTML)
+for each step and stops at the submit button in dry run. After submit it waits for LinkedIn's confirmation (the
+"application sent" dialog, the "Application status" card or the "Applied" button) and records the job as applied. A
+cancelled dialog is discarded, never saved as a draft; a job applied to before is marked applied without opening the
+dialog.
 
 **Unanswered questions** land in `$JOBPILOT_HOME/questions.yaml` with a ready `match` regex and the jobs that asked
 them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.

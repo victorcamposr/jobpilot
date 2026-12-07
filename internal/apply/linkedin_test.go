@@ -2,6 +2,8 @@ package apply
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +154,114 @@ func TestLinkedInPreset(t *testing.T) {
 		if got := NationalPhone(in); got != want {
 			t.Errorf("NationalPhone(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestDryRunResumeNoUpload: a dry run selects a jobpilot resume already on
+// LinkedIn and never opens the upload, so the account's list does not grow.
+func TestDryRunResumeNoUpload(t *testing.T) {
+	b, base := startBrowser(t)
+	page := open(t, b, base+"/linkedin-easyapply-contact.html")
+	// Two tailored resumes and the default one on the list; the board shows
+	// the newest first.
+	page.MustEval(`() => {
+		const r = Array.from(document.querySelectorAll('[role="radio"][aria-label]'));
+		r[3].setAttribute('aria-label', 'Ana-Exemplo-CV-acme.pdf');
+		r[6].setAttribute('aria-label', 'Ana-Exemplo-CV-older.pdf');
+		r[9].setAttribute('aria-label', 'Ana-Exemplo-CV-Golang.pdf');
+		// Uploading would click this button: make the click visible.
+		document.querySelector('[data-view-name="upload-document-unify"]').addEventListener('click', () => document.body.setAttribute('data-uploaded', '1'));
+	}`)
+	pdf := filepath.Join(t.TempDir(), "Ana-Exemplo-CV-newco.pdf")
+	if err := os.WriteFile(pdf, []byte("%PDF-1.4"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Profile: &profile.Profile{Name: "Ana Exemplo"}, ResumePDF: pdf, DryRun: true}
+	var res Result
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := chooseResume(ctx, page, in, &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Filled) != 1 || res.Filled[0].Value != "Ana-Exemplo-CV-acme.pdf" || !strings.Contains(res.Filled[0].Source, "dry run") {
+		t.Fatalf("resume: %+v", res.Filled)
+	}
+	if v, _ := page.MustElement("body").Attribute("data-uploaded"); v != nil {
+		t.Error("the dry run clicked the upload button")
+	}
+}
+
+func TestExistingResume(t *testing.T) {
+	cards := []resumeCard{{Name: "Resume_A.pdf", Checked: true}, {Name: "Ana-Exemplo-CVs.pdf"}, {Name: "my-cv.pdf"}, {Name: "Ana-Exemplo-CV.docx"}}
+	in := Input{Profile: &profile.Profile{Name: "Ana Maria Exemplo"}}
+	if i, _ := existingResume(cards, in); i != 3 {
+		t.Errorf("jobpilot resume: %d, want 3", i)
+	}
+	in = Input{Profile: &profile.Profile{Name: "Ana Exemplo"}, ResumeDefault: "C:/docs/my-cv.pdf"}
+	cards[3].Name = "other.docx"
+	if i, why := existingResume(cards, in); i != 2 || !strings.Contains(why, "default") {
+		t.Errorf("default resume: %d %q, want 2", i, why)
+	}
+	in.ResumeDefault = ""
+	if i, _ := existingResume(cards, in); i != -1 {
+		t.Errorf("none of ours: %d, want -1", i)
+	}
+}
+
+// TestEasyApplyUploadBox: a required upload box that is not the resume
+// picker and a salary question in another currency are left for the user;
+// the rest of the page is answered.
+func TestEasyApplyUploadBox(t *testing.T) {
+	b, base := startBrowser(t)
+	p, a := examples(t)
+	page := open(t, b, base+"/linkedin-easyapply-upload.html")
+	fields, err := Discover(page, FormSpec{Script: linkedinJS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uploads []string
+	for _, f := range fields {
+		if f.Kind == answer.KindFile {
+			uploads = append(uploads, f.Label)
+		}
+	}
+	if len(uploads) != 1 || uploads[0] != "Please upload a copy of your transcripts." {
+		t.Fatalf("upload boxes: %q", uploads)
+	}
+	in := Input{Profile: p, Answers: a, DryRun: true}
+	var res Result
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if err := FillForm(ctx, page, linkedinSpec(in), in, &res); err != nil {
+		t.Fatal(err)
+	}
+	open := map[string]bool{}
+	for _, q := range res.Unanswered {
+		open[q.Label] = q.Required
+	}
+	t.Logf("filled: %v unanswered: %v", res.FilledMap(), open)
+	for _, want := range []string{"Please upload a copy of your transcripts.", "What is your monthly GROSS salary expectation (in US Dollars)?"} {
+		if !open[want] {
+			t.Errorf("%q not left as a required question", want)
+		}
+	}
+	got := res.FilledMap()
+	if !strings.HasPrefix(got["What is your English level?"], "B1") {
+		t.Errorf("English level: %q", got["What is your English level?"])
+	}
+	if got["Do you have an eligible work authorization to work in Brazil?"] != "Yes" {
+		t.Errorf("work authorization: %q", got["Do you have an eligible work authorization to work in Brazil?"])
+	}
+}
+
+func TestSuggestionQueries(t *testing.T) {
+	if q := suggestionQueries("São Paulo, SP, Brazil"); len(q) != 2 || q[1] != "São Paulo" {
+		t.Errorf("queries: %q", q)
+	}
+	if q := suggestionQueries("Remote"); len(q) != 1 {
+		t.Errorf("queries: %q", q)
+	}
+	if i := pickSuggestion("São Paulo, SP, Brazil", []string{"São Paulo de Olivença, Amazonas, Brasil", "São Paulo, São Paulo, Brasil"}); i != 1 {
+		t.Errorf("pick: %d", i)
 	}
 }

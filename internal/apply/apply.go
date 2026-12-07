@@ -50,7 +50,11 @@ type Input struct {
 	ResumeDOCX string
 	// CoverLetter is a text file with a tailored cover letter (optional).
 	CoverLetter string
-	DryRun      bool
+	// ResumeDefault is the default resume (settings.yaml). A dry run on a
+	// board that keeps uploaded resumes selects it or a tailored one
+	// already there instead of uploading a new file.
+	ResumeDefault string
+	DryRun        bool
 	// Screenshot is where the full-page screenshot goes.
 	Screenshot string
 	Pacer      *guard.Pacer
