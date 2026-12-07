@@ -227,6 +227,7 @@ func TestResolve(t *testing.T) {
 		{"Nível de português", KindSelect, []string{"Básico", "Intermediário", "Avançado", "Nativo"}, "", "Nativo"},
 		{"Você fala português?", KindRadio, sn, "", "Sim"},
 		{"CloudWalk is not responsible for visa issuance or legalization in the candidate's country. Please, confirm that you read it.", KindCheckbox, nil, "", "checked"},
+		{"Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?*", KindSelect, yn, "", ""},
 		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", "Yes, I consent to be recorded"},
 		{"The interview may be recorded in various formats, including audio, video, and/or transcript, and reviewed by the hiring team for internal evaluation purposes only.", KindRadio, []string{"I understand and provide consent.", "I do not consent to a recorded interview."}, "", "I understand and provide consent."},
 		{"Consentimento D&I: autorizo o tratamento dos meus dados para fins de diversidade*", KindRadio, []string{"Sim, autorizo", "Não autorizo"}, "", "Sim, autorizo"},
