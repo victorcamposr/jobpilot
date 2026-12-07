@@ -26,10 +26,22 @@ var (
 	cardsJS string
 	//go:embed detail.js
 	detailJS string
+	//go:embed applied.js
+	appliedJS string
 )
 
 func init() {
-	cardsJS, detailJS = stripComment(cardsJS), stripComment(detailJS)
+	cardsJS, detailJS, appliedJS = stripComment(cardsJS), stripComment(detailJS), stripComment(appliedJS)
+}
+
+// AppliedText returns the text by which the page says the application was
+// sent ("Candidatura enviada", "Applied"), or "" when it does not say so.
+func AppliedText(page *rod.Page) (string, error) {
+	res, err := page.Timeout(10 * time.Second).Eval(appliedJS)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(res.Value.String()), nil
 }
 
 // stripComment drops the leading comment: the function must come first.
@@ -407,7 +419,16 @@ func ReadPosting(ctx context.Context, page *rod.Page, id string, now time.Time) 
 			return Posting{}, d, err
 		}
 		var err error
-		if d, err = ReadDetail(page); err == nil && d.HasTopCard && (d.ApplyLabel != "" || d.AlreadyText != "" || d.ClosedText != "") {
+		if d, err = ReadDetail(page); err != nil {
+			continue
+		}
+		if d.AlreadyText == "" {
+			// An applied posting has no apply button: the status card says it.
+			if t, err := AppliedText(page); err == nil && t != "" {
+				d.AlreadyText = t
+			}
+		}
+		if d.AlreadyText != "" || (d.HasTopCard && (d.ApplyLabel != "" || d.ClosedText != "")) {
 			break
 		}
 	}

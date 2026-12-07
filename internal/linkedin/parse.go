@@ -135,7 +135,7 @@ var (
 	onSiteRe     = regexp.MustCompile(`(?i)^(presencial|on-?site|in-?person)$|\((presencial|on-?site)\)`)
 	postedRe     = regexp.MustCompile(`(?i)(?:h[áa]\s+(\d+|um|uma|mais de um|mais de uma)\s+(minutos?|horas?|dias?|semanas?|m[eê]s(?:es)?|anos?)|(\d+|an?|one)\s+(minutes?|hours?|days?|weeks?|months?|years?)\s+ago|hace\s+(\d+|un|una)\s+(minutos?|horas?|d[íi]as?|semanas?|mes(?:es)?|años?))`)
 	applicantsRe = regexp.MustCompile(`(?i)(mais de |over |more than |m[áa]s de )?(\d[\d.,]*)\s+(candidaturas?|candidatos?|applicants?|people clicked apply|pessoas clicaram|personas)`)
-	alreadyRe    = regexp.MustCompile(`(?i)(candidatura enviada|candidatou-se|voc[eê] se candidatou|applied\s+\d+\s+\w+\s+ago|^applied\b|application submitted|solicitud enviada)`)
+	alreadyRe    = regexp.MustCompile(`(?i)(candidatura (foi )?enviada|your application was sent|application sent|tu solicitud se ha enviado|candidatou-se|voc[eê] se candidatou|applied\s+\d+\s+\w+\s+ago|^applied\b|application submitted|solicitud enviada)`)
 	closedRe     = regexp.MustCompile(`(?i)(n[ãa]o (est[áa] mais )?aceita(ndo)? candidaturas|no longer accepting applications|ya no se aceptan solicitudes)`)
 )
 

@@ -103,3 +103,39 @@ func TestViewFixture(t *testing.T) {
 		t.Errorf("description tail: %q", p.Description[max(0, len(p.Description)-80):])
 	}
 }
+
+// TestAppliedFixture is a posting already applied to: no apply button, and
+// the "Status da candidatura" card below the top card.
+func TestAppliedFixture(t *testing.T) {
+	page := fixturePage(t, "view-applied.html", "/jobs/view/4497673110/")
+	got, err := AppliedText(page)
+	if err != nil || got != "Candidatura enviada" {
+		t.Fatalf("applied text %q, %v", got, err)
+	}
+	d, err := ReadDetail(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.AlreadyText = got
+	if p := Normalize(d, Card{}, time.Now()); !p.AlreadyApplied || p.EasyApply {
+		t.Fatalf("posting: %+v", p)
+	}
+	// A posting that is still open says nothing.
+	open := fixturePage(t, "view.html", "/jobs/view/4462489072/")
+	if got, err := AppliedText(open); err != nil || got != "" {
+		t.Errorf("open posting: applied text %q, %v", got, err)
+	}
+}
+
+func TestAlreadyAppliedTexts(t *testing.T) {
+	for _, s := range []string{"Candidatura enviada", "Sua candidatura foi enviada", "Your application was sent", "Applied", "Applied 3 days ago", "Candidatou-se"} {
+		if !alreadyRe.MatchString(s) {
+			t.Errorf("%q not seen as applied", s)
+		}
+	}
+	for _, s := range []string{"Candidatura simplificada", "Apply", "Easy Apply", "Application status"} {
+		if alreadyRe.MatchString(s) {
+			t.Errorf("%q seen as applied", s)
+		}
+	}
+}
