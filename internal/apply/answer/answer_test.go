@@ -148,6 +148,9 @@ func TestResolve(t *testing.T) {
 		{"Pretensão salarial PJ", KindText, nil, "", "R$ 10.000 a R$ 11.000 (PJ)"},
 		{"Qual é a sua pretensão salarial?", KindSelect, []string{"Até R$ 5.000", "De R$ 5.001 a R$ 8.000", "De R$ 8.001 a R$ 12.000", "Acima de R$ 12.000"}, "", "De R$ 5.001 a R$ 8.000"},
 		{"Current salary", KindText, nil, "", ""},
+		{"Qual o seu último/atual salário? *", KindRadio, []string{"8.001 - 9.000", "9.001 - 10.000"}, "", ""},
+		{"Qual é a sua disponibilidade referente ao formato de trabalho? *", KindRadio, []string{"Híbrido (2 dias presenciais por semana)", "Remoto", "Presencial"}, "", "Remoto"},
+		{"Modelo de trabalho", KindSelect, []string{"Presencial", "Híbrido"}, "", ""},
 		// years of experience
 		{"How many years of experience do you have with Go?", KindNumber, nil, "", "4"},
 		{"Years of professional experience with Golang", KindText, nil, "", "4"},

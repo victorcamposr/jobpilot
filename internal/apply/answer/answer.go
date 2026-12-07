@@ -415,7 +415,7 @@ func current(p *profile.Profile) (profile.Experience, bool) {
 
 var (
 	salaryQ        = regexp.MustCompile(`\b(salar|salary|pretensao|remuneracao|compensation|pay expectation|expected pay|desired pay|expectativa salarial|faixa salarial|ctc|rate expectation)`)
-	currentSalaryQ = regexp.MustCompile(`(current|present|last)( base| monthly| annual| gross)? (salary|pay|compensation)|(salario|remuneracao)( base| mensal)? (atual|ultimo|anterior)|ultimo salario|variable|bonus|plr|commission|comissao|stock|equity|benefits|beneficios|do you (currently )?receive|voce (recebe|possui) (atualmente )?`)
+	currentSalaryQ = regexp.MustCompile(`(current|present|last)( base| monthly| annual| gross)? (salary|pay|compensation)|(salario|remuneracao)( base| mensal)? (atual|ultimo|anterior)|(ultimo|atual)\W+((ultimo|atual)\W+)?salario|variable|bonus|plr|commission|comissao|stock|equity|benefits|beneficios|do you (currently )?receive|voce (recebe|possui) (atualmente )?`)
 )
 
 var (
@@ -955,12 +955,24 @@ var (
 	// remoteQ asks whether you can work remotely; onSiteQ is a question
 	// about the office (hybrid, on site, relocation) that it must not take.
 	remoteQ = regexp.MustCompile(`\b(disponibilidade|disponivel|available|availability|willing|open to|aceita|topa)\b.{0,50}\b(remot[oaes]*|remotely|home office|teletrabalho)\b|\b(work|trabalhar)\b.{0,20}\bremot`)
-	onSiteQ = regexp.MustCompile(`\b(presencial|hibrid[oa]|hybrid|on-?site|in the office|no escritorio|relocat|mudanca|mudar)`)
+	// workModelQ asks which work format you take, with the formats as
+	// options; remoteOption is the remote one.
+	workModelQ   = regexp.MustCompile(`\b(formato|modelo|modalidade|regime|tipo) de (trabalho|atuacao)\b|\bwork (model|arrangement|format|setup|mode)\b|\bworkplace (type|preference)\b`)
+	remoteOption = regexp.MustCompile(`^(100% )?(remot[oa]|remote|home office|teletrabalho)\b`)
+	onSiteQ      = regexp.MustCompile(`\b(presencial|hibrid[oa]|hybrid|on-?site|in the office|no escritorio|relocat|mudanca|mudar)`)
 )
 
 // remote answers "can you work remotely?" with yes: jobpilot applies only
 // to remote jobs, and the profile's location says remote.
 func (r *Resolver) remote(f Field, q string, l Lang) (Answer, bool) {
+	if workModelQ.MatchString(q) && f.Kind.Choice() {
+		for _, o := range f.Options {
+			if remoteOption.MatchString(Fold(o)) && !onSiteQ.MatchString(Fold(o)) {
+				return Answer{Value: o, Source: "remote work (remote jobs only)"}, true
+			}
+		}
+		return Answer{}, false
+	}
 	if !remoteQ.MatchString(q) || onSiteQ.MatchString(q) || f.Kind == KindTextarea || f.Kind == KindNumber {
 		return Answer{}, false
 	}
