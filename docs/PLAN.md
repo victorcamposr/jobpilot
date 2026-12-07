@@ -158,3 +158,11 @@ type (CLT or PJ).
    questions Gupy asks in text boxes, "have you worked at <this company>?"
    from the profile's experience, and `jobpilot skip <id> --reason` for
    jobs the owner decided are not a fit.
+8. More platforms. Done: Programathor signed in with LinkedIn (retry when
+   its OAuth callback fails), board links resolved in the browser when the
+   board refuses HTTP, inhire.app career pages in the employer finder.
+   Blocked on the owner: Indeed search, Himalayas and Glassdoor show a
+   Cloudflare checkbox to the jobpilot browser; Catho has no LinkedIn
+   button and refused the stored password; GeekHunter has no LinkedIn
+   button and a Turnstile on its form. The browser stays without stealth
+   (see Principles), so these need a person or a decision.

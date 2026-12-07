@@ -68,8 +68,10 @@ GET reads it (no browser, no sign-in); the apply link is the job page, `https://
 job board that links only to its own page (Himalayas, We Work Remotely, RemoteOK, Remotive) and another source list the
 same job, the stored apply link becomes the employer's form. Before applying to a job that still has only the board's
 link, `apply` reads the board page for a link to a Greenhouse, Lever, Ashby, Gupy or Workable job and, when there is
-none, asks the public Greenhouse, Lever and Ashby boards named after the company for a job with exactly the same title;
-the employer page found replaces the board link.
+none, asks the public Greenhouse, Lever, Ashby and inhire.app boards named after the company for a job with exactly the
+same title; the employer page found replaces the board link. A board that refuses plain HTTP (Himalayas answers 403) is
+then opened in the jobpilot browser, which reads its apply button; a human check there pauses the board like any other
+platform. `run` does the same before it picks jobs, so a board job with an employer page is not skipped.
 
 **LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
@@ -176,9 +178,10 @@ pacing, answers "stay signed in", and when a site e-mails a verification code it
 same browser (so sign in to `outlook` first). A captcha, a "verify you are human" page, an SMS code or an app approval
 stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; solve it once with `--visible` and run
 `jobpilot unpause <site>`. A password is typed once: a refused one is reported (`bad_credentials`, `no_account`) and
-not retried. A site with a "sign in with <provider>" button (Gupy, with LinkedIn) is signed in through it: the site's
+not retried. A site with a "sign in with <provider>" button (Gupy and Programathor, with LinkedIn) is signed in through it: the site's
 own form is never filled, the provider's password (its own stored sign-in) is typed only on the provider's page when
-it asks for it again, and the consent page is accepted only for the site's own domain. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
+it asks for it again, and the consent page is accepted only for the site's own domain. When the site says the provider
+sign-in failed on its side ("Invalid credentials" from its OAuth callback), the button is tried again, twice at most. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
 `apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply, and a few careers pages of
 their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on inhire.app; a careers page with `?gh_jid=` or
