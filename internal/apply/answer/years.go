@@ -144,20 +144,3 @@ func splitTech(s string) (terms []string, all bool) {
 	}
 	return terms, all
 }
-
-// techKnown reports whether every term is a profile skill or looks like a
-// technology name (short, no business words).
-func techKnown(p *profile.Profile, terms []string) bool {
-	if len(terms) == 0 {
-		return false
-	}
-	for _, t := range terms {
-		if _, ok := canonical(p, t); ok {
-			continue
-		}
-		if notTech.MatchString(Fold(t)) || len(strings.Fields(t)) > 3 {
-			return false
-		}
-	}
-	return true
-}

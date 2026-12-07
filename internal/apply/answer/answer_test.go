@@ -38,7 +38,7 @@ func testProfile(t *testing.T) (*profile.Profile, *profile.Answers) {
 				{ID: "b1", Text: "Node.js APIs", Skills: []string{"Node", "Docker"}},
 				{ID: "b2", Text: "Some Go tools", Skills: []string{"Golang"}},
 			}},
-			{ID: "old", Company: "Gamma", Title: "Support", Start: "2020-01", End: "2021-12", Facts: []profile.Fact{
+			{ID: "old", Company: "Gamma", Title: "Support Analyst", Start: "2020-01", End: "2021-12", Facts: []profile.Fact{
 				{ID: "c1", Text: "Docker images", Skills: []string{"Docker"}},
 			}},
 		},
@@ -165,6 +165,27 @@ func TestResolve(t *testing.T) {
 		{"Possui conhecimento em Go e Rust?", KindRadio, sn, "", "Não"},
 		{"Do you have experience with Go or Rust?", KindButtons, yn, "", "Yes"},
 		{"Do you have experience working in a fast-paced startup?", KindRadio, yn, "", ""},
+		// experience with or as something the profile never mentions: no / 0
+		{"Do you have previous experience as an accountant or financial analyst?", KindRadio, yn, "", "No"},
+		{"Have you worked as a data scientist?", KindSelect, yn, "", "No"},
+		{"How many years of experience do you have as an accountant?", KindNumber, nil, "", "0"},
+		{"Do you have experience with accounting?", KindRadio, yn, "", "No"},
+		{"Years of experience with SAP", KindNumber, nil, "", "0"},
+		{"Do you have experience with double-entry bookkeeping and financial reconciliation tools?", KindRadio, yn, "", "No"},
+		{"Você possui experiência como contador?", KindRadio, sn, "", "Não"},
+		{"Você já trabalhou como analista financeiro?", KindRadio, sn, "", "Não"},
+		{"Quantos anos de experiência como contador?", KindText, nil, "", "0"},
+		{"Possui experiência com contabilidade?", KindRadio, sn, "", "Não"},
+		// ... but a role or thing the profile may back is left for the fallback
+		{"Do you have experience as a backend developer?", KindRadio, yn, "", ""},
+		{"Do you have experience as a software engineer?", KindRadio, yn, "", ""},
+		{"Você possui experiência como desenvolvedor backend?", KindRadio, sn, "", ""},
+		{"Do you have experience with API design?", KindRadio, yn, "", ""},
+		{"Years of experience as a support analyst", KindNumber, nil, "", ""},
+		{"Do you have experience as part of a distributed team?", KindRadio, yn, "", ""},
+		{"Age in years", KindNumber, nil, "", ""},
+		{"Have you worked as a developer or an accountant?", KindRadio, yn, "", ""},
+		{"Have you worked as a developer and an accountant?", KindRadio, yn, "", "No"},
 		// notice period, authorization, location
 		{"What is your notice period?", KindText, nil, "", "Immediately"},
 		{"Qual é a sua disponibilidade para início?", KindText, nil, "", "Imediata"},

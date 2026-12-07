@@ -476,7 +476,14 @@ func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 		return Answer{}, false
 	}
 	n, src := -1, ""
-	if yearsGenericQ.MatchString(q) {
+	if role, ok := matchRole(yearsRoleRes, q); ok {
+		// Years as a role the profile does not show are 0; a role it may
+		// show is left for the fallback.
+		if r.roleBacked(role) {
+			return Answer{}, false
+		}
+		n, src = 0, "no such role in the profile ("+role+")"
+	} else if yearsGenericQ.MatchString(q) {
 		n, src = int(r.Answers.YearsBackend), "years_backend"
 	} else {
 		for _, re := range yearsTechRes {
@@ -490,7 +497,7 @@ func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 				break
 			}
 			terms, all := splitTech(tech)
-			if !techKnown(r.Profile, terms) {
+			if !r.groundedTerms(q, terms, true) {
 				return Answer{}, false
 			}
 			now := r.now()
@@ -533,9 +540,92 @@ var experienceRes = []*regexp.Regexp{
 	regexp.MustCompile(`^(?:conhecimento|conhecimentos) (?:em|de) (.+?)\??$`),
 }
 
+// Questions about experience as a role ("as an accountant"). Group 1 is the
+// role.
+var (
+	experienceRoleRes = []*regexp.Regexp{
+		regexp.MustCompile(`^(?:do you have|have you (?:got|had)?|any) ?(?:any )?(?:prior |previous |professional |hands-on |practical |real-world )?(?:work )?(?:experience|exp) (?:working |acting |serving )?as (?:an? )?(.+?)\??$`),
+		regexp.MustCompile(`^have you (?:ever )?(?:worked|been employed|served) as (?:an? )?(.+?)\??$`),
+		regexp.MustCompile(`^(?:voce )?(?:possui|tem) (?:alguma )?experiencia (?:profissional |previa |pratica )?(?:atuando |trabalhando )?como (.+?)\??$`),
+		regexp.MustCompile(`^(?:voce )?ja (?:trabalhou|atuou) como (.+?)\??$`),
+		regexp.MustCompile(`^experiencia (?:profissional |previa )?como (.+?)\??$`),
+	}
+	yearsRoleRes = []*regexp.Regexp{
+		regexp.MustCompile(`^(?:how many )?years? (?:of )?(?:professional |relevant |work )?(?:experience|exp\.?) (?:do you have )?(?:working |acting )?as (?:an? )?(.+?)(?: do you have)?\??$`),
+		regexp.MustCompile(`^how (?:many years|long) have you (?:worked|been working|been) as (?:an? )?(.+?)\??$`),
+		regexp.MustCompile(`^(?:quantos )?anos de experiencia (?:profissional )?(?:voce (?:tem|possui) )?(?:atuando |trabalhando )?como (.+?)\??$`),
+		regexp.MustCompile(`^(?:ha quanto tempo|quanto tempo) (?:voce )?(?:trabalha|atua) como (.+?)\??$`),
+	}
+)
+
+// matchRole returns the role a question asks about. A role with words of a
+// work context ("as part of a team") is not a role.
+func matchRole(res []*regexp.Regexp, q string) (string, bool) {
+	for _, re := range res {
+		m := re.FindStringSubmatch(q)
+		if m == nil {
+			continue
+		}
+		role := strings.TrimSpace(strings.Trim(m[1], ".,;: "))
+		if role == "" || notTech.MatchString(role) || len(strings.Fields(role)) > 4 {
+			return "", false
+		}
+		return role, true
+	}
+	return "", false
+}
+
+// roleBacked splits "accountant or financial analyst" and reports whether
+// the profile may back the answer: any of the roles for "or", every one of
+// them for "and".
+func (r *Resolver) roleBacked(role string) bool {
+	terms, all := splitTech(role)
+	if len(terms) == 0 {
+		return true
+	}
+	for _, t := range terms {
+		b := roleBacked(r.Profile, t)
+		if b && !all {
+			return true
+		}
+		if !b && all {
+			return false
+		}
+	}
+	return all
+}
+
+// groundedTerms decides whether experience with terms can be answered from
+// the profile: every term is a profile skill, or a thing the profile says
+// nothing about (answered no or 0, never more). A term with words of a work
+// context ("startup environment") or one the profile may back without
+// listing it as a skill is left for the fallback. With needWord (the loose
+// "X (years)" forms), a thing that is not a profile skill also needs a
+// question that says "experience" ("age in years" is not about it).
+func (r *Resolver) groundedTerms(q string, terms []string, needWord bool) bool {
+	if len(terms) == 0 {
+		return false
+	}
+	for _, t := range terms {
+		if _, ok := canonical(r.Profile, t); ok {
+			continue
+		}
+		if notTech.MatchString(Fold(t)) || len(strings.Fields(t)) > 6 {
+			return false
+		}
+		if (needWord || len(strings.Fields(t)) > 3) && !asksExperience.MatchString(q) {
+			return false
+		}
+		if backed(r.Profile, t) {
+			return false
+		}
+	}
+	return true
+}
+
 // experience answers "do you have experience with X?" with yes when the
 // profile shows work or project evidence, no when X is only studied or
-// absent.
+// absent from the whole profile.
 func (r *Resolver) experience(f Field, q string, l Lang) (Answer, bool) {
 	if r.Profile == nil {
 		return Answer{}, false
@@ -544,13 +634,19 @@ func (r *Resolver) experience(f Field, q string, l Lang) (Answer, bool) {
 	if f.Kind == KindTextarea {
 		return Answer{}, false
 	}
+	if role, ok := matchRole(experienceRoleRes, q); ok {
+		if r.roleBacked(role) {
+			return Answer{}, false
+		}
+		return Answer{Value: pick(l, "No", "Não"), Source: "no such role in the profile (" + role + ")"}, true
+	}
 	for _, re := range experienceRes {
 		m := re.FindStringSubmatch(q)
 		if m == nil {
 			continue
 		}
 		terms, all := splitTech(m[1])
-		if !techKnown(r.Profile, terms) {
+		if !r.groundedTerms(q, terms, false) {
 			return Answer{}, false
 		}
 		yes := all
