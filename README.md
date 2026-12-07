@@ -84,7 +84,8 @@ platform. `run` does the same before it picks jobs, so a board job with an emplo
 **LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
 card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. With `easy_apply_pass: true` it
-searches every query and place again with the Easy Apply filter (`f_AL=true`), which LinkedIn ranks differently; broad
+searches every query and place again with the Easy Apply filter (`f_AL=true`), which LinkedIn ranks differently, reading
+`easy_apply_pages` pages (default 1); `fetch` prints the total time of the search. Broad
 queries ("backend", "software engineer") are fine there, since the matcher keeps only the postings that ask for Go. It keeps the title, company, place,
 workplace type, posted date, applicant count and the apply channel: Easy Apply, or the company's own apply URL (read
 from the button's redirect link, never clicked). `fetch` prints the cards per query, the Easy Apply and external split
