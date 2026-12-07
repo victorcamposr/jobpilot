@@ -65,7 +65,10 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 Gupy has no usable public API, but its search page carries the result list in its `__NEXT_DATA__` script, so a plain
 GET reads it (no browser, no sign-in); the apply link is the job page, `https://<company>.gupy.io/jobs/<id>`. When a
 job board that links only to its own page (Himalayas, We Work Remotely, RemoteOK, Remotive) and another source list the
-same job, the stored apply link becomes the employer's form.
+same job, the stored apply link becomes the employer's form. Before applying to a job that still has only the board's
+link, `apply` reads the board page for a link to a Greenhouse, Lever, Ashby, Gupy or Workable job and, when there is
+none, asks the public Greenhouse, Lever and Ashby boards named after the company for a job with exactly the same title;
+the employer page found replaces the board link.
 
 **LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every

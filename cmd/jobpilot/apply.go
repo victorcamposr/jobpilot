@@ -107,6 +107,7 @@ type applier struct {
 	llm      *llmanswer.Answerer
 	b        *browser.Browser
 	short    *redirect.Resolver
+	employer *source.EmployerFinder
 }
 
 // errNoAdapter is returned for a job whose apply page no adapter handles.
@@ -123,7 +124,7 @@ func newApplier(ctx context.Context, e *env, o applyOptions, out io.Writer) (*ap
 	}
 	ap := &applier{e: e, o: o, out: out, p: p, a: a, settings: settings,
 		guard: &guard.Guard{Settings: settings, Store: e.store}, pacer: guard.NewPacer(settings.Pacing),
-		short: redirect.New(source.UserAgent)}
+		short: redirect.New(source.UserAgent), employer: &source.EmployerFinder{Client: source.NewClient()}}
 	if !o.NoLLM {
 		cfg, err := llm.LoadConfig(settingsPath(e.dir))
 		if err != nil {
@@ -215,6 +216,27 @@ func (ap *applier) resolveShort(ctx context.Context, job *store.JobRecord) {
 	job.ApplyURL = to
 }
 
+// resolveEmployer replaces a job board's own posting link (Himalayas, We
+// Work Remotely, RemoteOK, Remotive) with the employer's apply page when the
+// board page links to one or the company's public ATS board has the same
+// title. A failure keeps the board link.
+func (ap *applier) resolveEmployer(ctx context.Context, job *store.JobRecord) {
+	if ap.employer == nil || !store.AggregatorURL(job.ApplyURL) {
+		return
+	}
+	to, how, err := ap.employer.Find(ctx, job.ApplyURL, job.Company, job.Title)
+	if err != nil {
+		fmt.Fprintf(ap.out, "job %d: %s: %v\n", job.ID, job.ApplyURL, err)
+		return
+	}
+	fmt.Fprintf(ap.out, "job %d: employer apply page %s (%s)\n", job.ID, to, how)
+	if err := ap.e.store.SetApplyURL(ctx, job.ID, to); err != nil {
+		fmt.Fprintf(ap.out, "warning: job %d: %v\n", job.ID, err)
+	}
+	job.ApplyURL = to
+	ap.resolveShort(ctx, job)
+}
+
 // Apply applies to one job. The result is nil when the guard or a missing
 // adapter stopped it before the browser.
 func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
@@ -224,6 +246,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 		return nil, err
 	}
 	ap.resolveShort(ctx, &job)
+	ap.resolveEmployer(ctx, &job)
 	ad, err := adapterFor(job)
 	if err != nil {
 		return nil, err
