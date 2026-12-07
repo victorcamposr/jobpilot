@@ -174,6 +174,12 @@ func TestSearchURL(t *testing.T) {
 	if u := SearchURL(s, "golang", 2); !strings.Contains(u, "start=50") {
 		t.Errorf("page 3: %s", u)
 	}
+	if strings.Contains(u, "f_AL") {
+		t.Errorf("plain search with the Easy Apply filter: %s", u)
+	}
+	if u := SearchURL(s.WithEasyApply(), "golang", 0); !strings.Contains(u, "f_AL=true") {
+		t.Errorf("Easy Apply pass: %s", u)
+	}
 	// The second pass searches the region of Latin America.
 	places := s.Places()
 	if len(places) != 2 || places[0].GeoID != BrazilGeoID || places[1].GeoID != LatinAmericaGeoID || places[1].Location != "Latin America" {

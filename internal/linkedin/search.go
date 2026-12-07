@@ -72,6 +72,9 @@ func SearchURL(s Settings, query string, page int) string {
 	if s.PostedWithinDays > 0 {
 		v.Set("f_TPR", "r"+strconv.Itoa(s.PostedWithinDays*86400))
 	}
+	if s.easyApply {
+		v.Set("f_AL", "true")
+	}
 	v.Set("sortBy", "DD")
 	if page > 0 {
 		v.Set("start", strconv.Itoa(page*PageSize))
@@ -161,22 +164,34 @@ func (s *Search) Fetch(ctx context.Context) ([]source.Job, error) {
 	seen := map[string]bool{}
 	var errs []error
 	places := s.Settings.Places()
-	for i, pl := range places {
-		at := s.Settings.At(pl)
-		for _, q := range s.Settings.Queries {
-			label := q
-			if i > 0 {
-				label = q + " @ " + pl.Location
+	passes := []bool{false}
+	if s.Settings.EasyApplyPass {
+		passes = append(passes, true)
+	}
+	for _, easy := range passes {
+		for i, pl := range places {
+			at := s.Settings.At(pl)
+			if easy {
+				at = at.WithEasyApply()
 			}
-			st, got, err := s.query(ctx, page, at, q, label, seen)
-			s.Stats = append(s.Stats, st)
-			jobs = append(jobs, got...)
-			var ce *ChallengeError
-			if errors.As(err, &ce) || ctx.Err() != nil {
-				return jobs, err
-			}
-			if err != nil {
-				errs = append(errs, fmt.Errorf("%q: %w", label, err))
+			for _, q := range s.Settings.Queries {
+				label := q
+				if i > 0 {
+					label = q + " @ " + pl.Location
+				}
+				if easy {
+					label += " [easy apply]"
+				}
+				st, got, err := s.query(ctx, page, at, q, label, seen)
+				s.Stats = append(s.Stats, st)
+				jobs = append(jobs, got...)
+				var ce *ChallengeError
+				if errors.As(err, &ce) || ctx.Err() != nil {
+					return jobs, err
+				}
+				if err != nil {
+					errs = append(errs, fmt.Errorf("%q: %w", label, err))
+				}
 			}
 		}
 	}

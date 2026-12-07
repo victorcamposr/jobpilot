@@ -64,6 +64,18 @@ type Settings struct {
 	MaxPages int `yaml:"max_pages"`
 	// PageDelayS is the pause before each page load and each posting opened.
 	PageDelayS Range `yaml:"page_delay_s"`
+	// EasyApplyPass searches every query and place a second time with the
+	// Easy Apply filter (f_AL=true). LinkedIn ranks a filtered search
+	// differently, so it surfaces jobs the plain pages stop before.
+	EasyApplyPass bool `yaml:"easy_apply_pass"`
+
+	easyApply bool // this search adds f_AL=true (set per pass by Fetch)
+}
+
+// WithEasyApply returns the settings of the Easy Apply pass.
+func (s Settings) WithEasyApply() Settings {
+	s.easyApply = true
+	return s
 }
 
 // Defaults returns the settings used when settings.yaml has no linkedin key.
