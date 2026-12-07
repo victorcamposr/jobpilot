@@ -4,11 +4,12 @@
 
 A personal job-search pipeline in Go. It finds remote Go jobs on public job boards and applicant tracking systems,
 filters and scores them against a profile of verified facts, tells you which skills the jobs ask for that you
-do not have yet, and renders a resume tailored to each job from those facts only. Later phases apply through a real
-browser (see [docs/PLAN.md](docs/PLAN.md)).
+do not have yet, renders a resume tailored to each job from those facts only, applies through a real browser, and
+runs on a schedule with a daily report (see [docs/PLAN.md](docs/PLAN.md)).
 
-**Status: phase 2 of 5.** Sources, store, matching, resume tailoring and the `fetch`, `list`, `show`, `gaps` and
-`tailor` commands work. Applying and scheduling are not built yet.
+**Status: phase 5 of 5.** Sources, matching, resume tailoring, applying (Greenhouse, Lever, Ashby, LinkedIn Easy
+Apply and a few careers pages of their own), the scheduled run and the daily report work. Gupy applications wait for a
+signed-in session (its sign-in shows a Cloudflare Turnstile only a person solves).
 
 ## Principles
 
@@ -178,7 +179,7 @@ stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; so
 not retried. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
 `apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, LinkedIn Easy Apply, and a few careers pages of
-their own listed in `apply.Sites`: CloudWalk, Jobbol; a careers page with `?gh_jid=` or
+their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on inhire.app; a careers page with `?gh_jid=` or
 `?ashby_jid=` is followed to the embedded board), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
 `profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
@@ -226,6 +227,11 @@ for each step and stops at the submit button in dry run. After submit it waits f
 cancelled dialog is discarded, never saved as a draft; a job applied to before is marked applied without opening the
 dialog.
 
+List pickers built from divs (inhire.app's country and city) are opened, searched and picked in order, since the
+city list appears only once the country is chosen. A phone input that keeps the country code (`+55`) gets the number
+without it, and a field that formats what you type (a phone mask, a money mask showing `R$ 9.000,00`) counts as filled
+when it holds the same digits. A form whose submit button stays disabled after filling is `needs_input`.
+
 **Unanswered questions** land in `$JOBPILOT_HOME/questions.yaml` with a ready `match` regex and the jobs that asked
 them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.
 
@@ -237,6 +243,41 @@ forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
 attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or
 login wall pauses the platform for `pause_hours`.
+
+`jobpilot run` takes `run.lock` in the data dir (a second run started while one is going on stops with an error) and
+appends everything it prints to `logs/run-YYYY-MM-DD.log`.
+
+## Daily report
+
+```sh
+jobpilot report                    # today
+jobpilot report --date 2026-12-07  # another day
+```
+
+writes `out/report-YYYY-MM-DD.md` in the data dir:
+
+- the applications sent that day: job, company, platform, score, link and the resume file uploaded;
+- the other attempts of the day (dry runs, failures), one line per job and result;
+- what is blocked: jobs waiting for an answer (`needs_input`, with the required questions), jobs waiting for you
+  (`needs_owner`, with what to do), and paused platforms with the date they come back;
+- the top study gaps (`gaps` in the `report:` block, 10 by default) and the totals since the first job.
+
+The report is written in English, or in Portuguese with `report: {lang: pt}` in `settings.yaml`.
+
+## Schedule
+
+```sh
+jobpilot schedule install   # Windows Task Scheduler task "jobpilot-run"
+jobpilot schedule status    # state, next and last run, last result
+jobpilot schedule remove
+```
+
+The task runs `jobpilot scheduled` (a run, then the report, both into the day's log) every day at the times in
+`schedule.times` (`09:30` and `15:30` by default, local time). It runs only while you are logged on, with your own
+session and no stored password, through `conhost --headless` so no console window shows, and a start while the
+previous one still runs is skipped. A run missed while the computer was off starts when it is back. `install` takes
+the binary that runs it (`--exe` to pick another; `go install` one first rather than scheduling a temporary build)
+and passes `JOBPILOT_HOME` along when it is set. On other systems, call `jobpilot scheduled` from cron.
 
 ## Layout
 

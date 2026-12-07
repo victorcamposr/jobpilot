@@ -107,7 +107,7 @@ Pandapé and Kenoby-style hosted forms. A board that also lists jobs adds a
 browser search source. A job whose apply button leads elsewhere is handed to the
 adapter of the destination ATS. A form with no adapter falls back to a generic
 filler that maps visible labels to answers; it runs in dry run until it proves
-itself on that host. Done for hosts listed in `apply.Sites` (CloudWalk, Jobbol),
+itself on that host. Done for hosts listed in `apply.Sites` (CloudWalk, Jobbol, inhire.app),
 one platform each in `settings.yaml`, steps behind a "Next" button included.
 
 Accounts: copying the user's browser profile no longer works (Edge binds its
@@ -139,4 +139,9 @@ type (CLT or PJ).
    Gupy: search source done; the apply adapter waits for a signed-in session
    (the Gupy sign-in form shows a Cloudflare Turnstile, which only the owner
    solves, with `jobpilot login gupy --visible`).
-5. `run` on a schedule and the daily report.
+5. `run` on a schedule and the daily report. Done: `jobpilot report` (the
+   day's applications, blocked jobs, pauses, study gaps and totals, in
+   English or Portuguese), `jobpilot schedule install|remove|status` (a
+   Task Scheduler task at 09:30 and 15:30, only while logged on, with no
+   window), a lock so two runs never overlap and a daily run log. Also an
+   inhire.app adapter (list pickers built from divs, masked inputs).
