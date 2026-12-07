@@ -342,8 +342,10 @@ const dropdownOptionsJS = `(box) => Array.from(document.querySelectorAll(box + '
 func (fl *filler) dropdown(ctx context.Context, d Dropdown) error {
 	box, err := fl.page.Context(ctx).Timeout(10 * time.Second).Element(d.Box)
 	if err != nil {
-		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: d.Ask, Kind: answer.KindSelect, Required: true,
-			Note: "list picker " + d.Box + " did not show up"})
+		// Not every form of the site has it (inhire.app asks some
+		// companies' candidates for a CEP instead of country and city);
+		// a field the form really wants keeps its submit disabled.
+		fl.out.Skipped = append(fl.out.Skipped, Filled{Label: d.Ask, Source: "list picker " + d.Box + " not on this form"})
 		return nil
 	}
 	label := d.Ask
