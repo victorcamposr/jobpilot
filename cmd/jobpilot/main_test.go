@@ -84,6 +84,23 @@ func TestCommands(t *testing.T) {
 	}
 }
 
+func TestSkip(t *testing.T) {
+	setup(t)
+	runOut(t, "rescore")
+	out := runOut(t, "skip", "1", "--reason", "needs on-call SRE time")
+	if !strings.Contains(out, "job 1 (Acme: Desenvolvedor Go Pleno) skipped") {
+		t.Fatalf("skip: %s", out)
+	}
+	if out := runOut(t, "list", "--status", "skipped"); !strings.Contains(out, "Desenvolvedor Go Pleno") {
+		t.Fatalf("list --status skipped: %s", out)
+	}
+	for _, args := range [][]string{{"skip", "1"}, {"skip", "--reason", "x"}, {"skip", "99", "--reason", "x"}} {
+		if err := run(context.Background(), args, &bytes.Buffer{}); err == nil {
+			t.Errorf("jobpilot %v: want an error", args)
+		}
+	}
+}
+
 func TestErrors(t *testing.T) {
 	setup(t)
 	var buf bytes.Buffer

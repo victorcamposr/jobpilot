@@ -16,6 +16,7 @@
 //	jobpilot secret set|list|delete|generate <site> [--user u]
 //	jobpilot login <site>|--all [--visible|--headless] [-v]
 //	jobpilot unpause <platform>
+//	jobpilot skip <id> --reason text
 //	jobpilot report [--date YYYY-MM-DD]
 //	jobpilot schedule install|remove|status
 //
@@ -56,6 +57,7 @@ Usage:
   jobpilot secret generate <site> --user u          store a new random password for an account jobpilot creates
   jobpilot login <site>|--all [-v]                  sign the jobpilot browser in with the stored sign-ins
   jobpilot unpause <platform>                       lift a pause after you solved what stopped the platform
+  jobpilot skip <id> --reason text                  mark a job as not a fit; run never tries it again
   jobpilot report [--date YYYY-MM-DD]               the day's report in out/report-<date>.md (report: lang in settings.yaml)
   jobpilot schedule install|remove|status           run, then report, at the schedule: times (Windows Task Scheduler)
 
@@ -107,6 +109,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdLogin(ctx, rest, out)
 	case "unpause":
 		return cmdUnpause(ctx, rest, out)
+	case "skip":
+		return cmdSkip(ctx, rest, out)
 	case "report":
 		return cmdReport(ctx, rest, out)
 	case "schedule":
