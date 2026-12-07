@@ -11,12 +11,13 @@ import (
 // EmployerFinder finds the employer's own apply page of a job that a job
 // board (Himalayas, We Work Remotely, RemoteOK, Remotive) lists with a link
 // to its own posting. It reads the board page for a link to a known
-// applicant tracking system, then asks the public Greenhouse, Lever and
-// Ashby boards named after the company for a job with the same title.
+// applicant tracking system, then asks the public Greenhouse, Lever, Ashby
+// and inhire.app boards named after the company for a job with the same
+// title.
 type EmployerFinder struct {
 	Client *Client
 	// Base URLs of the ATS APIs (tests point them at a local server).
-	GreenhouseURL, LeverURL, AshbyURL string
+	GreenhouseURL, LeverURL, AshbyURL, InhireURL string
 }
 
 // ErrNoEmployerLink is returned when no employer page was found.
@@ -59,6 +60,7 @@ func (f *EmployerFinder) boards(slug string) []Source {
 		&Greenhouse{Client: f.Client, Companies: co, BaseURL: f.GreenhouseURL},
 		&Lever{Client: f.Client, Companies: co, BaseURL: f.LeverURL},
 		&Ashby{Client: f.Client, Companies: co, BaseURL: f.AshbyURL},
+		&Inhire{Client: f.Client, Companies: co, BaseURL: f.InhireURL},
 	}
 }
 

@@ -24,12 +24,18 @@ func TestEmployerFinder(t *testing.T) {
 		case "/v1/boards/acmesoftware/jobs":
 			fmt.Fprint(w, `{"jobs":[{"id":1,"title":"Senior Backend Engineer (Go)","absolute_url":"https://job-boards.greenhouse.io/acmesoftware/jobs/1"},
 				{"id":2,"title":"Backend Engineer (Go), Workflow","absolute_url":"https://job-boards.greenhouse.io/acmesoftware/jobs/2"}]}`)
+		case "/job-posts/public/pages":
+			if r.Header.Get("X-Tenant") != "mksoft" {
+				fmt.Fprint(w, `{"jobsPage":[]}`)
+				return
+			}
+			fmt.Fprint(w, `{"tenantName":"MK Soft","jobsPage":[{"jobId":"9a71f5cf","displayName":"Pessoa Desenvolvedora Sénior - Go ","status":"published","workplaceType":"Remote"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer srv.Close()
-	f := &EmployerFinder{Client: testClient(), GreenhouseURL: srv.URL, LeverURL: srv.URL, AshbyURL: srv.URL}
+	f := &EmployerFinder{Client: testClient(), GreenhouseURL: srv.URL, LeverURL: srv.URL, AshbyURL: srv.URL, InhireURL: srv.URL}
 	ctx := context.Background()
 
 	u, how, err := f.Find(ctx, srv.URL+"/board/linked", "Acme", "Dev")
@@ -45,6 +51,12 @@ func TestEmployerFinder(t *testing.T) {
 	// A title the board does not have exactly (the senior one) is no match.
 	if u, _, err := f.Find(ctx, srv.URL+"/board/locked", "Acme Software", "Backend Engineer (Go)"); !errors.Is(err, ErrNoEmployerLink) {
 		t.Fatalf("near title matched: %q %v", u, err)
+	}
+	// inhire.app: the tenant is the company slug; its accents are
+	// combining marks.
+	u, how, err = f.Find(ctx, srv.URL+"/board/locked", "MK Soft", "Pessoa Desenvolvedora Sênior - Go")
+	if err != nil || u != "https://mksoft.inhire.app/vagas/9a71f5cf/pessoa-desenvolvedora-senior-go" || how != "inhire board mksoft" {
+		t.Fatalf("inhire: %q %q %v", u, how, err)
 	}
 }
 
