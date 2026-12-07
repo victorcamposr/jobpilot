@@ -435,3 +435,66 @@ func TestGupy(t *testing.T) {
 		}
 	}
 }
+
+func TestGupyCareers(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{
+		"/acme/":         "gupy-careers.html",
+		"/acme/jobs/101": "gupy-job.html",
+	})
+	g := &GupyCareers{Client: testClient(), Companies: []string{"acme"}, PageURL: srv.URL + "/%s"}
+	jobs, err := g.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the remote job with a technical title is opened and kept.
+	if len(jobs) != 1 || srv.hits.Load() != 2 {
+		t.Fatalf("%d jobs after %d requests, want 1 after 2: %+v", len(jobs), srv.hits.Load(), jobs)
+	}
+	j := jobs[0]
+	if j.Source != "gupy" || j.ExternalID != "101" || j.Company != "Acme Pagamentos" || !j.Remote || !j.LocalCompany ||
+		j.ApplyURL != "https://acme.gupy.io/jobs/101" || j.PostedAt.IsZero() ||
+		!strings.Contains(j.Description, "Golang e PostgreSQL") || !strings.Contains(j.Description, "Construir APIs") ||
+		!slices.Equal(j.Countries, []string{"Brazil"}) {
+		t.Errorf("job: %+v", j)
+	}
+}
+
+func TestInhireDetails(t *testing.T) {
+	srv := newFixtureServer(t, map[string]string{
+		"/job-posts/public/pages":                       "inhire-list.json",
+		"/job-posts/public/pages/j1/careerPage/default": "inhire-job.json",
+	})
+	s := &Inhire{Client: testClient(), Companies: []string{"acme"}, BaseURL: srv.URL, Details: true}
+	jobs, err := s.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 {
+		t.Fatalf("%d jobs, want 1: %+v", len(jobs), jobs)
+	}
+	j := jobs[0]
+	if j.ExternalID != "acme/j1" || !j.Remote || !j.LocalCompany || j.Contract != ContractPJ ||
+		!strings.Contains(j.Description, "Golang") || !slices.Equal(j.Countries, []string{"Brazil"}) || j.PostedAt.IsZero() {
+		t.Errorf("job: %+v", j)
+	}
+	// Without Details every job comes back, titles only.
+	srv.hits.Store(0)
+	s.Details = false
+	if jobs, err := s.Fetch(context.Background()); err != nil || len(jobs) != 3 || srv.hits.Load() != 1 {
+		t.Fatalf("plain: %d jobs, %d requests, %v", len(jobs), srv.hits.Load(), err)
+	}
+}
+
+func TestTechTitle(t *testing.T) {
+	for title, want := range map[string]bool{
+		"Pessoa Desenvolvedora Back-end Pleno": true,
+		"SOFTWARE ENGINEER III":                true,
+		"Engenheira de Dados":                  true,
+		"Analista de Vendas":                   false,
+		"Consultora de Cobrança Júnior":        false,
+	} {
+		if got := TechTitle(title); got != want {
+			t.Errorf("TechTitle(%q) = %v, want %v", title, got, want)
+		}
+	}
+}

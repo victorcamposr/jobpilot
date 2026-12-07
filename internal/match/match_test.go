@@ -261,6 +261,8 @@ func TestEvaluateRejects(t *testing.T) {
 		{"no go", func(j *source.Job) { j.Title = "Python Developer"; j.Description = "Django" }, "no Go"},
 		{"region", func(j *source.Job) { j.Countries = []string{"United States"} }, "region: United States"},
 		{"level", func(j *source.Job) { j.Title = "Staff Go Developer" }, "level: staff"},
+		{"pcd", func(j *source.Job) { j.Title = "Go Developer (Afirmativa para Pessoas com Deficiência)" }, "reserved for people with disabilities"},
+		{"pcd short", func(j *source.Job) { j.Title = "Vaga exclusiva PcD - Go Developer" }, "reserved for people with disabilities"},
 	}
 	for _, tc := range cases {
 		j := base

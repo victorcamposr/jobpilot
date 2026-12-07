@@ -1,0 +1,5 @@
+{"tenantName":"Acme","jobsPage":[
+{"jobId":"j1","careerPageId":"default","displayName":"Pessoa Desenvolvedora Backend Go","status":"published","workplaceType":"Remote","location":""},
+{"jobId":"j2","careerPageId":"default","displayName":"Coordenador de Monitoramento","status":"published","workplaceType":"Remote","location":"Barueri, SP, BR"},
+{"jobId":"j3","careerPageId":"default","displayName":"Software Engineer","status":"published","workplaceType":"On-site","location":"Barueri, SP, BR"}
+]}

@@ -111,6 +111,11 @@ func JobLevels(j source.Job) []Level {
 	return out
 }
 
+// reservedRe finds a title that reserves the opening for people with
+// disabilities ("Vaga exclusiva PcD", "Afirmativa para Pessoas com
+// Deficiência"). The applicant is not in that group, so these jobs fail.
+var reservedRe = regexp.MustCompile(`(?i)\bpcds?\b|pessoas? com defici|\bdeficientes?\b|people with disabilit|persons? with disabilit|personas? con discapacidad`)
+
 // levelOK accepts a job when one of its levels is in allowed. Internships
 // and staff, principal, lead and manager roles are always rejected, by title
 // or when every level tag says so.

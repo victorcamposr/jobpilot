@@ -69,6 +69,13 @@ var (
 	remoteTextRe = regexp.MustCompile(`(?i)(100\s*%\s*(remoto|remote)|totalmente remot[oa]|fully remote|remote[- ]first|trabalho remoto|modelo de trabalho:?\s*remoto|modalidade:?\s*remot[oa]|work from anywhere)`)
 )
 
+// techTitleRe finds a software job title in English, Portuguese or Spanish.
+var techTitleRe = regexp.MustCompile(`(?i)\b(desenvolvedor[a]?|desarrollador[a]?|developer|dev|engineer|engenheir[oa]|ingenier[oa]|software|back[- ]?end|full[- ]?stack|programador[a]?|golang|go|sre|devops|platform|plataforma|sistemas|systems|tech lead|cloud)\b`)
+
+// TechTitle reports whether a job title looks like a software job. Career
+// page sources use it to skip opening the page of every other job.
+func TechTitle(title string) bool { return techTitleRe.MatchString(title) }
+
 // DetectRemote decides whether a posting is remote from its short fields
 // (location, title, workplace) and, when those say nothing, from strong
 // phrases in the description.

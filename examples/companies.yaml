@@ -37,3 +37,12 @@ workable:
   - azumo
   - workstate
   - pearltalent
+# inhire.app tenants (<tenant>.inhire.app) and Gupy career pages
+# (<company>.gupy.io). Both list jobs without a sign-in; jobpilot opens only
+# the remote jobs with a technical title.
+inhire:
+  - dock
+  - olist
+gupy:
+  - creditas
+  - clicksign

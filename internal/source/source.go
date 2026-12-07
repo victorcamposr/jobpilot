@@ -68,6 +68,8 @@ type Companies struct {
 	Lever      []string `yaml:"lever"`
 	Ashby      []string `yaml:"ashby"`
 	Workable   []string `yaml:"workable"`
+	Inhire     []string `yaml:"inhire"` // tenants of <tenant>.inhire.app
+	Gupy       []string `yaml:"gupy"`   // career pages <company>.gupy.io
 }
 
 // LoadCompanies reads companies.yaml. A missing file is an empty list.
@@ -110,6 +112,8 @@ func All(cfg Config) []Source {
 		&Lever{Client: c, Companies: cfg.Companies.Lever},
 		&Ashby{Client: c, Companies: cfg.Companies.Ashby},
 		&Workable{Client: c, Companies: cfg.Companies.Workable},
+		&Inhire{Client: c, Companies: cfg.Companies.Inhire, Details: true},
+		&GupyCareers{Client: c, Companies: cfg.Companies.Gupy},
 		&BackendBR{Client: c, Token: cfg.GitHubToken},
 		&Himalayas{Client: c},
 		&RemoteOK{Client: c},
