@@ -624,3 +624,22 @@ func TestGupyQuestions(t *testing.T) {
 		}
 	}
 }
+
+func TestContractType(t *testing.T) {
+	opts := []string{"CLT", "PJ - Pessoa Jurídica"}
+	for _, c := range []struct{ job, want string }{{"pj", "PJ - Pessoa Jurídica"}, {"clt", "CLT"}, {"", ""}} {
+		r := newResolver(t, Job{Company: "Acme", Title: "Go Developer", Contract: c.job})
+		a, ok, err := r.Resolve(context.Background(), Field{Label: "Tipo de contrato *", Kind: KindRadio, Options: opts, Required: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := c.want
+		if want == "" {
+			// No contract on the job: the first one of answers.yaml.
+			want = map[string]string{"clt": "CLT", "pj": "PJ - Pessoa Jurídica"}[strings.ToLower(r.Answers.Contracts[0])]
+		}
+		if !ok || a.Value != want {
+			t.Errorf("job contract %q: got %q (%s, ok %v), want %q", c.job, a.Value, a.Source, ok, want)
+		}
+	}
+}

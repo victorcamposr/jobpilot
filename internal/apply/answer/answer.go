@@ -13,6 +13,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -172,7 +173,7 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 		return Answer{}, false, nil
 	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
-		r.file, r.custom, r.policy, r.identity, r.employer, r.salary, r.years, r.experience,
+		r.file, r.custom, r.policy, r.identity, r.employer, r.salary, r.contractType, r.years, r.experience,
 		r.notice, r.authorization, r.remote, r.english, r.portuguese, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
@@ -480,6 +481,49 @@ var (
 	}
 	yearsGenericQ = regexp.MustCompile(`^(?:how many )?years of (?:professional |relevant |total |work |overall )?(?:work )?experience(?: do you have)?(?: in total)?\??$|^(?:quantos )?anos de experiencia(?: profissional)?(?: voce (?:tem|possui))?\??$|^tempo (?:total )?de experiencia(?: profissional)?\??$|^quantos anos de experiencia (?:profissional )?voce (?:tem|possui)\??$|^total years of experience$`)
 )
+
+// contractTypeQ asks which contract the candidate wants ("Tipo de contrato":
+// CLT / PJ).
+var contractTypeQ = regexp.MustCompile(`\b(tipo|regime|modelo|forma|modalidade) de (contrato|contratacao|vinculo)\b|\bcontract type\b|\btype of contract\b|\bpreferred contract\b`)
+
+// contractType picks, among the options, the job's own contract when the
+// candidate accepts it, else the first contract of answers.yaml offered.
+func (r *Resolver) contractType(f Field, q string, _ Lang) (Answer, bool) {
+	if !(f.Kind.Choice() || f.Kind == KindCombobox) || len(f.Options) == 0 || !contractTypeQ.MatchString(q) {
+		return Answer{}, false
+	}
+	want := []string{}
+	if c := strings.ToLower(r.Job.Contract); c != "" && slices.ContainsFunc(r.Answers.Contracts, func(x string) bool { return strings.EqualFold(x, c) }) {
+		want = append(want, c)
+	}
+	want = append(want, r.Answers.Contracts...)
+	for _, c := range want {
+		for _, o := range f.Options {
+			if contractOption(o, c) {
+				return Answer{Value: o, Source: "contracts (" + strings.ToLower(c) + ")"}, true
+			}
+		}
+	}
+	return Answer{}, false
+}
+
+var (
+	cltOption = regexp.MustCompile(`\bclt\b|carteira assinada`)
+	pjOption  = regexp.MustCompile(`\bpj\b|pessoa juridica|contractor`)
+)
+
+// contractOption reports whether an option names the contract ("CLT",
+// "PJ - Pessoa Jurídica").
+func contractOption(option, contract string) bool {
+	o := Fold(option)
+	switch strings.ToLower(contract) {
+	case "clt":
+		return cltOption.MatchString(o)
+	case "pj":
+		return pjOption.MatchString(o)
+	}
+	return false
+}
 
 func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 	if r.Profile == nil || r.Answers == nil {
