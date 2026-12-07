@@ -160,31 +160,39 @@ func (s *Search) Fetch(ctx context.Context) ([]source.Job, error) {
 	var jobs []source.Job
 	seen := map[string]bool{}
 	var errs []error
-	for _, q := range s.Settings.Queries {
-		st, got, err := s.query(ctx, page, q, seen)
-		s.Stats = append(s.Stats, st)
-		jobs = append(jobs, got...)
-		var ce *ChallengeError
-		if errors.As(err, &ce) || ctx.Err() != nil {
-			return jobs, err
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%q: %w", q, err))
+	places := s.Settings.Places()
+	for i, pl := range places {
+		at := s.Settings.At(pl)
+		for _, q := range s.Settings.Queries {
+			label := q
+			if i > 0 {
+				label = q + " @ " + pl.Location
+			}
+			st, got, err := s.query(ctx, page, at, q, label, seen)
+			s.Stats = append(s.Stats, st)
+			jobs = append(jobs, got...)
+			var ce *ChallengeError
+			if errors.As(err, &ce) || ctx.Err() != nil {
+				return jobs, err
+			}
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%q: %w", label, err))
+			}
 		}
 	}
 	return jobs, errors.Join(errs...)
 }
 
-func (s *Search) query(ctx context.Context, page *rod.Page, q string, seen map[string]bool) (QueryStats, []source.Job, error) {
-	st := QueryStats{Query: q}
+func (s *Search) query(ctx context.Context, page *rod.Page, at Settings, q, label string, seen map[string]bool) (QueryStats, []source.Job, error) {
+	st := QueryStats{Query: label}
 	var jobs []source.Job
 	var prevFirst string
 	for pg := 0; pg < s.Settings.MaxPages; pg++ {
 		if err := s.pause(ctx); err != nil {
 			return st, jobs, err
 		}
-		target := SearchURL(s.Settings, q, pg)
-		s.logf("linkedin: %q page %d", q, pg+1)
+		target := SearchURL(at, q, pg)
+		s.logf("linkedin: %q page %d", label, pg+1)
 		if err := open(ctx, page, target); err != nil {
 			return st, jobs, err
 		}

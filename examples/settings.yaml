@@ -53,9 +53,13 @@ gupy:
 # jobpilot browser. Every card opened is a page load: keep it small.
 linkedin:
   enabled: true
-  queries: [golang, go developer, desenvolvedor go, backend go, engenheiro de software go]
+  queries: [golang, go developer, desenvolvedor go, backend go, engenheiro de software go,
+    golang developer, go engineer, backend engineer golang, software engineer golang, desenvolvedor golang]
   geo_id: "106057199" # Brazil
   location: Brazil
+  # Searched with every query after the main location (geo_id is optional).
+  extra_locations:
+    - location: Latin America
   remote_only: true
   posted_within_days: 7
   max_pages: 2 # 25 cards a page
@@ -63,5 +67,5 @@ linkedin:
 
 # jobpilot run: apply to the top best jobs scoring at least min_score.
 run:
-  min_score: 55
+  min_score: 45
   top: 3

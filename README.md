@@ -60,7 +60,7 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 | We Work Remotely | back-end programming RSS feed | link back to the posting |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most four calls a day, enforced from the call log |
 | Gupy | `portal.gupy.io/job-search/term=<term>&workplaceTypes[]=remote` (server-rendered page) | terms in `gupy.terms` of `settings.yaml`; first page per term |
-| LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil, last week) | queries and pages in `settings.yaml` |
+| LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil then Latin America, last week) | queries and pages in `settings.yaml` |
 
 Gupy has no usable public API, but its search page carries the result list in its `__NEXT_DATA__` script, so a plain
 GET reads it (no browser, no sign-in); the apply link is the job page, `https://<company>.gupy.io/jobs/<id>`. When a
@@ -221,7 +221,7 @@ dialog.
 them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.
 
 **`jobpilot run`** fetches every source (or `--source linkedin`), rescores, takes the `top` best jobs scoring at least
-`min_score` (the `run:` block of `settings.yaml`, 3 and 55 by default) that were not applied to, one per company and
+`min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, one per company and
 title, tailors each and applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
 forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
 

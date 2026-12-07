@@ -27,7 +27,7 @@ type runSettings struct {
 }
 
 func loadRunSettings(path string) (runSettings, error) {
-	s := runSettings{MinScore: 55, Top: 3}
+	s := runSettings{MinScore: 45, Top: 3}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -62,7 +62,7 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 	fs := newFlags("run")
 	dry := fs.Bool("dry-run", false, "dry run everywhere: fill the forms, never submit")
 	top := fs.Int("top", 0, "applications in this run (default: run.top of settings.yaml, else 3)")
-	minScore := fs.Int("min-score", -1, "lowest score to apply to (default: run.min_score, else 55)")
+	minScore := fs.Int("min-score", -1, "lowest score to apply to (default: run.min_score, else 45)")
 	only := fs.String("source", "", "fetch and apply only to jobs seen on this source (e.g. linkedin)")
 	noFetch := fs.Bool("no-fetch", false, "skip the fetch and use the stored jobs")
 	noLLM := fs.Bool("no-llm", false, "no LLM: plain tailoring and open text questions left for you")

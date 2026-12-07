@@ -174,6 +174,15 @@ func TestSearchURL(t *testing.T) {
 	if u := SearchURL(s, "golang", 2); !strings.Contains(u, "start=50") {
 		t.Errorf("page 3: %s", u)
 	}
+	// The second pass searches the extra location by name only.
+	places := s.Places()
+	if len(places) != 2 || places[0].GeoID != BrazilGeoID || places[1].Location != "Latin America" {
+		t.Fatalf("places: %+v", places)
+	}
+	u = SearchURL(s.At(places[1]), "golang", 0)
+	if strings.Contains(u, "geoId=") || !strings.Contains(u, "location=Latin+America") || !strings.Contains(u, "f_WT=2") {
+		t.Errorf("Latin America pass: %s", u)
+	}
 }
 
 func TestLoadSettings(t *testing.T) {

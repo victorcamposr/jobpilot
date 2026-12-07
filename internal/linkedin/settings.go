@@ -20,7 +20,20 @@ import (
 const BrazilGeoID = "106057199"
 
 // DefaultQueries are searched when settings.yaml has no linkedin.queries.
-var DefaultQueries = []string{"golang", "go developer", "desenvolvedor go", "backend go", "engenheiro de software go"}
+var DefaultQueries = []string{
+	"golang", "go developer", "desenvolvedor go", "backend go", "engenheiro de software go",
+	"golang developer", "go engineer", "backend engineer golang", "software engineer golang", "desenvolvedor golang",
+}
+
+// Place is one more location searched with every query.
+type Place struct {
+	GeoID    string `yaml:"geo_id"`
+	Location string `yaml:"location"`
+}
+
+// DefaultExtraLocations are searched after the main location: remote jobs
+// open to Latin America.
+var DefaultExtraLocations = []Place{{Location: "Latin America"}}
 
 // Range is an inclusive interval of seconds.
 type Range struct {
@@ -38,6 +51,8 @@ type Settings struct {
 	Location string `yaml:"location"`
 	// RemoteOnly adds the remote workplace filter (f_WT=2).
 	RemoteOnly bool `yaml:"remote_only"`
+	// ExtraLocations are searched with every query after the main one.
+	ExtraLocations []Place `yaml:"extra_locations"`
 	// PostedWithinDays limits results to postings this recent (0: any).
 	PostedWithinDays int `yaml:"posted_within_days"`
 	// MaxPages caps the result pages read per query (25 jobs a page).
@@ -54,6 +69,7 @@ func Defaults() Settings {
 		GeoID:            BrazilGeoID,
 		Location:         "Brazil",
 		RemoteOnly:       true,
+		ExtraLocations:   append([]Place(nil), DefaultExtraLocations...),
 		PostedWithinDays: 7,
 		MaxPages:         2,
 		PageDelayS:       Range{3, 8},
@@ -75,7 +91,23 @@ func (s Settings) Validate() error {
 	if s.PageDelayS.Min < 1 || s.PageDelayS.Max < s.PageDelayS.Min {
 		errs = append(errs, fmt.Errorf("linkedin.page_delay_s: need 1 <= min <= max, got %d..%d", s.PageDelayS.Min, s.PageDelayS.Max))
 	}
+	for i, pl := range s.ExtraLocations {
+		if pl.GeoID == "" && pl.Location == "" {
+			errs = append(errs, fmt.Errorf("linkedin.extra_locations[%d] needs geo_id or location", i))
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// Places returns the main location and the extra ones, in search order.
+func (s Settings) Places() []Place {
+	return append([]Place{{GeoID: s.GeoID, Location: s.Location}}, s.ExtraLocations...)
+}
+
+// At returns the settings with the main location set to pl.
+func (s Settings) At(pl Place) Settings {
+	s.GeoID, s.Location = pl.GeoID, pl.Location
+	return s
 }
 
 // LoadSettings reads the linkedin key of settings.yaml over the defaults. A
