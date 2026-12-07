@@ -32,6 +32,7 @@ live:
   # Careers pages of their own (apply.Sites).
   cloudwalk: false
   jobbol: false
+  inhire: false
 
 # Human pacing.
 pacing:
@@ -75,3 +76,12 @@ linkedin:
 run:
   min_score: 45
   top: 3
+
+# jobpilot report: the day's Markdown report in out/report-YYYY-MM-DD.md.
+report:
+  lang: en # en or pt
+  gaps: 10 # study gaps listed
+
+# jobpilot schedule install: local times of the daily run (then the report).
+schedule:
+  times: ["09:30", "15:30"]

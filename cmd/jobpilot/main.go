@@ -16,6 +16,8 @@
 //	jobpilot secret set|list|delete|generate <site> [--user u]
 //	jobpilot login <site>|--all [--visible|--headless] [-v]
 //	jobpilot unpause <platform>
+//	jobpilot report [--date YYYY-MM-DD]
+//	jobpilot schedule install|remove|status
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
 // answers.yaml, companies.yaml, settings.yaml (optional), jobpilot.db, and
@@ -54,6 +56,8 @@ Usage:
   jobpilot secret generate <site> --user u          store a new random password for an account jobpilot creates
   jobpilot login <site>|--all [-v]                  sign the jobpilot browser in with the stored sign-ins
   jobpilot unpause <platform>                       lift a pause after you solved what stopped the platform
+  jobpilot report [--date YYYY-MM-DD]               the day's report in out/report-<date>.md (report: lang in settings.yaml)
+  jobpilot schedule install|remove|status           run, then report, at the schedule: times (Windows Task Scheduler)
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -103,6 +107,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdLogin(ctx, rest, out)
 	case "unpause":
 		return cmdUnpause(ctx, rest, out)
+	case "report":
+		return cmdReport(ctx, rest, out)
+	case "schedule":
+		return cmdSchedule(ctx, rest, out)
+	case "scheduled":
+		return cmdScheduled(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)

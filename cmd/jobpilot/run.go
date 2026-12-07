@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
+	"github.com/victorcamposr/jobpilot/internal/browser"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/linkedin"
 	"github.com/victorcamposr/jobpilot/internal/llm"
@@ -80,6 +82,22 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	defer e.store.Close()
+	// Two runs never overlap (the schedule and a run by hand).
+	lock, err := browser.AcquireLock(filepath.Join(e.dir, "run.lock"))
+	if err != nil {
+		if errors.Is(err, browser.ErrLocked) {
+			return fmt.Errorf("another jobpilot run is going on (%w)", err)
+		}
+		return err
+	}
+	defer lock.Release()
+	logFile, err := openRunLog(e.dir, time.Now())
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+	out = io.MultiWriter(out, logFile)
+	fmt.Fprintf(out, "== jobpilot run %s %s\n", time.Now().Format(time.RFC3339), strings.Join(args, " "))
 	rs, err := loadRunSettings(settingsPath(e.dir))
 	if err != nil {
 		return err
