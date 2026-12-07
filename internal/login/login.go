@@ -202,7 +202,7 @@ type run struct {
 
 	typedUser, typedPass, typedCode bool
 	reveals, stays, skips, ways     int
-	switches, backs, others         int
+	switches, backs, others, stalls int
 	wrongAccount, hinted            bool
 	lastURL                         string
 }
@@ -215,6 +215,7 @@ type form struct {
 	PasswordValue bool     `json:"passwordValue"`
 	Code          bool     `json:"code"`
 	CodeBoxes     int      `json:"codeBoxes"`
+	HumanCheck    bool     `json:"humanCheck"`
 	Buttons       []button `json:"buttons"`
 }
 
@@ -329,6 +330,11 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 		if !r.loginPage(snap) {
 			return r.verify()
 		}
+		// Still on a sign-in URL with nothing to fill (a chooser page the
+		// site shows after the sign-in): check the session after a while.
+		if r.stalls++; r.stalls >= 4 {
+			return r.verify()
+		}
 	}
 	if r.signedIn(snap) {
 		return Result{Status: StatusSignedIn, Detail: shortURL(snap.URL)}, true
@@ -360,6 +366,13 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 		r.typedPass = true
 		r.env.logf("%s: password sent", r.site.Name)
 		r.submit(f, "password")
+		return Result{}, false
+	case f.Password && r.typedPass && f.HumanCheck && f.PasswordValue:
+		// The form waits for a human check (Turnstile, reCAPTCHA) before
+		// it sends anything.
+		if r.stalls++; r.stalls >= 3 {
+			return Result{Status: StatusNeedsOwner, Detail: "a human check (captcha widget) holds the sign-in form"}, true
+		}
 		return Result{}, false
 	case f.Password && r.typedPass:
 		// Back on the password form after sending it once: a refused

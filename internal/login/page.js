@@ -57,5 +57,8 @@
     b.setAttribute('data-jp-login', 'btn-' + i);
     out.buttons.push({ id: 'btn-' + i, text: t, submit: b.type === 'submit' });
   });
+  // A human check next to the form: Cloudflare Turnstile, reCAPTCHA v2,
+  // hCaptcha (the widget text lives inside its iframe).
+  out.humanCheck = !!document.querySelector('.cf-turnstile, [name="cf-turnstile-response"], iframe[src*="challenges.cloudflare.com"], .g-recaptcha:not([data-size="invisible"]), iframe[src*="hcaptcha.com"], .h-captcha');
   return out;
 }
