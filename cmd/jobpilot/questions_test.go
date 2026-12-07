@@ -18,6 +18,7 @@ func TestSaveQuestions(t *testing.T) {
 	res := apply.Result{Unanswered: []apply.Question{
 		{Label: q, Kind: "radio", Required: true, Options: []string{"Yes", "No"}},
 		{Label: "Optional note", Kind: "text"},
+		{Label: "Resume", Kind: "file", Required: true},
 	}}
 	job := store.JobRecord{ID: 7, Company: "Acme", Title: "Go Developer"}
 	if n, err := saveQuestions(dir, job, res); err != nil || n != 1 {

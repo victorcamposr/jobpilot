@@ -196,6 +196,13 @@ const eaStateJS = `() => {
 	}
 	const errors = Array.from(root.querySelectorAll('[id^="error-message-"], [role="alert"], .artdeco-inline-feedback--error'))
 		.map(txt).filter((t) => t && !/notifica/i.test(t));
+	// The new dialog marks a refused field with aria-invalid; name it by its label.
+	for (const f of root.querySelectorAll('[aria-invalid="true"]')) {
+		const l = (f.id && root.querySelector('label[for="' + CSS.escape(f.id) + '"]')) || null;
+		const name = txt(l) || f.getAttribute('aria-label') || f.getAttribute('name') || 'a field';
+		const why = (f.getAttribute('aria-describedby') || '').split(/\s+/).map((id) => id && document.getElementById(id)).map(txt).filter(Boolean).join(' ');
+		errors.push(name + (why ? ': ' + why : ' (refused)'));
+	}
 	const counter = txt(root.querySelector('[componentkey="sduiA11y_screenStart"]'));
 	const progress = txt(root.querySelector('[role="progressbar"], progress')) || (txt(root).match(/\d+ ?(por cento conclu[ií]do|% complete|percent complete)/i) || [''])[0];
 	const resume = !!root.querySelector('[data-view-name="upload-document-unify"], [data-view-name="preview-document"]');
@@ -309,7 +316,7 @@ func (LinkedIn) advance(ctx context.Context, page *rod.Page, in Input, res *Resu
 	}
 	btn = btn.CancelTimeout()
 	_ = btn.ScrollIntoView()
-	if err := btn.Timeout(8*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+	if err := dialogClick(page, btn); err != nil {
 		return fmt.Errorf("click %s: %w", kind, err)
 	}
 	deadline := time.Now().Add(15 * time.Second)
@@ -333,7 +340,8 @@ func (LinkedIn) advance(ctx context.Context, page *rod.Page, in Input, res *Resu
 			return nil
 		}
 	}
-	return fmt.Errorf("the dialog did not move past %q", st.Counter)
+	_ = saveDialogShot(page, strings.TrimSuffix(in.Screenshot, filepath.Ext(in.Screenshot))+"-stuck.png")
+	return fmt.Errorf("the dialog did not move past %q (screenshot *-stuck.png)", st.Counter)
 }
 
 func sameButtons(a, b []string) bool {
@@ -353,7 +361,7 @@ func (l LinkedIn) submitEasyApply(ctx context.Context, page *rod.Page, in Input,
 		return res, fmt.Errorf("submit button: %w", err)
 	}
 	btn = btn.CancelTimeout()
-	if err := btn.Timeout(8*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+	if err := dialogClick(page, btn); err != nil {
 		return res, fmt.Errorf("click submit: %w", err)
 	}
 	deadline := time.Now().Add(30 * time.Second)
@@ -511,7 +519,7 @@ func chooseResume(ctx context.Context, page *rod.Page, in Input, res *Result) er
 			if err != nil {
 				return err
 			}
-			if err := el.CancelTimeout().Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+			if err := dialogClick(page, el.CancelTimeout()); err != nil {
 				return fmt.Errorf("select resume %s: %w", name, err)
 			}
 		}
@@ -560,7 +568,7 @@ func uploadResume(ctx context.Context, page *rod.Page, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := btn.Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+	if err := dialogClick(page, btn); err != nil {
 		return fmt.Errorf("click upload: %w", err)
 	}
 	if err := set([]string{path}); err != nil {
@@ -599,10 +607,8 @@ func unfollowCompany(page *rod.Page, res *Result) error {
 			return err
 		}
 		el = el.CancelTimeout()
-		if err := el.Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
-			if _, err := el.Eval(`function() { this.click(); }`); err != nil {
-				return err
-			}
+		if err := dialogClick(page, el); err != nil {
+			return err
 		}
 		res.Filled = append(res.Filled, Filled{Label: "Follow the company", Value: "unchecked", Source: "policy"})
 	case "unchecked":
@@ -662,9 +668,7 @@ func discardEasyApply(ctx context.Context, page *rod.Page) error {
 		}`)
 		if err == nil && r.Value.Bool() {
 			if el, err := page.Timeout(3 * time.Second).Element(`[data-jp-discard="1"]`); err == nil {
-				if err := el.CancelTimeout().Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
-					_, _ = el.Eval(`function() { this.click(); }`)
-				}
+				_ = dialogClick(page, el.CancelTimeout())
 			}
 			_ = guard.Sleep(ctx, time.Second)
 			return nil
@@ -697,14 +701,31 @@ func closeDialogs(page *rod.Page) error {
 	}
 	el = el.CancelTimeout()
 	defer el.Timeout(2 * time.Second).Eval(`function() { this.removeAttribute('data-jp-close'); }`)
-	if err := el.Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
-		_, err = el.Eval(`function() { this.click(); }`)
-		return err
-	}
-	return nil
+	return dialogClick(page, el)
 }
 
 // challengedPage records a challenge seen outside the hosted-form flow.
 func challengedPage(page *rod.Page, in Input, res Result, ch *guard.Challenge) (Result, error) {
 	return common{name: res.Adapter}.challenged(page, in, res, ch)
+}
+
+// dialogClick clicks an element of the Easy Apply dialog with a real mouse
+// event at its centre. rod's Click first waits until its hit test finds the
+// element, and inside LinkedIn's modal dialog that wait timed out on the
+// next and upload buttons (live run, Dec 2026). A real mouse event keeps the
+// user activation the file chooser needs; a script click is the last resort.
+func dialogClick(page *rod.Page, el *rod.Element) error {
+	_ = el.Timeout(3 * time.Second).ScrollIntoView()
+	if shape, err := el.Timeout(3 * time.Second).Shape(); err == nil {
+		if box := shape.Box(); box != nil && box.Width > 0 && box.Height > 0 {
+			pt := proto.Point{X: box.X + box.Width/2, Y: box.Y + box.Height/2}
+			if err := page.Mouse.MoveTo(pt); err == nil {
+				if err := page.Mouse.Click(proto.InputMouseButtonLeft, 1); err == nil {
+					return nil
+				}
+			}
+		}
+	}
+	_, err := el.Timeout(3 * time.Second).Eval(`function() { this.click(); }`)
+	return err
 }

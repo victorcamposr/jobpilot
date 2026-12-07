@@ -134,11 +134,14 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 			return ctx.Err()
 		}
 		if !tailored(e.dir, row.id) {
-			if _, err := tailorJob(ctx, e, row.id, opts, model, bin, binErr); err != nil {
+			line, err := tailorJob(ctx, e, row.id, opts, model, bin, binErr)
+			if err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
 				fmt.Fprintf(out, "job %d: tailoring failed (%v); applying with the default resume\n", row.id, err)
+			} else {
+				fmt.Fprintln(out, line)
 			}
 		}
 		res, err := ap.Apply(ctx, row.id)
@@ -254,8 +257,13 @@ func hostOf(raw string) string {
 
 // tailored reports whether out/<id> already holds a tailored resume.
 func tailored(dir string, id int64) bool {
-	_, err := os.Stat(filepath.Join(dir, "out", itoa(id), "resume.pdf"))
-	return err == nil
+	// tailor writes First-Last-CV-company.pdf; resume.pdf is a hand-made one.
+	for _, pattern := range []string{"resume.pdf", "*-CV-*.pdf"} {
+		if m, _ := filepath.Glob(filepath.Join(dir, "out", itoa(id), pattern)); len(m) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func runTailorOptions(e *env, noLLM bool) (resume.Options, string, error) {

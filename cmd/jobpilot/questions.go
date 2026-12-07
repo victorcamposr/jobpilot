@@ -11,6 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
+	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
@@ -58,7 +59,8 @@ func saveQuestions(dir string, job store.JobRecord, res apply.Result) (int, erro
 	ref := job.Company + ": " + job.Title + " (#" + itoa(job.ID) + ")"
 	n := 0
 	for _, q := range res.Unanswered {
-		if !q.Required || strings.TrimSpace(q.Label) == "" {
+		// A file field (resume) is not something answers.yaml can answer.
+		if !q.Required || q.Kind == answer.KindFile || strings.TrimSpace(q.Label) == "" {
 			continue
 		}
 		m := questionMatch(q.Label)
