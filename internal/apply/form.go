@@ -537,14 +537,17 @@ func (fl *filler) clickOption(f formField, value string) error {
 	if err != nil {
 		return err
 	}
-	_ = el.ScrollIntoView()
-	if vis, _ := el.Visible(); vis {
-		if err := el.Click(proto.InputMouseButtonLeft, 1); err == nil {
+	// The lookup timeout would also cancel the click and its fallback.
+	el = el.CancelTimeout()
+	_ = el.Timeout(3 * time.Second).ScrollIntoView()
+	if vis, _ := el.Timeout(3 * time.Second).Visible(); vis {
+		if err := el.Timeout(4*time.Second).Click(proto.InputMouseButtonLeft, 1); err == nil {
 			return nil
 		}
 	}
-	// Styled controls hide the native input: click it from script.
-	_, err = el.Eval(`function() { this.click(); }`)
+	// Styled controls hide the native input (or cover it with a pill):
+	// click it from script.
+	_, err = el.Timeout(3 * time.Second).Eval(`function() { this.click(); }`)
 	return err
 }
 
