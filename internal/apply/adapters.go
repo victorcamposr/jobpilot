@@ -316,6 +316,12 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 	if err := btn.Click(proto.InputMouseButtonLeft, 1); err != nil {
 		return res, fmt.Errorf("click submit: %w", err)
 	}
+	return c.awaitConfirmation(ctx, page, in, res, clicked)
+}
+
+// awaitConfirmation watches the page after the final click for a
+// confirmation, a challenge, a blocked state or an e-mailed code.
+func (c common) awaitConfirmation(ctx context.Context, page *rod.Page, in Input, res Result, clicked time.Time) (Result, error) {
 	deadline := time.Now().Add(30 * time.Second)
 	codeTyped := false
 	for time.Now().Before(deadline) {
