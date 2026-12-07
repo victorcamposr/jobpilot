@@ -76,6 +76,8 @@ type gupyPage struct {
 	Text    string   `json:"text"`
 	Buttons []string `json:"buttons"`
 	Fields  int      `json:"fields"`
+	// Dialog are the buttons of the dialogs open over the page.
+	Dialog []string `json:"dialog"`
 }
 
 type gupyStep int
@@ -91,6 +93,10 @@ const (
 	gupyIntro
 	gupyTest
 	gupyForm
+	// gupyFinish: a dialog offers the final button (after the questions,
+	// "Apresente-se!" with an optional cover note and "Finalizar
+	// candidatura").
+	gupyFinish
 )
 
 var (
@@ -117,14 +123,15 @@ func gupyState(p gupyPage, submitted bool) gupyStep {
 		return gupySignIn
 	}
 	text := p.Heading + "\n" + p.Text
-	has := func(re *regexp.Regexp) bool {
-		for _, b := range p.Buttons {
+	in := func(list []string, re *regexp.Regexp) bool {
+		for _, b := range list {
 			if re.MatchString(strings.TrimSpace(b)) {
 				return true
 			}
 		}
 		return false
 	}
+	has := func(re *regexp.Regexp) bool { return in(p.Buttons, re) }
 	switch {
 	case submitted && (gupyDoneText.MatchString(text) || confirmed(text)):
 		return gupyDone
@@ -134,6 +141,8 @@ func gupyState(p gupyPage, submitted bool) gupyStep {
 		return gupyClosed
 	case gupyResumeText.MatchString(text) && has(gupyResumeBtn):
 		return gupyResume
+	case in(p.Dialog, gupyFinalBtn):
+		return gupyFinish
 	case has(gupyTestBtn) && p.Fields == 0:
 		return gupyTest
 	case has(gupyIntroBtn) && p.Fields == 0:
@@ -167,7 +176,11 @@ const gupyPageJS = `() => {
   const fields = [...main.querySelectorAll('input:not([type="hidden"]), textarea, select')]
     .filter((e) => !e.closest('[role="dialog"]') && (vis(e) || (['radio', 'checkbox', 'file'].includes(e.type) && vis(e.parentElement))))
     .length;
-  return { url: location.href, heading: clean(h1 && h1.innerText), text: (main.innerText || '').slice(0, 6000), buttons, fields };
+  const dialog = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]')]
+    .filter((b) => vis(b) && !b.disabled)
+    .map((b) => clean(b.innerText || b.getAttribute('aria-label')))
+    .filter((t) => t && t.length < 60);
+  return { url: location.href, heading: clean(h1 && h1.innerText), text: (main.innerText || '').slice(0, 6000), buttons, fields, dialog };
 }`
 
 // gupyDismissJS closes what Gupy lays over the page: the news prompt, the
@@ -202,9 +215,31 @@ func readGupy(page *rod.Page) (gupyPage, error) {
 	return p, err
 }
 
-// clickGupy clicks the visible button in main whose text matches.
-func clickGupy(ctx context.Context, page *rod.Page, re *regexp.Regexp) error {
-	if !markButton(page, "main", re, "gupy") {
+// markDialogJS marks the visible button of an open dialog whose text
+// matches the pattern with data-jp-gupy.
+const markDialogJS = `(pattern) => {
+  document.querySelectorAll('[data-jp-gupy]').forEach((b) => b.removeAttribute('data-jp-gupy'));
+  const re = new RegExp(pattern, 'i');
+  const b = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]')].find((b) => {
+    const r = b.getBoundingClientRect();
+    return re.test((b.innerText || '').replace(/\s+/g, ' ').trim()) && !b.disabled && r.width > 0 && r.height > 0;
+  });
+  if (!b) return false;
+  b.setAttribute('data-jp-gupy', '1');
+  return true;
+}`
+
+// clickGupy clicks the visible button in main whose text matches (in an
+// open dialog with inDialog).
+func clickGupy(ctx context.Context, page *rod.Page, re *regexp.Regexp, inDialog ...bool) error {
+	marked := false
+	if len(inDialog) > 0 && inDialog[0] {
+		r, err := page.Timeout(5*time.Second).Eval(markDialogJS, goPattern(re))
+		marked = err == nil && r.Value.Bool()
+	} else {
+		marked = markButton(page, "main", re, "gupy")
+	}
+	if !marked {
 		return fmt.Errorf("no %q button", goPattern(re))
 	}
 	btn, err := page.Context(ctx).Timeout(5 * time.Second).Element(`[data-jp-gupy]`)
@@ -328,6 +363,24 @@ func (g Gupy) Apply(ctx context.Context, page *rod.Page, in Input) (Result, erro
 			if err := clickGupy(ctx, page, gupyIntroBtn); err != nil {
 				return res, err
 			}
+		case gupyFinish:
+			if err := saveScreenshot(page, in.Screenshot); err != nil {
+				return res, err
+			}
+			res.Screenshot = in.Screenshot
+			if in.DryRun {
+				res.Status, res.Note = StatusDryRunOK, "dry run stopped before the final button"
+				return res, nil
+			}
+			if err := in.pacerOrNone().Field(ctx); err != nil {
+				return res, err
+			}
+			// The optional cover note ("Personalizar candidatura") is
+			// skipped.
+			if err := clickGupy(ctx, page, gupyFinalBtn, true); err != nil {
+				return res, err
+			}
+			submitted = true
 		case gupyTest:
 			shot(base + "-test.png")
 			return stop(StatusNeedsOwner, "Gupy asks for a test ("+p.Heading+"); take it on the site")

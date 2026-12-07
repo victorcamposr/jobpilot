@@ -51,6 +51,8 @@ func TestGupyState(t *testing.T) {
 		{"questions intro", gupyPage{URL: app, Heading: "Perguntas criadas pela empresa", Text: "Atenção: as respostas não poderão ser editadas depois.", Buttons: []string{"Responder agora"}}, false, gupyIntro},
 		{"questions", gupyPage{URL: app, Heading: "Perguntas criadas pela empresa Initech", Fields: 3, Buttons: []string{"Salvar e continuar"}}, false, gupyForm},
 		{"final", gupyPage{URL: app, Heading: "Revise sua candidatura", Buttons: []string{"Finalizar candidatura"}}, false, gupyForm},
+		{"finish dialog", gupyPage{URL: app, Heading: "Perguntas criadas pela empresa Initech", Fields: 3, Buttons: []string{"Salvar e continuar"},
+			Dialog: []string{"Personalizar candidatura", "Finalizar candidatura"}}, false, gupyFinish},
 		{"test", gupyPage{URL: app, Heading: "Teste de lógica", Buttons: []string{"Iniciar teste"}}, false, gupyTest},
 		{"done", gupyPage{URL: app, Heading: "Candidatura finalizada!", Text: "Parabéns, sua candidatura foi enviada."}, true, gupyDone},
 		{"applied before", gupyPage{URL: "https://initech.gupy.io/jobs/1", Text: "Você já se candidatou para esta vaga."}, false, gupyApplied},
