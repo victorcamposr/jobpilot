@@ -57,9 +57,11 @@ linkedin:
     golang developer, go engineer, backend engineer golang, software engineer golang, desenvolvedor golang]
   geo_id: "106057199" # Brazil
   location: Brazil
-  # Searched with every query after the main location (geo_id is optional).
+  # Searched with every query after the main location. LinkedIn ignores a
+  # location name without its geo_id (read it from the search's location box).
   extra_locations:
-    - location: Latin America
+    - geo_id: "91000011" # Latin America
+      location: Latin America
   remote_only: true
   posted_within_days: 7
   max_pages: 2 # 25 cards a page

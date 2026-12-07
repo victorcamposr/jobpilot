@@ -19,6 +19,11 @@ import (
 // BrazilGeoID is LinkedIn's location id for Brazil.
 const BrazilGeoID = "106057199"
 
+// LatinAmericaGeoID is LinkedIn's region "Latin America" (América Latina),
+// read from the location typeahead of the job search. A location name
+// without its geoId is ignored by the search.
+const LatinAmericaGeoID = "91000011"
+
 // DefaultQueries are searched when settings.yaml has no linkedin.queries.
 var DefaultQueries = []string{
 	"golang", "go developer", "desenvolvedor go", "backend go", "engenheiro de software go",
@@ -33,7 +38,7 @@ type Place struct {
 
 // DefaultExtraLocations are searched after the main location: remote jobs
 // open to Latin America.
-var DefaultExtraLocations = []Place{{Location: "Latin America"}}
+var DefaultExtraLocations = []Place{{GeoID: LatinAmericaGeoID, Location: "Latin America"}}
 
 // Range is an inclusive interval of seconds.
 type Range struct {
