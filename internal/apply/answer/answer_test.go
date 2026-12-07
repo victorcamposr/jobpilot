@@ -219,6 +219,7 @@ func TestResolve(t *testing.T) {
 		{"Send me future job opportunities", KindCheckbox, nil, "", "-"},
 		{"Do you agree to allow Acme to contact you about job opportunities for up to 2 years? Recruiting Privacy Policy", KindCheckbox, []string{"I agree"}, "I agree", "-"},
 		{"Interview Recording Consent", KindRadio, []string{"Yes, I consent to be recorded", "Opt out of recording"}, "", "Yes, I consent to be recorded"},
+		{"The interview may be recorded in various formats, including audio, video, and/or transcript, and reviewed by the hiring team for internal evaluation purposes only.", KindRadio, []string{"I understand and provide consent.", "I do not consent to a recorded interview."}, "", "I understand and provide consent."},
 		{"Consentimento D&I: autorizo o tratamento dos meus dados para fins de diversidade*", KindRadio, []string{"Sim, autorizo", "Não autorizo"}, "", "Sim, autorizo"},
 		{"Li e concordo com os Termos de Uso e a Política de Privacidade (LGPD)", KindCheckbox, nil, "", "checked"},
 		{"Quero receber novidades e vagas por e-mail", KindCheckbox, nil, "", "-"},
