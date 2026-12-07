@@ -84,6 +84,9 @@ var Sites = []Site{
 			Submit:   "form:has(#email) button[type='submit']",
 		},
 		Ready: "form #email",
+		// Some companies add a "2. Diversidade" tab, opened by "Avançar";
+		// the submit button ("Continuar inscrição") sits on it.
+		Next: regexp.MustCompile(`(?i)^\s*avan[cç]ar\s*$`),
 		Dropdowns: []Dropdown{
 			{Box: "#country", Ask: "País"},
 			// Brazil turns the city text box into a list of its cities.
