@@ -13,6 +13,7 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 
+	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 )
 
@@ -289,7 +290,13 @@ func (c common) challenged(page *rod.Page, in Input, res Result, ch *guard.Chall
 	return res, fmt.Errorf("%w: %s", ErrChallenge, ch.Reason)
 }
 
-var confirmText = regexp.MustCompile(`(?i)(thank you for (applying|your (application|interest))|application (has been )?(received|submitted|sent)|we('ve| have) received your application|obrigad[oa] (por|pela) (se candidatar|sua candidatura|candidatura)|candidatura (foi )?(enviada|recebida|realizada)|recebemos sua candidatura)`)
+var confirmText = regexp.MustCompile(`(?i)(thank you for (applying|your (application|interest))|application (has been )?(received|submitted|sent)|we('ve| have) received your application|obrigad[oa] (por|pela) (se candidatar|sua candidatura|candidatura)|candidatura (foi )?(enviada|recebida|realizada)|recebemos sua candidatura|inscricao (feita|realizada|enviada) com sucesso|voce se inscreveu na vaga)`)
+
+// confirmed reports a confirmation in the page text, also once folded
+// (accents dropped: inhire.app writes them as combining marks).
+func confirmed(text string) bool {
+	return confirmText.MatchString(text) || confirmText.MatchString(answer.Fold(text))
+}
 
 // submit clicks the submit button and looks for a confirmation. It runs only
 // when the adapter is live and the command was not a dry run.
@@ -322,7 +329,7 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 		if ch, ok := guard.DetectChallenge(s); ok {
 			return c.challenged(page, in, res, &ch)
 		}
-		if confirmText.MatchString(s.Text) || confirmText.MatchString(s.Title) {
+		if confirmed(s.Text) || confirmed(s.Title) {
 			_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-submitted.png")
 			res.Status = StatusSubmitted
 			return res, nil

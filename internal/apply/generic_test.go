@@ -22,12 +22,27 @@ func TestGenericMatch(t *testing.T) {
 	for raw, want := range map[string]string{
 		"https://lp.cloudwalk.io/jobs/backend-engineer-x?src=Linkedin": "cloudwalk",
 		"https://www.jobbol.com.br/vaga/1-x?cidade=2":                  "jobbol",
+		"https://acme.inhire.app/vagas/0f1e2d3c/x?source=linkedin":     "inhire",
+		"https://inhire.app.example.com/vagas/1":                       "",
 		"https://example.com/jobs/1":                                   "",
 	} {
 		ad, ok := For(raw)
 		if (want == "") != !ok || (ok && ad.Name() != want) {
 			t.Errorf("%s: got %v %v, want %q", raw, ad, ok, want)
 		}
+	}
+}
+
+func TestDropdownTexts(t *testing.T) {
+	opts := dropdownTexts([]string{"Brasil (BR)", "Campinas do Piauí - PI", "Campinas - SP"})
+	if opts[0] != "Brasil" || opts[2] != "Campinas, SP" {
+		t.Fatalf("texts: %q", opts)
+	}
+	if i := pickSuggestion("Brasil", opts); i != 0 {
+		t.Errorf("country: %d", i)
+	}
+	if i := pickSuggestion("Campinas, SP, Brasil", opts); i != 2 {
+		t.Errorf("city: %d", i)
 	}
 }
 
@@ -70,5 +85,36 @@ func TestGenericSteps(t *testing.T) {
 	}
 	if el, err := page.Element("[data-jp-submit]"); err != nil || el.MustText() != "Submit application" {
 		t.Errorf("submit button not marked: %v", err)
+	}
+}
+
+func TestMaskedHolds(t *testing.T) {
+	for _, c := range []struct {
+		got, typed string
+		want       bool
+	}{
+		{"R$ 9.000,00", "9000", true},
+		{"+55 19 90000-0000", "19 90000-0000", true},
+		{"(19) 90000-0000", "19900000000", true},
+		{"R$ 1.500.018.000,00", "R$ 15.000 a R$ 18.000 (PJ)", false},
+		{"", "9000", false},
+		{"Campinas", "Campinas", false},
+	} {
+		if got := maskedHolds(c.got, c.typed); got != c.want {
+			t.Errorf("maskedHolds(%q, %q) = %v", c.got, c.typed, got)
+		}
+	}
+}
+
+func TestConfirmed(t *testing.T) {
+	for text, want := range map[string]bool{
+		"Inscrição feita com sucesso! Você se inscreveu na vaga X.": true,
+		"Inscrição feita com sucesso!":                                 true,
+		"Thank you for applying!":                                      true,
+		"Candidatar-se para a vaga":                                    false,
+	} {
+		if got := confirmed(text); got != want {
+			t.Errorf("confirmed(%q) = %v", text, got)
+		}
 	}
 }

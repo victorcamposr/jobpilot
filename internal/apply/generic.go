@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 
+	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 )
 
@@ -35,6 +37,21 @@ type Site struct {
 	// Blocked reports a page state that needs the owner after submit
 	// (an account that already exists).
 	Blocked func(text string) (string, bool)
+	// Dropdowns are list pickers that are not a <select>, filled in this
+	// order before the first step (a later one may appear only once the
+	// one before it is picked).
+	Dropdowns []Dropdown
+}
+
+// Dropdown is a list picker built from divs (react-dropdown-select): a box
+// that opens a list with a search input and option buttons.
+type Dropdown struct {
+	// Box is the control's container; its label is label[for=<Box id>].
+	Box string
+	// Ask is the question given to the resolver, when the page's label
+	// says less than the field means ("País de origem" next to the city is
+	// the country of residence).
+	Ask string
 }
 
 // Sites are the careers pages the Generic adapter knows.
@@ -53,6 +70,25 @@ var Sites = []Site{
 		Ready:  "#apply-form #full-name",
 		Next:   regexp.MustCompile(`(?i)^\s*(next|pr[oó]ximo|continuar|continue)\b`),
 		Submit: regexp.MustCompile(`(?i)^\s*(submit|send|apply|enviar|candidatar)`),
+	},
+	{
+		Name:  "inhire",
+		Hosts: []string{".inhire.app"},
+		Spec: FormSpec{
+			Root: "form:has(#email)",
+			// The list pickers hold hidden inputs of their own; Dropdowns
+			// fill them.
+			Ignore:   []string{"[aria-hidden='true']", "[data-jp-done]", "[aria-label='Dropdown select']"},
+			Box:      "form div[display='flex'], form > div",
+			BoxLabel: "label, span",
+			Submit:   "form:has(#email) button[type='submit']",
+		},
+		Ready: "form #email",
+		Dropdowns: []Dropdown{
+			{Box: "#country", Ask: "País"},
+			// Brazil turns the city text box into a list of its cities.
+			{Box: "#districtBr", Ask: "Cidade"},
+		},
 	},
 	{
 		Name:  "jobbol",
@@ -114,7 +150,8 @@ func (g Generic) Name() string { return g.Site.Name }
 func (g Generic) Match(raw string) bool {
 	h := host(raw)
 	for _, s := range g.Site.Hosts {
-		if h == s {
+		// ".inhire.app" matches every company's subdomain.
+		if h == s || (strings.HasPrefix(s, ".") && strings.HasSuffix(h, s)) {
 			return true
 		}
 	}
@@ -195,6 +232,15 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 		_ = guard.Sleep(ctx, time.Second)
 	}
 
+	if len(s.Dropdowns) > 0 {
+		fl := newFiller(page, in, &res)
+		for _, d := range s.Dropdowns {
+			if err := fl.dropdown(ctx, d); err != nil {
+				return res, err
+			}
+		}
+	}
+
 	for step := 0; ; step++ {
 		st := spec
 		st.AllowEmpty = step > 0
@@ -246,6 +292,11 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 	res.Screenshot = in.Screenshot
 	saveFormHTML(page, spec.Root, in.Screenshot)
 	missing := requiredMissing(res)
+	if len(missing) == 0 && !submitEnabled(page, spec.Submit) {
+		res.Status = StatusNeedsInput
+		res.Note = "the submit button stays disabled; the page shows what it wants in the screenshot"
+		return res, nil
+	}
 	switch {
 	case len(missing) > 0:
 		res.Status = StatusNeedsInput
@@ -262,4 +313,141 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 func hasNewFields(page *rod.Page, spec FormSpec) bool {
 	fields, err := Discover(page, spec)
 	return err == nil && len(fields) > 0
+}
+
+// submitEnabled reports whether the submit button can be clicked; forms
+// that validate as you type keep it disabled until every field holds.
+func submitEnabled(page *rod.Page, sel string) bool {
+	for try := 0; try < 5; try++ {
+		r, err := page.Timeout(3*time.Second).Eval(`(sel) => {
+			const b = document.querySelector(sel);
+			return !b || !(b.disabled || b.getAttribute('aria-disabled') === 'true');
+		}`, sel)
+		if err != nil || r.Value.Bool() {
+			return true
+		}
+		time.Sleep(time.Second)
+	}
+	return false
+}
+
+// dropdownOptionsJS lists the options of an open list picker.
+const dropdownOptionsJS = `(box) => Array.from(document.querySelectorAll(box + ' [role="option"]'))
+	.map(o => (o.getAttribute('aria-label') || o.innerText || '').replace(/\s+/g, ' ').trim())`
+
+// dropdown answers a list picker: it opens the list, types the first part
+// of the answer into its search box and picks the matching option. A picker
+// that does not show up, an unanswered question or no matching option is
+// an unanswered required question.
+func (fl *filler) dropdown(ctx context.Context, d Dropdown) error {
+	box, err := fl.page.Context(ctx).Timeout(10 * time.Second).Element(d.Box)
+	if err != nil {
+		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: d.Ask, Kind: answer.KindSelect, Required: true,
+			Note: "list picker " + d.Box + " did not show up"})
+		return nil
+	}
+	label := d.Ask
+	if r, err := fl.page.Timeout(3*time.Second).Eval(`(id) => {
+		const l = document.querySelector('label[for="' + CSS.escape(id) + '"]');
+		return l ? l.innerText.replace(/\s+/g, ' ').trim() : '';
+	}`, strings.TrimPrefix(d.Box, "#")); err == nil && r.Value.Str() != "" {
+		label = r.Value.Str()
+	}
+	ask := d.Ask
+	if ask == "" {
+		ask = label
+	}
+	a, ok, err := fl.res.Resolve(ctx, answer.Field{Label: ask, Kind: answer.KindText, Required: true})
+	if err != nil {
+		return err
+	}
+	if !ok || a.Value == "" {
+		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: label, Kind: answer.KindSelect, Required: true})
+		return nil
+	}
+	unanswered := func(note string) error {
+		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: label, Kind: answer.KindSelect, Required: true, Note: note})
+		fl.closeMenus()
+		return nil
+	}
+	if err := fl.pacer.Field(ctx); err != nil {
+		return err
+	}
+	_ = box.ScrollIntoView()
+	opener, err := box.Timeout(3 * time.Second).Element(`[aria-label="Dropdown select"]`)
+	if err != nil {
+		opener = box
+	}
+	if err := opener.CancelTimeout().Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
+		return unanswered("open the list: " + err.Error())
+	}
+	search, err := fl.page.Timeout(5 * time.Second).Element(d.Box + ` input[type="text"]`)
+	if err != nil {
+		return unanswered("no search box in the list")
+	}
+	query := strings.TrimSpace(strings.Split(a.Value, ",")[0])
+	_ = search.Focus()
+	for _, r := range query {
+		if err := fl.page.InsertText(string(r)); err != nil {
+			return err
+		}
+		if err := fl.pacer.Keystroke(ctx); err != nil {
+			return err
+		}
+	}
+	var opts []string
+	for try := 0; try < 10 && len(opts) == 0; try++ {
+		if err := guard.Sleep(ctx, 500*time.Millisecond); err != nil {
+			return err
+		}
+		if r, err := fl.page.Timeout(3*time.Second).Eval(dropdownOptionsJS, d.Box); err == nil {
+			_ = json.Unmarshal([]byte(r.Value.JSON("", "")), &opts)
+		}
+	}
+	i := pickSuggestion(a.Value, dropdownTexts(opts))
+	if i < 0 {
+		return unanswered(fmt.Sprintf("no option for %q among %d", a.Value, len(opts)))
+	}
+	if err := fl.clickListOptionIn(d.Box+` [role="option"]`, optText(fl.page, d.Box, i)); err != nil {
+		return unanswered(err.Error())
+	}
+	_ = guard.Sleep(ctx, time.Second)
+	// The picker keeps the choice in a hidden input of its own.
+	r, err := fl.page.Timeout(3*time.Second).Eval(`(box) => {
+		const i = document.querySelector(box + ' input[tabindex="-1"]');
+		return i ? i.value : '';
+	}`, d.Box)
+	if err != nil || strings.TrimSpace(r.Value.Str()) == "" {
+		return unanswered("the pick did not hold")
+	}
+	fl.out.Filled = append(fl.out.Filled, Filled{Label: label, Value: opts[i], Source: a.Source})
+	return nil
+}
+
+// optText is the visible text of the i-th option, which clickListOptionIn
+// matches.
+func optText(page *rod.Page, box string, i int) string {
+	r, err := page.Timeout(3*time.Second).Eval(`(box, i) => {
+		const o = document.querySelectorAll(box + ' [role="option"]')[i];
+		return o ? (o.innerText || o.textContent || '').replace(/\s+/g, ' ').trim() : '';
+	}`, box, i)
+	if err != nil {
+		return ""
+	}
+	return r.Value.Str()
+}
+
+var (
+	optCode = regexp.MustCompile(`\s*\([^)]*\)\s*$`)
+	optDash = regexp.MustCompile(`\s+-\s+`)
+)
+
+// dropdownTexts turns option texts into the shape of a profile answer:
+// "Brasil (BR)" -> "Brasil", "Campinas - SP" -> "Campinas, SP".
+func dropdownTexts(opts []string) []string {
+	out := make([]string, len(opts))
+	for i, o := range opts {
+		out[i] = optDash.ReplaceAllString(optCode.ReplaceAllString(o, ""), ", ")
+	}
+	return out
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -193,7 +194,45 @@ func (fl *filler) holds(t typed) bool {
 		return false
 	}
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
-	return norm(v.String()) == norm(t.value)
+	return norm(v.String()) == norm(t.value) || maskedHolds(v.String(), t.value)
+}
+
+// maskedHolds accepts what an input mask makes of a number typed as
+// digits: the same digits ("19900000000" shown as "(19) 90000-0000"), the
+// country code the phone widget keeps in front ("+55 19 90000-0000"), or
+// the cents a money mask adds ("9000" shown as "R$ 9.000,00").
+func maskedHolds(got, typed string) bool {
+	if strings.Trim(typed, "0123456789 ()-+.") != "" {
+		return false
+	}
+	g, t := digits(got), digits(typed)
+	if t == "" {
+		return false
+	}
+	return g == t || g == "55"+t || g == t+"00"
+}
+
+// keptCode is a country code a phone widget keeps in its input ("+55").
+var keptCode = regexp.MustCompile(`^\+(\d{1,3})\s*$`)
+
+// afterKeptCode drops the country code from a phone answer when the input
+// keeps that code and select-all cannot erase it: typing "+55 19 ..." after
+// it would read "+55 55 19 ...".
+func (fl *filler) afterKeptCode(id, value string) string {
+	el, err := fl.el(id)
+	if err != nil {
+		return value
+	}
+	cur, err := el.Property("value")
+	if err != nil {
+		return value
+	}
+	m := keptCode.FindStringSubmatch(strings.TrimSpace(cur.String()))
+	v := strings.TrimSpace(value)
+	if m == nil || !strings.HasPrefix(v, "+"+m[1]) {
+		return value
+	}
+	return strings.TrimSpace(strings.TrimPrefix(v, "+"+m[1]))
 }
 
 var errNoAnswer = errors.New("no answer")
@@ -276,6 +315,7 @@ func (fl *filler) fill(ctx context.Context, f formField) error {
 			fl.typed = append(fl.typed, typed{f: f, value: v, at: len(fl.out.Filled), pick: true})
 			break
 		}
+		a.Value = fl.afterKeptCode(f.ID, a.Value)
 		if err := fl.typeInto(ctx, f.ID, a.Value, true); err != nil {
 			return err
 		}
