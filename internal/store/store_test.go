@@ -288,3 +288,28 @@ func TestSetApplyURL(t *testing.T) {
 		t.Error("unknown job accepted")
 	}
 }
+
+// TestAggregatorLink: a job first seen on a board that links to its own
+// page takes the employer's form from a later source, and keeps it.
+func TestAggregatorLink(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	a, _, err := s.UpsertJob(ctx, job("himalayas", "h1", "Acme", "Go Developer", "https://himalayas.app/companies/acme/jobs/go-developer?utm_source=api"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, created, err := s.UpsertJob(ctx, job("gupy", "42", "Acme", "Go Developer", "https://acme.gupy.io/jobs/42"))
+	if err != nil || created || b != a {
+		t.Fatalf("merge: id %d created %v err %v", b, created, err)
+	}
+	if _, _, err := s.UpsertJob(ctx, job("himalayas", "h1", "Acme", "Go Developer", "https://himalayas.app/companies/acme/jobs/go-developer?utm_source=api")); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Job(ctx, a)
+	if got.ApplyURL != "https://acme.gupy.io/jobs/42" || got.Source != "himalayas" {
+		t.Fatalf("apply url %s (source %s)", got.ApplyURL, got.Source)
+	}
+	if !AggregatorURL("https://www.weworkremotely.com/remote-jobs/x") || AggregatorURL("https://jobs.lever.co/acme/x") {
+		t.Error("AggregatorURL")
+	}
+}

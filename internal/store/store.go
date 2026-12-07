@@ -357,6 +357,13 @@ func (s *Store) UpsertJob(ctx context.Context, j source.Job) (id int64, created 
 			j.Source, string(j.Raw), now, id); err != nil {
 			return 0, false, err
 		}
+		// A job board that only links to its own page loses the apply link
+		// to the employer's form when another source brings it.
+		if !AggregatorURL(j.ApplyURL) {
+			if _, err := tx.ExecContext(ctx, `UPDATE jobs SET apply_url = ? WHERE id = ? AND (`+aggregatorSQL+`)`, j.ApplyURL, id); err != nil {
+				return 0, false, err
+			}
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO job_sources (source, external_id, job_id, apply_url, last_seen) VALUES (?,?,?,?,?)
@@ -365,6 +372,33 @@ func (s *Store) UpsertJob(ctx context.Context, j source.Job) (id int64, created 
 		return 0, false, err
 	}
 	return id, created, tx.Commit()
+}
+
+// aggregatorHosts list job boards whose apply link is their own posting
+// page, not the employer's form.
+var aggregatorHosts = []string{"himalayas.app", "weworkremotely.com", "remoteok.com", "remotive.com"}
+
+var aggregatorSQL = func() string {
+	var parts []string
+	for _, h := range aggregatorHosts {
+		parts = append(parts, "apply_url LIKE 'https://"+h+"/%' OR apply_url LIKE 'https://www."+h+"/%'")
+	}
+	return strings.Join(parts, " OR ")
+}()
+
+// AggregatorURL reports whether an apply link is a job board's own page.
+func AggregatorURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	h := strings.TrimPrefix(u.Hostname(), "www.")
+	for _, a := range aggregatorHosts {
+		if h == a {
+			return true
+		}
+	}
+	return false
 }
 
 // JobRecord is a stored job.
