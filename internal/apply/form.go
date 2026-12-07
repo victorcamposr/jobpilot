@@ -67,12 +67,13 @@ type formField struct {
 	Multiple bool        `json:"multiple"`
 	Hint     string      `json:"hint"`
 	Accept   string      `json:"accept"`
-	Value    string      `json:"value"` // current value, when the script reads it
+	Value    string      `json:"value"`  // current value, when the script reads it
+	MaxLen   int         `json:"maxLen"` // most characters a text box takes (0: no limit)
 }
 
 func (f formField) field() answer.Field {
 	return answer.Field{Label: f.Label, Kind: f.Kind, Options: f.Options, Required: f.Required,
-		Multiple: f.Multiple, Hint: f.Hint, Accept: f.Accept}
+		Multiple: f.Multiple, Hint: f.Hint, Accept: f.Accept, MaxLen: f.MaxLen}
 }
 
 // Discover lists the questions of the form on the page.

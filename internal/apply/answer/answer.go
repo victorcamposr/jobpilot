@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/victorcamposr/jobpilot/internal/profile"
 )
@@ -59,6 +60,9 @@ type Field struct {
 	// "first name" from "full name" when the label is just "Nome".
 	Hint   string `json:"hint,omitempty"`
 	Accept string `json:"accept,omitempty"` // file types of a file input
+	// MaxLen is the most characters a text box takes (0: no limit); a
+	// longer answer does not fit and is never cut.
+	MaxLen int `json:"maxLen,omitempty"`
 }
 
 // Answer is what goes into a field.
@@ -224,6 +228,9 @@ func fit(f Field, a Answer) (Answer, bool) {
 		if f.Kind == KindCheckbox {
 			a.Values = []string{a.Value}
 		}
+	}
+	if f.MaxLen > 0 && utf8.RuneCountInString(a.Value) > f.MaxLen {
+		return Answer{}, false
 	}
 	return a, a.Value != "" || len(a.Values) > 0
 }
@@ -451,7 +458,9 @@ func (r *Resolver) salary(f Field, q string, l Lang) (Answer, bool) {
 			return Answer{Value: f.Options[i], Source: src}, true
 		}
 		return Answer{}, false
-	case regexp.MustCompile(`(numer|number|only digits|apenas n|somente n|valor)`).MatchString(q), moneyMask.MatchString(f.Hint):
+	case regexp.MustCompile(`(numer|number|only digits|apenas n|somente n|valor)`).MatchString(q), moneyMask.MatchString(f.Hint),
+		f.MaxLen > 0 && utf8.RuneCountInString(p.text(l)) > f.MaxLen:
+		// A short box takes one amount, not the range.
 		return Answer{Value: strconv.Itoa(p.Value), Source: src}, true
 	}
 	return Answer{Value: p.text(l), Source: src}, true

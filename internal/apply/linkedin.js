@@ -49,6 +49,22 @@
   const star = (s) => /[*✱]\s*$/.test(s);
   const unstar = (s) => s.replace(/\s*[*✱]\s*$/, '').trim();
 
+  // The most characters a text box takes: its maxlength, or a counter
+  // under it ("26/20", "26 de 20 caracteres") named by aria-describedby.
+  const maxLenOf = (el) => {
+    let n = el.maxLength > 0 && el.maxLength < 100000 ? el.maxLength : 0;
+    for (const id of (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean)) {
+      const d = document.getElementById(id);
+      if (!d) continue;
+      // One leaf at a time: "0/20" and "0 de 20" side by side read "0/200 de 20".
+      for (const leaf of [d, ...d.querySelectorAll('*')].filter((e) => !e.children.length)) {
+        const m = (leaf.textContent || '').trim().match(/^\d+\s*(?:\/|de|of)\s*(\d+)(?:\s*(?:caracteres|characters))?$/i);
+        if (m && (!n || Number(m[1]) < n)) n = Number(m[1]);
+      }
+    }
+    return n;
+  };
+
   for (const el of root.querySelectorAll('input, select, textarea')) {
     const type = (el.getAttribute('type') || el.tagName).toLowerCase();
     if (['hidden', 'submit', 'button', 'reset', 'image', 'file', 'radio', 'checkbox'].includes(type)) continue;
@@ -58,7 +74,7 @@
     if (!label) label = el.getAttribute('aria-label') || '';
     if (!label) label = above(el);
     const f = { id: String(n++), kind: 'text', label: unstar(label), options: [], required: !!el.required || el.getAttribute('aria-required') === 'true' || star(label),
-      hint: [el.id, el.name, el.getAttribute('placeholder')].filter(Boolean).join(' '), value: el.value || '' };
+      hint: [el.id, el.name, el.getAttribute('placeholder')].filter(Boolean).join(' '), value: el.value || '', maxLen: maxLenOf(el) };
     if (el.tagName === 'SELECT') {
       f.kind = 'select';
       f.options = Array.from(el.options).filter((o) => !o.disabled && o.value !== '').map((o) => o.text.trim());

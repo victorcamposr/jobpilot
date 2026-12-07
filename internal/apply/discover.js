@@ -28,6 +28,21 @@
   const byId = (id) => {
     try { return document.querySelector('label[for="' + CSS.escape(id) + '"]'); } catch (e) { return null; }
   };
+  // The most characters a text box takes: its maxlength, or a counter
+  // under it ("26/20", "26 de 20 caracteres") named by aria-describedby.
+  const maxLenOf = (el) => {
+    let n = el.maxLength > 0 && el.maxLength < 100000 ? el.maxLength : 0;
+    for (const id of (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean)) {
+      const d = document.getElementById(id);
+      if (!d) continue;
+      // One leaf at a time: "0/20" and "0 de 20" side by side read "0/200 de 20".
+      for (const leaf of [d, ...d.querySelectorAll('*')].filter((e) => !e.children.length)) {
+        const m = (leaf.textContent || '').trim().match(/^\d+\s*(?:\/|de|of)\s*(\d+)(?:\s*(?:caracteres|characters))?$/i);
+        if (m && (!n || Number(m[1]) < n)) n = Number(m[1]);
+      }
+    }
+    return n;
+  };
   const labelOf = (el) => {
     const lb = el.getAttribute('aria-labelledby');
     if (lb) {
@@ -98,7 +113,7 @@
       g._els.push(el);
       continue;
     }
-    const f = { id: String(n++), kind: 'text', label: labelOf(el), options: [], required: false, hint: [el.id, el.name, el.getAttribute('placeholder')].filter(Boolean).join(' ') };
+    const f = { id: String(n++), kind: 'text', label: labelOf(el), options: [], required: false, hint: [el.id, el.name, el.getAttribute('placeholder')].filter(Boolean).join(' '), maxLen: maxLenOf(el) };
     if (isFile) {
       f.kind = 'file';
       f.accept = el.getAttribute('accept') || '';

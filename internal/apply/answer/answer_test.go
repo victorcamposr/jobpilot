@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/victorcamposr/jobpilot/internal/profile"
 )
@@ -550,5 +551,31 @@ func TestPickOptionDoNot(t *testing.T) {
 	a, ok, _ := r.Resolve(context.Background(), Field{Label: q, Kind: KindRadio, Options: opts, Required: true})
 	if !ok || a.Value != opts[0] {
 		t.Fatalf("got %q %v", a.Value, ok)
+	}
+}
+
+// A short text box takes one amount for the salary, and the first custom
+// answer that fits for the rest; nothing is cut.
+func TestMaxLen(t *testing.T) {
+	r := newResolver(t, Job{Company: "Acme"})
+	a, ok, _ := r.Resolve(context.Background(), Field{Label: "Qual sua pretensão salarial para CLT?", Kind: KindText, Required: true, MaxLen: 20})
+	if !ok || utf8.RuneCountInString(a.Value) > 20 || strings.ContainsAny(a.Value, "R$") {
+		t.Fatalf("salary %q %v", a.Value, ok)
+	}
+	r.Answers.Custom = append([]profile.CustomAnswer{
+		{Match: "(?i)tempo de experi[êe]ncia como sre", Answer: "Não tenho cargo formal de SRE; há um ano investigo incidentes em produção."},
+		{Match: "(?i)tempo de experi[êe]ncia como sre", Answer: "Sem cargo de SRE"},
+	}, r.Answers.Custom...)
+	if err := r.Answers.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	q := "Possui quanto tempo de experiência como SRE?"
+	a, ok, _ = r.Resolve(context.Background(), Field{Label: q, Kind: KindText, Required: true, MaxLen: 20})
+	if !ok || a.Value != "Sem cargo de SRE" {
+		t.Fatalf("short box: %q %v", a.Value, ok)
+	}
+	a, ok, _ = r.Resolve(context.Background(), Field{Label: q, Kind: KindText, Required: true})
+	if !ok || !strings.HasPrefix(a.Value, "Não tenho") {
+		t.Fatalf("no limit: %q %v", a.Value, ok)
 	}
 }

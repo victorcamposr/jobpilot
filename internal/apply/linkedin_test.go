@@ -265,3 +265,26 @@ func TestSuggestionQueries(t *testing.T) {
 		t.Errorf("pick: %d", i)
 	}
 }
+
+// A text box whose counter says "0/20" and "0 de 20 caracteres" takes 20
+// characters.
+func TestEasyApplyMaxLen(t *testing.T) {
+	b, base := startBrowser(t)
+	page := open(t, b, base+"/linkedin-easyapply-questions.html")
+	fields, err := Discover(page, FormSpec{Script: linkedinJS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, f := range fields {
+		if f.MaxLen != 0 {
+			n++
+			if f.MaxLen != 20 || f.Kind != answer.KindText {
+				t.Errorf("%s %q: max length %d, want 20", f.Kind, f.Label, f.MaxLen)
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d fields with a limit, want 1", n)
+	}
+}
