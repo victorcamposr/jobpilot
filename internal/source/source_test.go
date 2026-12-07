@@ -501,7 +501,8 @@ func TestTechTitle(t *testing.T) {
 
 func TestRemotar(t *testing.T) {
 	srv := newFixtureServer(t, map[string]string{"/jobs": "remotar.json"})
-	r := &Remotar{Client: testClient(), BaseURL: srv.URL, Terms: []string{"golang", "go developer"}}
+	now := func() time.Time { return time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC) }
+	r := &Remotar{Client: testClient(), BaseURL: srv.URL, Terms: []string{"golang", "go developer"}, Now: now}
 	jobs, err := r.Fetch(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -519,6 +520,11 @@ func TestRemotar(t *testing.T) {
 	b := find(t, jobs, "Desenvolvedor(a) Fullstack")
 	if b.Remote || b.ApplyURL != "https://beta.gupy.io/jobs/12955657" || b.Salary != "BRL 8000 - 12000" {
 		t.Errorf("gupy job: %+v", b)
+	}
+	// Postings older than MaxAge are dropped.
+	r.MaxAge = 7 * 24 * time.Hour
+	if jobs, err := r.Fetch(context.Background()); err != nil || len(jobs) != 1 || jobs[0].ExternalID != "174552" {
+		t.Errorf("max age: %+v %v", jobs, err)
 	}
 }
 

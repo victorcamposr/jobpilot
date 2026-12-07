@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -20,6 +21,10 @@ type Remotar struct {
 	Terms    []string // searches (nil: DefaultRemotarTerms)
 	BaseURL  string   // default https://api.remotar.com.br
 	MaxPages int      // result pages per term (0: 5); 50 jobs a page
+	// MaxAge drops older postings (0: 30 days). Remotar keeps a job listed
+	// after the employer closes it; an old one is often gone.
+	MaxAge time.Duration
+	Now    func() time.Time
 }
 
 // DefaultRemotarTerms are the searches when none are given.
@@ -80,6 +85,15 @@ func (r *Remotar) Fetch(ctx context.Context) ([]Job, error) {
 	if maxPages <= 0 {
 		maxPages = 5
 	}
+	maxAge := r.MaxAge
+	if maxAge <= 0 {
+		maxAge = 30 * 24 * time.Hour
+	}
+	now := time.Now
+	if r.Now != nil {
+		now = r.Now
+	}
+	oldest := now().Add(-maxAge)
 	var out []Job
 	var errs []error
 	seen := map[string]bool{}
@@ -96,7 +110,7 @@ func (r *Remotar) Fetch(ctx context.Context) ([]Job, error) {
 			}
 			for _, rj := range p.Data {
 				j, ok := rj.job()
-				if !ok || seen[j.ExternalID] {
+				if !ok || seen[j.ExternalID] || (!j.PostedAt.IsZero() && j.PostedAt.Before(oldest)) {
 					continue
 				}
 				seen[j.ExternalID] = true
