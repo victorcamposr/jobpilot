@@ -144,10 +144,22 @@ the headless browser).
 
 ```sh
 cp examples/settings.yaml ~/.jobpilot/     # caps, live switches, pacing, default resume
-jobpilot browser import --from edge        # copy your sessions (close Edge first); --from chrome, --profile "Profile 1"
+jobpilot secret set linkedin --user you@example.com   # password from stdin, kept in the Windows Credential Manager
+jobpilot login --all                       # sign the jobpilot browser in (Outlook first, for e-mail codes)
 jobpilot browser check                     # which boards the jobpilot browser is signed in to
 jobpilot apply 42 --dry-run                # fill the form, screenshot it, never submit
 ```
+
+**Signing in.** Copying the sessions of your own Edge does not work any more (Edge encrypts its cookies with a key bound
+to the Edge app, so a copied profile is signed out), so jobpilot signs in by itself. `jobpilot secret set <site> --user
+<login>` stores a sign-in in the Windows Credential Manager under `jobpilot/<site>` (the password is read from stdin and
+never printed; `secret list` shows sites and users only). On other systems, or in CI, set `JOBPILOT_SECRET_<SITE>_USER`
+and `JOBPILOT_SECRET_<SITE>_PASS`. `jobpilot login <site>` or `--all` fills the user and the password with human
+pacing, answers "stay signed in", and when a site e-mails a verification code it reads the code from Outlook web in the
+same browser (so sign in to `outlook` first). A captcha, a "verify you are human" page, an SMS code or an app approval
+stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; solve it once with `--visible` and run
+`jobpilot unpause <site>`. A password is typed once: a refused one is reported (`bad_credentials`, `no_account`) and
+not retried. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
 `apply` picks the adapter from the apply URL (Greenhouse, Lever and Ashby for now), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
@@ -180,8 +192,11 @@ internal/llm/       Provider interface, Claude Code CLI provider, fake for tests
 internal/resume/    tailoring, fact validator, HTML/PDF/DOCX rendering, ATS lint, report
 
 internal/guard/     settings.yaml, daily caps, pacing, challenge detection, platform pause
-internal/browser/   Edge/Chrome launcher (go-rod), session import, one-browser lock
-internal/apply/     form engine, Greenhouse/Lever/Ashby adapters; apply/answer maps questions to answers
+internal/browser/   Edge/Chrome launcher (go-rod, off-screen window), session import, one-browser lock
+internal/secret/    site sign-ins: Windows Credential Manager, environment fallback, password generator
+internal/login/     sign-in engine, one file per site, verification codes read from Outlook web
+internal/apply/     form engine, Greenhouse/Lever/Ashby adapters; apply/answer maps questions to answers,
+                    apply/llmanswer writes open text answers from the facts
 examples/           fake profile, answers, settings and a starter company list
 ```
 

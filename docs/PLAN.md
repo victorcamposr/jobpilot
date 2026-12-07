@@ -35,6 +35,8 @@ internal/profile/      profile.yaml + answers.yaml schema and loader
 internal/resume/       html/template -> PDF (headless Chrome via rod), ATS lint
 internal/llm/          Provider interface; Claude Code CLI (`claude -p`) by default
 internal/browser/      Edge/Chrome launcher (go-rod, persistent profile), session import, lock
+internal/secret/       site sign-ins (Windows Credential Manager, env fallback)
+internal/login/        sign-in engine per site, e-mail codes from Outlook web
 internal/apply/        form engine + adapters; apply/answer maps questions to answers
 internal/guard/        caps, pacing, challenge detection, platform pause
 internal/notify/       daily report
@@ -107,7 +109,10 @@ adapter of the destination ATS. A form with no adapter falls back to a generic
 filler that maps visible labels to answers; it runs in dry run until it proves
 itself on that host.
 
-Accounts: the engine reuses the sessions of the user's browser profile copy.
+Accounts: copying the user's browser profile no longer works (Edge binds its
+cookie key to the app), so the engine signs in by itself with credentials kept
+in the Windows Credential Manager (`jobpilot secret`, `jobpilot login`), and
+reads e-mailed verification codes from Outlook web in the same browser.
 A board without a session can have its account created by the engine with the
 profile data; the verification email is read through the same browser session.
 Each adapter maps the form fields to `answers.yaml` (name, contact, years of
