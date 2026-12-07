@@ -65,7 +65,10 @@ type Input struct {
 	Fallback answer.Answerer
 	// Mail reads a code the site e-mails after submit (nil: none).
 	Mail CodeReader
-	Now  func() time.Time
+	// SignIn signs in to the site in this tab (Gupy, whose session ends
+	// with the browser); nil: the adapter does not sign in.
+	SignIn func(ctx context.Context, page *rod.Page) error
+	Now    func() time.Time
 }
 
 // Filled is a field the engine answered.
@@ -116,7 +119,7 @@ type Adapter interface {
 
 // Adapters returns every adapter, in matching order.
 func Adapters() []Adapter {
-	out := []Adapter{Greenhouse{}, Lever{}, Ashby{}, LinkedIn{}}
+	out := []Adapter{Greenhouse{}, Lever{}, Ashby{}, LinkedIn{}, Gupy{}}
 	for _, s := range Sites {
 		out = append(out, Generic{Site: s})
 	}

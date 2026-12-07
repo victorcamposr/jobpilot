@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Gupy</title></head>
+<body>
+<header><button aria-label="Menu">Menu</button></header>
+<main>
+  <div>
+    <h1><span>Perguntas criadas pela empresa Initech </span></h1>
+  </div>
+  <div class="curriculum-content">
+    <div><div class="q">
+      <h3>1. Qual a sua pretensão salarial CLT?<strong> &nbsp;*</strong></h3>
+      <div class="form-group textarea"><div class="form-group__content">
+        <textarea id="input-Qual a sua pretensão salarial CLT?" name="Qual a sua pretensão salarial CLT?" aria-required="true" placeholder="Digite sua resposta aqui" rows="5" maxlength="1000"></textarea>
+        <br><small class="error-message">Máx. 1000 caracteres<br></small>
+      </div></div>
+    </div></div>
+    <div><div class="q">
+      <h3>2. Você já trabalhou na Initech, Hooli ou Vandelay?:<strong> &nbsp;*</strong></h3>
+      <div class="form-group textarea"><div class="form-group__content">
+        <textarea id="input-Você já trabalhou na Initech, Hooli ou Vandelay?:" name="Você já trabalhou na Initech, Hooli ou Vandelay?:" aria-required="true" placeholder="Digite sua resposta aqui" rows="5" maxlength="1000"></textarea>
+        <br><small class="error-message">Máx. 1000 caracteres<br></small>
+      </div></div>
+    </div></div>
+    <div><div class="q">
+      <h3>3. Possui plena experiência com Golang?<strong> &nbsp;*</strong></h3>
+      <div class="form-group textarea"><div class="form-group__content">
+        <textarea id="input-Possui plena experiência com Golang?" name="Possui plena experiência com Golang?" aria-required="true" placeholder="Digite sua resposta aqui" rows="5" maxlength="1000"></textarea>
+        <br><small class="error-message">Máx. 1000 caracteres<br></small>
+      </div></div>
+    </div></div>
+  </div>
+  <div role="alert">Atenção: As respostas não poderão ser editadas depois.</div>
+  <button>Salvar e continuar</button>
+</main>
+<div role="dialog" id="profile-data-dialog">
+  <h2>Atualize seus dados</h2>
+  <label for="profile-data-dialog-email">E-mail*</label>
+  <input id="profile-data-dialog-email" type="input" value="someone@example.com">
+  <input name="input-phone-mobileNumber" type="tel" aria-label="Número de celular*" value="(11) 90000-0000">
+  <button type="button">Atualizar</button>
+  <button type="button" onclick="this.closest('[role=dialog]').remove()">Me lembrar depois</button>
+</div>
+</body>
+</html>

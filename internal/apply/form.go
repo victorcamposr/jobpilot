@@ -55,6 +55,12 @@ type FormSpec struct {
 	Preset func(f answer.Field, current string) (a answer.Answer, keep, ok bool) `json:"-"`
 	// AllowEmpty accepts a step with no questions.
 	AllowEmpty bool `json:"-"`
+	// ShortText: the form asks every question in a text box (Gupy), so a
+	// yes / no question there gets the short answer ("Não") before any
+	// free-text rule.
+	ShortText bool `json:"-"`
+	// PreferDOCX uploads the DOCX resume when the upload takes both.
+	PreferDOCX bool `json:"-"`
 }
 
 // formField is one question found on the page.
@@ -132,6 +138,7 @@ func FillForm(ctx context.Context, page *rod.Page, spec FormSpec, in Input, out 
 	}
 	fl := newFiller(page, in, out)
 	fl.spec = spec
+	fl.res.PreferDOCX = spec.PreferDOCX
 	out.Instructions = fl.res.Instructions()
 	for _, f := range fields {
 		if err := ctx.Err(); err != nil {
@@ -252,6 +259,19 @@ func (fl *filler) fill(ctx context.Context, f formField) error {
 		if a, keep, ok = fl.spec.Preset(f.field(), f.Value); ok && keep {
 			fl.out.Filled = append(fl.out.Filled, Filled{Label: labelOr(f), Value: a.Display(), Source: a.Source})
 			return nil
+		}
+	}
+	if !ok && fl.spec.ShortText && f.Kind == answer.KindTextarea {
+		// A yes / no or short question written as a text box: the short
+		// rules first, without the fallback (asked below, once).
+		short := f.field()
+		short.Kind = answer.KindText
+		fb := fl.res.Fallback
+		fl.res.Fallback = nil
+		a, ok, err = fl.res.Resolve(ctx, short)
+		fl.res.Fallback = fb
+		if err != nil {
+			return err
 		}
 	}
 	if !ok {

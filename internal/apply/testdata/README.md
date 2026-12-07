@@ -33,3 +33,9 @@ script) and confirms only when the right code is typed.
 
 `generic-steps.html` is hand-written after lp.cloudwalk.io: no `<form>`, two
 steps, the second opened by a "Next: questions" button.
+
+`gupy-questions.html` and `gupy-additional.html` are hand-written after two
+pages of a Gupy application seen on a live posting (company and answers made
+up): the company's questions, each an `h3` above a textarea named after the
+question, with the "update your data" dialog Gupy lays over the page; and
+the "Dados adicionais" radios (referral, current employee).

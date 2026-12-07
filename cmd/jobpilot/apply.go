@@ -194,6 +194,33 @@ func (w mailCodes) EmailCode(ctx context.Context, from *regexp.Regexp, since tim
 	return code, err
 }
 
+// signIn signs in to a site in the apply tab (Gupy's session cookie ends
+// with the browser, so every run signs in again).
+func (ap *applier) signIn(site string) func(ctx context.Context, page *rod.Page) error {
+	return func(ctx context.Context, page *rod.Page) error {
+		s, ok := login.Get(site)
+		if !ok {
+			return fmt.Errorf("no sign-in for %s", site)
+		}
+		env := &login.Env{Browser: ap.b, Secrets: secretStore(), Guard: ap.guard, Pacer: ap.pacer,
+			ShotDir: filepath.Join(ap.e.dir, "out", "login"), Mail: &login.Mailbox{Browser: ap.b},
+			Log: func(format string, a ...any) { fmt.Fprintf(ap.out, "  "+format+"\n", a...) }}
+		if c, err := secretStore().Get("outlook"); err == nil {
+			env.Mail.Account = c.User
+		}
+		r := login.RunOn(ctx, env, s, page)
+		switch r.Status {
+		case login.StatusAlready, login.StatusSignedIn:
+			fmt.Fprintf(ap.out, "%s: %s\n", site, r.Status)
+			return nil
+		}
+		if r.Screenshot != "" {
+			return fmt.Errorf("%s: %s (screenshot %s)", r.Status, r.Detail, r.Screenshot)
+		}
+		return fmt.Errorf("%s: %s", r.Status, r.Detail)
+	}
+}
+
 // Close stops the browser.
 func (ap *applier) Close() {
 	if ap.b != nil {
@@ -320,6 +347,9 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	}
 	defer closePage()
 	in.Mail = ap.mailbox()
+	if platform == "gupy" {
+		in.SignIn = ap.signIn("gupy")
+	}
 	res, applyErr := ad.Apply(ctx, page, in)
 	if res.Adapter == "" {
 		res.Adapter = platform
