@@ -17,7 +17,8 @@ var (
 // IsYes reports whether an answer or option means yes.
 func IsYes(s string) bool {
 	f := Fold(s)
-	return yesOption.MatchString(f) && !notYesNo.MatchString(f)
+	// "I do not consent" starts like "I do".
+	return yesOption.MatchString(f) && !noOption.MatchString(f) && !notYesNo.MatchString(f)
 }
 
 // IsNo reports whether an answer or option means no.

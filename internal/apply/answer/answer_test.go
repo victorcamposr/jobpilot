@@ -531,3 +531,24 @@ func TestCustomFirstFit(t *testing.T) {
 		t.Fatalf("text field: got %q %v", a.Value, ok)
 	}
 }
+
+// "I do not consent" is a no, never the yes of a custom "Yes".
+func TestPickOptionDoNot(t *testing.T) {
+	opts := []string{"I understand and provide consent.", "I do not consent to a recorded interview."}
+	if i := PickOption("Yes", opts); i != -1 {
+		t.Errorf("Yes picked %q", opts[i])
+	}
+	if i := PickOption("No", opts); i != 1 {
+		t.Errorf("No picked %d", i)
+	}
+	r := newResolver(t, Job{Company: "Acme"})
+	r.Answers.Custom = append([]profile.CustomAnswer{{Match: "(?i)interview may be recorded", Answer: "Yes"}}, r.Answers.Custom...)
+	if err := r.Answers.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	q := "The interview may be recorded in various formats, including audio, video, and/or transcript, and reviewed by the hiring team for internal evaluation purposes only."
+	a, ok, _ := r.Resolve(context.Background(), Field{Label: q, Kind: KindRadio, Options: opts, Required: true})
+	if !ok || a.Value != opts[0] {
+		t.Fatalf("got %q %v", a.Value, ok)
+	}
+}
