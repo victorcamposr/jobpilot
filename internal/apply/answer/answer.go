@@ -169,7 +169,7 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
 		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
-		r.notice, r.authorization, r.english, r.referral, r.coverLetter, r.freeText,
+		r.notice, r.authorization, r.english, r.portuguese, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
 			if a, ok = fit(f, a); ok {
@@ -812,6 +812,51 @@ var (
 	englishYesNoQ = regexp.MustCompile(`^(?:do you|can you|are you|voce) .*(?:speak|fluent|communicate|comfortable|proficient|fala|fluente|comunicar)`)
 	strongEnglish = regexp.MustCompile(`fluent|fluente|advanced|avancado|proficient|native|nativo|c1|c2`)
 )
+
+var (
+	portugueseQ = regexp.MustCompile(`\b(portuguese|portugues)\b`)
+	nativeLevel = regexp.MustCompile(`\b(native|nativo|nativa|fluent|fluente|c2|bilingual|bilingue)\b`)
+	// nativeOptions: the best option first (native), then fluent.
+	nativeOptions = []*regexp.Regexp{
+		regexp.MustCompile(`\b(native|nativo|nativa|lingua materna|mother tongue)\b`),
+		regexp.MustCompile(`\b(fluent|fluente|bilingual|bilingue|c2|proficient)\b`),
+	}
+)
+
+// portuguese answers the Portuguese level from profile.languages, only
+// when the profile says native or fluent.
+func (r *Resolver) portuguese(f Field, q string, l Lang) (Answer, bool) {
+	if r.Profile == nil || !portugueseQ.MatchString(q) || englishQ.MatchString(q) {
+		return Answer{}, false
+	}
+	native := false
+	for _, lang := range r.Profile.Languages {
+		name := Fold(lang.Name + " " + lang.NameEN)
+		if portugueseQ.MatchString(name) && nativeLevel.MatchString(Fold(lang.Level+" "+lang.LevelEN)) {
+			native = true
+		}
+	}
+	if !native {
+		return Answer{}, false
+	}
+	src := "profile languages (Portuguese, native)"
+	if f.Kind.Choice() || f.Kind == KindCombobox {
+		for _, re := range nativeOptions {
+			for i, o := range f.Options {
+				if re.MatchString(Fold(o)) {
+					return Answer{Value: f.Options[i], Source: src}, true
+				}
+			}
+		}
+	}
+	if englishYesNoQ.MatchString(q) || yesNoQ.MatchString(q) {
+		return Answer{Value: pick(l, "Yes", "Sim"), Source: src}, true
+	}
+	if f.Kind.Choice() || f.Kind == KindCombobox {
+		return Answer{}, false
+	}
+	return Answer{Value: pick(l, "Native", "Nativo"), Source: src}, true
+}
 
 func (r *Resolver) english(f Field, q string, l Lang) (Answer, bool) {
 	if r.Answers == nil || !englishQ.MatchString(q) {

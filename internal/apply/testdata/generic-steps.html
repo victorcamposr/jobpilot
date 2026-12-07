@@ -15,6 +15,15 @@
   <div id="step2" style="display:none">
     <h3>Questions</h3>
     <div><label for="phone">Phone<span aria-hidden="true">*</span></label><input id="phone" type="tel" required></div>
+    <fieldset><legend>What level of Portuguese do you have?<span aria-hidden="true">*</span></legend>
+      <div role="radiogroup" aria-required="true">
+        <label><input required type="radio" value="Beginner" name="pt-level"><span>Beginner</span></label>
+        <label><input required type="radio" value="Fluent" name="pt-level"><span>Fluent</span></label>
+      </div></fieldset>
+    <fieldset><legend>By applying for this position, your data will be processed as per Acme's Privacy Policy.</legend>
+      <label><input aria-required="true" required type="checkbox"><span>By applying for this position, your data will be processed as per Acme's Privacy Policy.</span></label></fieldset>
+    <fieldset><legend>Acme is not responsible for visa issuance in the candidate's country. Please, confirm that you read it.</legend>
+      <label><input aria-required="true" required type="checkbox"><span>Acme is not responsible for visa issuance in the candidate's country. Please, confirm that you read it.</span></label></fieldset>
     <button type="button" id="send">Submit application</button>
   </div>
 </div>

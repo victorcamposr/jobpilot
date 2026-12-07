@@ -85,7 +85,9 @@
     if (isChoice) {
       // The hidden checkbox of a Yes / No button group is the group itself.
       if (el.closest(spec.buttons || '[class*="yesno"]')) continue;
-      const key = type + ':' + (el.name || el.id);
+      // A box with neither name nor id is a question of its own (two
+      // anonymous consent boxes are not one group).
+      const key = type + ':' + (el.name || el.id || ('anon' + n));
       let g = groups[key];
       if (!g) {
         g = { id: String(n++), kind: type, label: '', options: [], required: false, hint: el.name || el.id || '', multiple: type === 'checkbox' };

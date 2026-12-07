@@ -17,7 +17,7 @@ const (
 )
 
 var (
-	consentQ = regexp.MustCompile(`\b(i agree|agree|consent|consinto|consentimento|acknowledge|privacy|privacidade|concordo|aceito|autorizo|i authori[sz]e|li e|termos|terms|lgpd|gdpr|data (processing|protection)|tratamento (de|dos) (meus )?dados|politica de|aviso de privacidade|record(ed|ing)?|gravac|gravad|gravar)`)
+	consentQ = regexp.MustCompile(`\b(i agree|agree|confirm (that )?(you|i) (have )?read|confirme (que )?(leu|li)|consent|consinto|consentimento|acknowledge|privacy|privacidade|concordo|aceito|autorizo|i authori[sz]e|li e|termos|terms|lgpd|gdpr|data (processing|protection)|tratamento (de|dos) (meus )?dados|politica de|aviso de privacidade|record(ed|ing)?|gravac|gravad|gravar)`)
 	// Consent that only asks permission to send something later.
 	marketingQ   = regexp.MustCompile(`(future (job )?opportunit|other (job )?opportunit|talent (community|pool|network)|banco de talentos|newsletter|marketing|receber (novidades|comunicac|vagas|ofertas)|keep me (updated|informed)|contact (me|you) about|about (future )?job opportunities|sobre (futuras )?(vagas|oportunidades)|job alerts|alertas de vagas|\bsms\b|whatsapp messages|text messages|promoc|ofertas de parceiros|partner offers)`)
 	diversityQ   = regexp.MustCompile(`\b(gender|genero|sexo|race|raca|\bcor\b|ethnic|ethnicity|etnia|etnico|veteran|disability|disabilities|deficiencia|pcd|hispanic|latino|latinx|sexual orientation|orientacao sexual|transgender|transgenero|trans\b|lgbt|identidade de genero|gender identity|underrepresented|sub-?representad|minorit|diversity group|grupo de diversidade|self.?identif|autodeclar|autoidentific|neurodiver|neurodivergen)`)

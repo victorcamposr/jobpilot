@@ -45,7 +45,10 @@ var Sites = []Site{
 		Spec: FormSpec{
 			Root:   "#apply-form",
 			Ignore: []string{"[aria-hidden='true']", "[data-jp-done]"},
-			Box:    "#apply-form fieldset, [role='radiogroup'], [role='group']",
+			// The question is the fieldset's legend (the radiogroup inside
+			// holds only the option labels).
+			Box:      "#apply-form fieldset",
+			BoxLabel: "legend, label",
 		},
 		Ready:  "#apply-form #full-name",
 		Next:   regexp.MustCompile(`(?i)^\s*(next|pr[oó]ximo|continuar|continue)\b`),

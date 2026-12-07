@@ -36,7 +36,7 @@ func TestGenericSteps(t *testing.T) {
 	p, a := examples(t)
 	site := Site{
 		Name:   "steps",
-		Spec:   FormSpec{Root: "#apply-form", Ignore: []string{"[aria-hidden='true']", "[data-jp-done]"}},
+		Spec:   FormSpec{Root: "#apply-form", Ignore: []string{"[aria-hidden='true']", "[data-jp-done]"}, Box: "#apply-form fieldset", BoxLabel: "legend, label"},
 		Ready:  "#apply-form #full-name",
 		Next:   regexp.MustCompile(`(?i)^\s*next\b`),
 		Submit: regexp.MustCompile(`(?i)^\s*submit`),
@@ -61,7 +61,9 @@ func TestGenericSteps(t *testing.T) {
 	for _, f := range res.Filled {
 		seen[f.Label]++
 	}
-	for _, l := range []string{"Full name*(required)", "Email*(required)", "Phone*"} {
+	for _, l := range []string{"Full name*(required)", "Email*(required)", "Phone*", "What level of Portuguese do you have?*",
+		"By applying for this position, your data will be processed as per Acme's Privacy Policy.",
+		"Acme is not responsible for visa issuance in the candidate's country. Please, confirm that you read it."} {
 		if seen[l] != 1 {
 			t.Errorf("%q filled %d times: %+v", l, seen[l], res.Filled)
 		}
