@@ -263,6 +263,13 @@ func (b *Browser) NewPage() (*rod.Page, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Passkey and security key requests go to the CDP virtual
+	// authenticator (none is added, so they fail) instead of the system's
+	// Windows Hello dialog, which would show up on the user's screen.
+	if err := (proto.WebAuthnEnable{}).Call(p); err != nil {
+		_ = p.Close()
+		return nil, fmt.Errorf("turn off the passkey dialog: %w", err)
+	}
 	if b.mode == Offscreen {
 		if err := b.keepOffscreen(p); err != nil {
 			_ = p.Close()

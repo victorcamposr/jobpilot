@@ -73,6 +73,12 @@ type Site struct {
 	Reveal *regexp.Regexp
 	// MailFrom matches the sender of the site's verification e-mails.
 	MailFrom *regexp.Regexp
+	// Hint, when set, returns a sign-in URL that names the user (an OAuth
+	// login_hint) for the page the site sent us to; "" keeps the page.
+	Hint func(pageURL, user string) string
+	// ShowsAccount: a signed-in page must show the user's e-mail (Outlook
+	// web may be signed in to the Windows account by single sign-on).
+	ShowsAccount bool
 	// NoAccount and BadPassword match the site's own error messages, on
 	// top of the common ones.
 	NoAccount, BadPassword *regexp.Regexp
@@ -86,7 +92,15 @@ var (
 	revealText = regexp.MustCompile(`(?i)^(entrar|sign in|log in|login|acessar|j[aá] tenho (uma )?conta|entrar com (e-?mail|email e senha)|continuar com e-?mail|continue with e-?mail|sign in with e-?mail|use e-?mail|usar e-?mail|sou candidato|para candidatos|candidato)$`)
 	// passwordWay picks the password over a code or an app approval when
 	// the site offers both.
-	passwordWay    = regexp.MustCompile(`(?i)^(use (your|a) password|usar (sua|a) senha|use password|sign in with (a )?password( instead)?|entrar com (a )?senha|fazer login com senha|log in with password|usar senha)`)
+	passwordWay = regexp.MustCompile(`(?i)^(use (your|a) password|use (sua|a) senha|usar (sua|a|minha) senha|use password|sign in with (a )?password( instead)?|entrar com (a )?senha|fazer login com senha|log in with password|usar senha)`)
+	// tryLater is a site that refuses sign-ins for now (too many tries).
+	tryLater = regexp.MustCompile(`(?i)(n[aã]o [eé] poss[ií]vel conect[aá]-lo no momento|we can'?t sign you in right now|try again later|tente novamente mais tarde|too many (attempts|sign-in attempts|requests)|muitas tentativas)`)
+	// otherWays opens the list of sign-in methods.
+	otherWays = regexp.MustCompile(`(?i)^(outras maneiras de entrar|other ways to sign in|entrar de outra forma|sign in another way|mostrar mais op[cç][oõ]es|show more options|more options|mais op[cç][oõ]es)$`)
+	// passkeyText is a passkey or security key prompt: go back to the
+	// other methods.
+	passkeyText    = regexp.MustCompile(`(?i)(detec[cç][aã]o facial|impress[aã]o digital|chave de seguran[cç]a|face, fingerprint|fingerprint, pin|security key|passkey|chave de acesso|windows hello)`)
+	backText       = regexp.MustCompile(`(?i)^(voltar|back|cancelar|cancel|←)$`)
 	staySignedText = regexp.MustCompile(`(?i)(stay signed in|keep me signed in|continuar conectado|manter (me )?conectado|permanecer conectado|remember (me|this device)|lembrar (de mim|este dispositivo))`)
 	staySignedYes  = regexp.MustCompile(`(?i)^(yes|sim|continue|continuar|ok)$`)
 	// skipText dismisses optional prompts after the sign-in (passkeys,
@@ -188,6 +202,8 @@ type run struct {
 
 	typedUser, typedPass, typedCode bool
 	reveals, stays, skips, ways     int
+	switches, backs, others         int
+	wrongAccount, hinted            bool
 	lastURL                         string
 }
 
@@ -223,6 +239,9 @@ func (r *run) do() Result {
 		return Result{Status: StatusAlready, Detail: shortURL(snap.URL)}
 	}
 	r.env.logf("%s: signed out (%s)", r.site.Name, shortURL(snap.URL))
+	if r.wrongAccount {
+		return Result{Status: StatusNeedsOwner, Detail: "signed in to another account (single sign-on of the system); sign it out in the jobpilot browser (--visible)"}
+	}
 	if r.site.Login != "" {
 		if err := r.open(r.site.Login); err != nil {
 			return Result{Status: StatusFailed, Detail: "open " + r.site.Login + ": " + err.Error()}
@@ -238,6 +257,16 @@ func (r *run) do() Result {
 			continue
 		}
 		r.lastURL = snap.URL
+		if r.site.Hint != nil && !r.hinted && !r.typedUser {
+			if u := r.site.Hint(snap.URL, r.cred.User); u != "" {
+				r.hinted = true
+				r.env.logf("%s: open the sign-in page for the stored account", r.site.Name)
+				if err := r.open(u); err != nil {
+					return Result{Status: StatusFailed, Detail: err.Error()}
+				}
+				continue
+			}
+		}
 		f, err := r.discover()
 		if err != nil {
 			_ = guard.Sleep(r.ctx, time.Second)
@@ -277,6 +306,9 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 	if c, ok := guard.DetectChallenge(snap); ok {
 		return Result{Status: StatusNeedsOwner, Detail: c.Kind + ": " + c.Reason}, true
 	}
+	if m := tryLater.FindString(head); m != "" && !f.Password && !f.Email {
+		return Result{Status: StatusNeedsOwner, Detail: "site says " + strings.ToLower(m)}, true
+	}
 	if r.typedPass && !f.Password && !f.Email && smsOrApp.MatchString(head) && !r.loginPage(snap) {
 		return Result{Status: StatusNeedsOwner, Detail: "asks for an SMS code or an app approval"}, true
 	}
@@ -302,6 +334,19 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 		return Result{Status: StatusSignedIn, Detail: shortURL(snap.URL)}, true
 	}
 	switch {
+	case f.Password && !r.typedPass && !r.typedUser && !f.Email:
+		// The site filled the account itself (single sign-on): type the
+		// password only when the account on the page is ours.
+		if foreign, bad := accountMismatch(head, r.cred.User); bad {
+			if b, ok := pickButton(f.Buttons, regexp.MustCompile(`(?i)`+regexp.QuoteMeta(foreign)+`|^(voltar|back|←)$`)); ok && r.switches < 2 {
+				r.switches++
+				r.env.logf("%s: the page shows another account, going back", r.site.Name)
+				r.click(b)
+				return Result{}, false
+			}
+			return Result{Status: StatusNeedsOwner, Detail: "the page asks the password of another account (" + maskEmail(foreign) + ")"}, true
+		}
+		fallthrough
 	case f.Password && !r.typedPass:
 		if f.Email && !r.typedUser && !strings.EqualFold(strings.TrimSpace(f.EmailValue), r.cred.User) {
 			if err := r.typeInto("email", r.cred.User); err != nil {
@@ -338,9 +383,42 @@ func (r *run) step(snap guard.Snapshot, f form) (Result, bool) {
 		r.submit(f, "email")
 		return Result{}, false
 	}
+	// A passkey prompt (it fails: the browser has no authenticator): back
+	// to the other methods.
+	if !f.Password && !f.Email && passkeyText.MatchString(firstN(head, 600)) && r.backs < 3 {
+		if b, ok := pickButton(f.Buttons, passwordWay); ok && r.ways < 3 {
+			r.ways++
+			r.click(b)
+			return Result{}, false
+		}
+		if b, ok := pickButton(f.Buttons, backText); ok {
+			r.backs++
+			r.env.logf("%s: passkey prompt, going back", r.site.Name)
+			r.click(b)
+			return Result{}, false
+		}
+	}
 	// Neither field: a "use your password" link, a reveal button, or wait.
+	// A page that shows another account (single sign-on) goes back to the
+	// account choice first.
+	if !r.typedUser {
+		if foreign, bad := accountMismatch(head, r.cred.User); bad && r.switches < 2 {
+			if b, ok := pickButton(f.Buttons, regexp.MustCompile(`(?i)`+regexp.QuoteMeta(foreign)+`|^(use another account|usar outra conta|trocar (de )?conta|switch account|sign in with a different account|entrar com outra conta|outra conta|voltar|back|←)$`)); ok {
+				r.switches++
+				r.env.logf("%s: the page shows another account, switching", r.site.Name)
+				r.click(b)
+				return Result{}, false
+			}
+		}
+	}
 	if b, ok := pickButton(f.Buttons, passwordWay); ok && r.ways < 2 {
 		r.ways++
+		r.click(b)
+		return Result{}, false
+	}
+	if b, ok := pickButton(f.Buttons, otherWays); ok && r.others < 2 && !r.typedPass {
+		r.others++
+		r.env.logf("%s: other ways to sign in", r.site.Name)
 		r.click(b)
 		return Result{}, false
 	}
@@ -393,6 +471,11 @@ func (r *run) verify() (Result, bool) {
 
 func (r *run) signedIn(snap guard.Snapshot) bool {
 	if !r.site.In.MatchString(snap.URL) {
+		return false
+	}
+	if r.site.ShowsAccount && !AccountShown(r.ctx, r.page, r.cred.User) {
+		r.env.logf("%s: signed in, but not as the stored account", r.site.Name)
+		r.wrongAccount = true
 		return false
 	}
 	if _, wall := guard.LoginWall(snap); wall {
@@ -564,4 +647,74 @@ func shortURL(raw string) string {
 		raw = raw[:i]
 	}
 	return strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
+}
+
+var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+*-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+`)
+
+// accountMismatch reports an account shown on the page when none of the
+// accounts shown is the user's (a masked one, vi*****@outlook.com, counts
+// when its visible part fits).
+func accountMismatch(text, user string) (string, bool) {
+	found := emailRe.FindAllString(text, -1)
+	if len(found) == 0 {
+		return "", false
+	}
+	for _, e := range found {
+		if sameAccount(e, user) {
+			return "", false
+		}
+	}
+	return found[0], true
+}
+
+func sameAccount(shown, user string) bool {
+	shown, user = strings.ToLower(shown), strings.ToLower(strings.TrimSpace(user))
+	if shown == user {
+		return true
+	}
+	if !strings.Contains(shown, "*") {
+		return false
+	}
+	sl, sd, _ := strings.Cut(shown, "@")
+	ul, ud, _ := strings.Cut(user, "@")
+	if sd != ud {
+		return false
+	}
+	prefix := strings.TrimRight(strings.SplitN(sl, "*", 2)[0], "*")
+	suffix := sl[strings.LastIndex(sl, "*")+1:]
+	return strings.HasPrefix(ul, prefix) && strings.HasSuffix(ul, suffix)
+}
+
+// maskEmail hides most of an address for reports.
+func maskEmail(e string) string {
+	local, domain, ok := strings.Cut(e, "@")
+	if !ok || len(local) < 3 {
+		return "***@" + domain
+	}
+	return local[:2] + "***@" + domain
+}
+
+const accountJS = `(u) => {
+  u = u.toLowerCase();
+  if ((document.body && document.body.innerText || '').toLowerCase().includes(u)) return true;
+  for (const el of document.querySelectorAll('[aria-label],[title]')) {
+    const t = ((el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('title') || '')).toLowerCase();
+    if (t.includes(u)) return true;
+  }
+  return false;
+}`
+
+// AccountShown waits up to 15 seconds for a page to show the account's
+// e-mail in its text or in an aria-label.
+func AccountShown(ctx context.Context, page *rod.Page, user string) bool {
+	for i := 0; i < 15; i++ {
+		res, err := page.Timeout(5*time.Second).Eval(accountJS, user)
+		if err == nil && res.Value.Bool() {
+			return true
+		}
+		if guard.Sleep(ctx, time.Second) != nil {
+			return false
+		}
+	}
+	return false
 }

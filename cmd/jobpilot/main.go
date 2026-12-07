@@ -15,6 +15,7 @@
 //	jobpilot browser check [--site name] [--visible]
 //	jobpilot secret set|list|delete|generate <site> [--user u]
 //	jobpilot login <site>|--all [--visible|--headless] [-v]
+//	jobpilot unpause <platform>
 //
 // Data lives in JOBPILOT_HOME (default ~/.jobpilot): profile.yaml,
 // answers.yaml, companies.yaml, settings.yaml (optional), jobpilot.db, and
@@ -50,6 +51,7 @@ Usage:
   jobpilot secret list | delete <site>              stored sign-ins (site and user only) / forget one
   jobpilot secret generate <site> --user u          store a new random password for an account jobpilot creates
   jobpilot login <site>|--all [-v]                  sign the jobpilot browser in with the stored sign-ins
+  jobpilot unpause <platform>                       lift a pause after you solved what stopped the platform
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -95,6 +97,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdSecret(ctx, rest, out)
 	case "login":
 		return cmdLogin(ctx, rest, out)
+	case "unpause":
+		return cmdUnpause(ctx, rest, out)
 	}
 	fmt.Fprint(os.Stderr, usage)
 	return fmt.Errorf("unknown command %q", cmd)

@@ -121,6 +121,9 @@ func cmdLogin(ctx context.Context, args []string, out io.Writer) error {
 		Pacer: guard.NewPacer(settings.Pacing), ShotDir: filepath.Join(dir, "out", "login"),
 		Mail: &login.Mailbox{Browser: b},
 	}
+	if c, err := secrets.Get("outlook"); err == nil {
+		env.Mail.Account = c.User
+	}
 	if *verbose {
 		env.Log = func(format string, a ...any) { fmt.Fprintf(out, "  "+format+"\n", a...) }
 	}
@@ -141,5 +144,35 @@ func cmdLogin(ctx context.Context, args []string, out io.Writer) error {
 	if failed > 0 && len(todo) == 1 {
 		return fmt.Errorf("%s: sign-in failed", todo[0].Name)
 	}
+	return nil
+}
+
+// cmdUnpause lifts the pause of a platform (after the owner solved what
+// stopped it).
+func cmdUnpause(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return fmt.Errorf("unpause <platform>: %w", errUsage)
+	}
+	dir, err := home()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, dbPath(dir))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	p, on, err := st.ActivePause(ctx, args[0])
+	if err != nil {
+		return err
+	}
+	if !on {
+		fmt.Fprintf(out, "%s is not paused\n", args[0])
+		return nil
+	}
+	if err := st.ClearPause(ctx, args[0]); err != nil {
+		return err
+	}
+	fmt.Fprintf(out, "%s unpaused (was: %s)\n", args[0], p.Reason)
 	return nil
 }

@@ -28,6 +28,8 @@ type Mailbox struct {
 	// Window is how old an e-mail may be (default 10 minutes).
 	Window time.Duration
 	Now    func() time.Time
+	// Account is the mailbox's e-mail; when set, the inbox must show it.
+	Account string
 	// In matches the inbox URL of a signed-in visit (default Outlook web).
 	In *regexp.Regexp
 }
@@ -43,6 +45,7 @@ func (m *Mailbox) now() time.Time {
 var (
 	ErrMailSignedOut = errors.New("Outlook web is not signed in (run jobpilot login outlook)")
 	ErrNoMail        = errors.New("no verification e-mail arrived")
+	ErrWrongMailbox  = errors.New("Outlook web is signed in to another account")
 )
 
 var outlookIn = regexp.MustCompile(`outlook\.live\.com/mail`)
@@ -126,6 +129,9 @@ func (m *Mailbox) Code(ctx context.Context, from *regexp.Regexp, since time.Time
 		}
 		if err == nil && !in.MatchString(info.URL) {
 			return "", ErrMailSignedOut
+		}
+		if first && m.Account != "" && !AccountShown(ctx, page, m.Account) {
+			return "", ErrWrongMailbox
 		}
 		code, err := m.scan(ctx, page, from, since)
 		if err != nil || code != "" {

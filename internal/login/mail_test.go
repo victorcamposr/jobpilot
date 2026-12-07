@@ -60,3 +60,22 @@ func TestExtractLink(t *testing.T) {
 		t.Fatalf("got %q %v", got, ok)
 	}
 }
+
+func TestAccountMismatch(t *testing.T) {
+	user := "ana.example@outlook.com"
+	cases := []struct {
+		text string
+		bad  bool
+	}{
+		{"Microsoft other.person@outlook.com Entrar de outra forma", true},
+		{"Microsoft ana.example@outlook.com Digite a senha", false},
+		{"Envie um código para an*****@outlook.com", false},
+		{"Envie um código para vi*****@outlook.com", true},
+		{"Entrar Esqueceu a senha?", false},
+	}
+	for _, c := range cases {
+		if _, bad := accountMismatch(c.text, user); bad != c.bad {
+			t.Errorf("%q: mismatch %v, want %v", c.text, bad, c.bad)
+		}
+	}
+}
