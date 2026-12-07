@@ -107,7 +107,8 @@ Pandapé and Kenoby-style hosted forms. A board that also lists jobs adds a
 browser search source. A job whose apply button leads elsewhere is handed to the
 adapter of the destination ATS. A form with no adapter falls back to a generic
 filler that maps visible labels to answers; it runs in dry run until it proves
-itself on that host.
+itself on that host. Done for hosts listed in `apply.Sites` (CloudWalk, Jobbol),
+one platform each in `settings.yaml`, steps behind a "Next" button included.
 
 Accounts: copying the user's browser profile no longer works (Edge binds its
 cookie key to the app), so the engine signs in by itself with credentials kept
