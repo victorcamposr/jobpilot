@@ -64,6 +64,10 @@ func (f *EmployerFinder) boards(slug string) []Source {
 
 // uniqueATSLink returns the one ATS job link of a page, or "" when there is
 // none or several different ones.
+// UniqueATSLink returns the one ATS job link of a page's HTML, or "" when
+// there is none or more than one.
+func UniqueATSLink(html string) string { return uniqueATSLink(html) }
+
 func uniqueATSLink(html string) string {
 	found := ""
 	for _, m := range atsLink.FindAllString(html, -1) {

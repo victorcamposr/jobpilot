@@ -281,6 +281,13 @@ func (ap *applier) resolveEmployer(ctx context.Context, job *store.JobRecord) {
 	}
 	to, how, err := ap.employer.Find(ctx, job.ApplyURL, job.Company, job.Title)
 	if err != nil {
+		// The board may refuse plain HTTP (Himalayas: 403): read its
+		// apply button in the robot browser.
+		if to, err = ap.employerInBrowser(ctx, job); err == nil {
+			how = "apply button of the board page"
+		}
+	}
+	if err != nil {
 		fmt.Fprintf(ap.out, "job %d: %s: %v\n", job.ID, job.ApplyURL, err)
 		return
 	}

@@ -216,6 +216,7 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 		}
 		seen[key] = true
 		ap.resolveShort(ctx, &job)
+		ap.resolveEmployer(ctx, &job)
 		row := runRow{id: r.ID, score: r.Score, job: cut(job.Company+": "+job.Title, 48), channel: jobChannel(job)}
 		ad, err := adapterFor(job)
 		if err != nil {
