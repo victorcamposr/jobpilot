@@ -169,7 +169,7 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
 		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
-		r.notice, r.authorization, r.english, r.portuguese, r.referral, r.coverLetter, r.freeText,
+		r.notice, r.authorization, r.remote, r.english, r.portuguese, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
 			if a, ok = fit(f, a); ok {
@@ -451,7 +451,7 @@ func (r *Resolver) salary(f Field, q string, l Lang) (Answer, bool) {
 			return Answer{Value: f.Options[i], Source: src}, true
 		}
 		return Answer{}, false
-	case regexp.MustCompile(`(numer|number|only digits|apenas n|somente n|valor)`).MatchString(q):
+	case regexp.MustCompile(`(numer|number|only digits|apenas n|somente n|valor)`).MatchString(q), moneyMask.MatchString(f.Hint):
 		return Answer{Value: strconv.Itoa(p.Value), Source: src}, true
 	}
 	return Answer{Value: p.text(l), Source: src}, true
@@ -895,6 +895,28 @@ var (
 
 // referral answers no to "were you referred?": a referral comes in through
 // a custom answer, never by default.
+var (
+	// moneyMask is the placeholder of an input that formats a single amount
+	// as you type ("R$ 0.000,00"): a range typed into it becomes one number.
+	moneyMask = regexp.MustCompile(`(?i)(r\$|us\$|\$|€)\s*0|\b0[.,]000[.,]00\b`)
+	// remoteQ asks whether you can work remotely; onSiteQ is a question
+	// about the office (hybrid, on site, relocation) that it must not take.
+	remoteQ = regexp.MustCompile(`\b(disponibilidade|disponivel|available|availability|willing|open to|aceita|topa)\b.{0,50}\b(remot[oaes]*|remotely|home office|teletrabalho)\b|\b(work|trabalhar)\b.{0,20}\bremot`)
+	onSiteQ = regexp.MustCompile(`\b(presencial|hibrid[oa]|hybrid|on-?site|in the office|no escritorio|relocat|mudanca|mudar)`)
+)
+
+// remote answers "can you work remotely?" with yes: jobpilot applies only
+// to remote jobs, and the profile's location says remote.
+func (r *Resolver) remote(f Field, q string, l Lang) (Answer, bool) {
+	if !remoteQ.MatchString(q) || onSiteQ.MatchString(q) || f.Kind == KindTextarea || f.Kind == KindNumber {
+		return Answer{}, false
+	}
+	if f.Kind == KindText && len(f.Options) == 0 && !strings.HasSuffix(strings.TrimRight(q, "* "), "?") {
+		return Answer{}, false
+	}
+	return Answer{Value: pick(l, "Yes", "Sim"), Source: "remote work (remote jobs only)"}, true
+}
+
 func (r *Resolver) referral(f Field, q string, l Lang) (Answer, bool) {
 	if !referralQ.MatchString(q) || f.Kind == KindTextarea || (f.Kind == KindText && !f.Kind.Choice() && len(f.Options) == 0 && !strings.HasSuffix(q, "?")) {
 		return Answer{}, false

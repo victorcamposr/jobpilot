@@ -131,6 +131,11 @@ func TestResolve(t *testing.T) {
 		{"How did you hear about us?", KindSelect, []string{"Friend", "Glassdoor", "Other"}, "", ""},
 		{"Você é indicação de alguma pessoa que trabalha com a gente?*", KindCombobox, []string{"Yes", "No"}, "", "No"},
 		{"Were you referred by an employee?", KindRadio, yn, "", "No"},
+		{"Você foi indicado por alguém da empresa?", KindRadio, []string{"Não", "Sim"}, "isIndication", "Não"},
+		{"Você tem disponibilidade para trabalhar no modelo remoto?*", KindRadio, []string{"Sim", "Não"}, "workModel", "Sim"},
+		{"Are you available to work remotely?", KindRadio, yn, "", "Yes"},
+		{"Você tem disponibilidade para trabalhar no modelo híbrido?", KindRadio, []string{"Sim", "Não"}, "", ""},
+		{"Pretensão salarial como PJ*", KindText, nil, "salaryExpectation R$ 0.000,00", "13500"},
 		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", "-"},
 		{"If yes, please describe", KindTextarea, nil, "", "-"},
 		{"Are you willing to relocate?", KindText, nil, "", "No, remote only."},
@@ -494,5 +499,13 @@ func TestSalaryOtherCurrency(t *testing.T) {
 	}
 	if a, ok, _ := r.Resolve(context.Background(), Field{Label: "Pretensão salarial (R$)", Kind: KindText}); !ok || !strings.HasPrefix(a.Value, "R$") {
 		t.Errorf("BRL question: %q %v", a.Value, ok)
+	}
+}
+
+func TestPickOptionDecomposed(t *testing.T) {
+	// "Não" written as "Na" + U+0303 (inhire.app).
+	opts := []string{"Na\u0303o", "Sim"}
+	if i := PickOption("Não", opts); i != 0 {
+		t.Errorf("decomposed Não: %d", i)
 	}
 }

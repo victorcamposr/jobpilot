@@ -3,6 +3,7 @@ package answer
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 var accentFolder = strings.NewReplacer(
@@ -24,6 +25,14 @@ var spaces = regexp.MustCompile(`\s+`)
 // markers forms append ("*", "✱") and collapses spaces. Question patterns are
 // written against folded text.
 func Fold(s string) string {
+	// Pages written in decomposed form ("a" + U+0303) lose their combining
+	// marks here, so "Não" folds the same either way.
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, s)
 	s = accentFolder.Replace(strings.ToLower(s))
 	s = strings.TrimSpace(spaces.ReplaceAllString(s, " "))
 	s = strings.TrimRight(s, "* ")
