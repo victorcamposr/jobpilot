@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/victorcamposr/jobpilot/internal/guard"
 )
@@ -43,6 +44,9 @@ var (
 	// nested (escaped) in another parameter.
 	redirectParam = regexp.MustCompile(`(?i)[?&]redirect_uri=([^&#]+)`)
 	clientIDParam = regexp.MustCompile(`(?i)[?&]client_id=([^&#]+)`)
+	// ssoFailed is a site's message that the provider sign-in did not go
+	// through (Devise: "Não foi possível se autenticar com LinkedIn").
+	ssoFailed = regexp.MustCompile(`(?i)(n[aã]o foi poss[ií]vel (se )?autentic(ar|á-lo)[^.]{0,40} com|could not authenticate you from|authentication (with \w+ )?failed|falha (na|ao) autentica)`)
 )
 
 // ssoStep handles one page of the single sign-on. handled is false on the
@@ -109,6 +113,15 @@ func (r *run) ssoStep(snap guard.Snapshot, f form) (res Result, done, handled bo
 		return Result{}, false, false
 	}
 	// Back on the site: never type its password; check the session.
+	// A failed token exchange on the site's side ("Invalid credentials"
+	// from an OAuth callback) is a flake: start the SSO again, twice.
+	if ssoFailed.MatchString(firstN(snap.Text, 2000)) && r.ssoRetries < 2 {
+		r.ssoRetries++
+		r.ssoClicked, r.backFromSSO, r.ssoBack = false, false, 0
+		r.env.logf("%s: the site says the %s sign-in failed, trying again", r.site.Name, s.Provider)
+		_ = guard.Sleep(r.ctx, 3*time.Second)
+		return Result{}, false, true
+	}
 	if !r.backFromSSO {
 		r.backFromSSO, r.ssoBack = true, 0
 	}

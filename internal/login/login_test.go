@@ -340,3 +340,19 @@ func TestOAuthRequest(t *testing.T) {
 		t.Fatal("client check")
 	}
 }
+
+func TestSSOFailedText(t *testing.T) {
+	for text, want := range map[string]bool{
+		`Não foi possível se autenticar com LinkedIn porque "Invalid credentials".`: true,
+		`Could not authenticate you from LinkedIn because "Csrf detected".`:         true,
+		`Login com LinkedIn`: false,
+		`Você precisa se conectar ou se cadastrar antes de continuar.`: false,
+	} {
+		if got := ssoFailed.MatchString(text); got != want {
+			t.Errorf("ssoFailed(%q) = %v, want %v", text, got, want)
+		}
+	}
+	if !linkedInButton.MatchString("Login com LinkedIn") || linkedInButton.MatchString("LinkedIn") {
+		t.Error("linkedInButton must need the verb")
+	}
+}

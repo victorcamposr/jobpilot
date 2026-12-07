@@ -15,3 +15,24 @@ func init() {
 		BadPassword: regexp.MustCompile(`(?i)(wrong password|senha incorreta|that'?s not the right password)`),
 	})
 }
+
+// linkedInButton is an "Entrar com LinkedIn" button with its verb; a bare
+// "LinkedIn" is usually a footer link to the site's company page.
+var linkedInButton = regexp.MustCompile(`(?i)^(entrar|acessar|continuar|cadastrar|cadastre-se|login|sign in|sign up|log in|iniciar sesi[oó]n)( com| with| con| via| pelo)( o)? linkedin$`)
+
+// linkedInSSO is the "sign in with LinkedIn" path of a site whose OAuth
+// redirect host matches client. LinkedIn may ask for its own password
+// again before the consent: only its stored sign-in goes there.
+func linkedInSSO(button, client *regexp.Regexp) *SSO {
+	if button == nil {
+		button = linkedInButton
+	}
+	return &SSO{
+		Provider: "LinkedIn",
+		Button:   button,
+		Pages:    regexp.MustCompile(`^https://www\.linkedin\.com/`),
+		Client:   client,
+		Secret:   "linkedin",
+		MailFrom: regexp.MustCompile(`(?i)linkedin`),
+	}
+}

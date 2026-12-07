@@ -16,15 +16,8 @@ func init() {
 		MailFrom: regexp.MustCompile(`(?i)gupy`),
 		// The e-mail form holds a Cloudflare Turnstile; "Entrar com
 		// LinkedIn" goes through the LinkedIn session of the browser.
-		SSO: &SSO{
-			Provider: "LinkedIn",
-			// The sign-in page shows just the logo and "LinkedIn".
-			Button: regexp.MustCompile(`(?i)^((entrar|acessar|continuar|login|sign in|log in|iniciar sesi[oó]n)( com| with| con)( o)? )?linkedin$`),
-			Pages:  regexp.MustCompile(`^https://www\.linkedin\.com/`),
-			Client: regexp.MustCompile(`(^|\.)gupy\.io$`),
-			// LinkedIn asks for its password again before the consent.
-			Secret:   "linkedin",
-			MailFrom: regexp.MustCompile(`(?i)linkedin`),
-		},
+		// The sign-in page shows just the logo and "LinkedIn".
+		SSO: linkedInSSO(regexp.MustCompile(`(?i)^((entrar|acessar|continuar|login|sign in|log in|iniciar sesi[oó]n)( com| with| con)( o)? )?linkedin$`),
+			regexp.MustCompile(`(^|\.)gupy\.io$`)),
 	})
 }

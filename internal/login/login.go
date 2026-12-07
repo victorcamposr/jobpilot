@@ -224,6 +224,7 @@ type run struct {
 	ssoClicked, backFromSSO         bool
 	providerTyped                   bool
 	ssoPages, ssoBack, consents     int
+	ssoRetries                      int
 	lastURL                         string
 }
 
@@ -276,6 +277,9 @@ func (r *run) do() Result {
 		if err != nil {
 			_ = guard.Sleep(r.ctx, time.Second) // the page is navigating
 			continue
+		}
+		if snap.URL != r.lastURL {
+			r.env.logf("%s: on %s", r.site.Name, shortURL(snap.URL))
 		}
 		r.lastURL = snap.URL
 		if r.site.Hint != nil && !r.hinted && !r.typedUser {
