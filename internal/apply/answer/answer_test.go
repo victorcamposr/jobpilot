@@ -56,8 +56,8 @@ func testProfile(t *testing.T) (*profile.Profile, *profile.Answers) {
 	a := &profile.Answers{
 		Contracts: []string{"clt", "pj"},
 		Salary: profile.Salary{Currency: "BRL",
-			CLT: profile.SalaryRange{Floor: 8000, DefaultMin: 9000, DefaultMax: 10000},
-			PJ:  profile.SalaryRange{Floor: 11500, DefaultMin: 13000, DefaultMax: 14000}},
+			CLT: profile.SalaryRange{Floor: 6000, DefaultMin: 7000, DefaultMax: 8000},
+			PJ:  profile.SalaryRange{Floor: 9000, DefaultMin: 10000, DefaultMax: 11000}},
 		NoticePeriodDays:        0,
 		YearsGo:                 4,
 		YearsBackend:            4,
@@ -135,17 +135,17 @@ func TestResolve(t *testing.T) {
 		{"Você tem disponibilidade para trabalhar no modelo remoto?*", KindRadio, []string{"Sim", "Não"}, "workModel", "Sim"},
 		{"Are you available to work remotely?", KindRadio, yn, "", "Yes"},
 		{"Você tem disponibilidade para trabalhar no modelo híbrido?", KindRadio, []string{"Sim", "Não"}, "", ""},
-		{"Pretensão salarial como PJ*", KindText, nil, "salaryExpectation R$ 0.000,00", "13500"},
+		{"Pretensão salarial como PJ*", KindText, nil, "salaryExpectation R$ 0.000,00", "10500"},
 		{"Se sim, informe o e-mail corporativo da pessoa que te indicou!", KindText, nil, "", "-"},
 		{"If yes, please describe", KindTextarea, nil, "", "-"},
 		{"Are you willing to relocate?", KindText, nil, "", "No, remote only."},
 		// salary
-		{"Qual é a sua pretensão salarial?*", KindText, nil, "", "R$ 9.000 a R$ 10.000 (CLT)"},
-		{"What are your salary expectations?", KindText, nil, "", "R$ 9,000 to R$ 10,000 per month (CLT)"},
-		{"Expected monthly salary (BRL)", KindNumber, nil, "", "9500"},
-		{"Pretensão salarial (apenas números)", KindText, nil, "", "9500"},
-		{"Pretensão salarial PJ", KindText, nil, "", "R$ 13.000 a R$ 14.000 (PJ)"},
-		{"Qual é a sua pretensão salarial?", KindSelect, []string{"Até R$ 5.000", "De R$ 5.001 a R$ 8.000", "De R$ 8.001 a R$ 12.000", "Acima de R$ 12.000"}, "", "De R$ 8.001 a R$ 12.000"},
+		{"Qual é a sua pretensão salarial?*", KindText, nil, "", "R$ 7.000 a R$ 8.000 (CLT)"},
+		{"What are your salary expectations?", KindText, nil, "", "R$ 7,000 to R$ 8,000 per month (CLT)"},
+		{"Expected monthly salary (BRL)", KindNumber, nil, "", "7500"},
+		{"Pretensão salarial (apenas números)", KindText, nil, "", "7500"},
+		{"Pretensão salarial PJ", KindText, nil, "", "R$ 10.000 a R$ 11.000 (PJ)"},
+		{"Qual é a sua pretensão salarial?", KindSelect, []string{"Até R$ 5.000", "De R$ 5.001 a R$ 8.000", "De R$ 8.001 a R$ 12.000", "Acima de R$ 12.000"}, "", "De R$ 5.001 a R$ 8.000"},
 		{"Current salary", KindText, nil, "", ""},
 		// years of experience
 		{"How many years of experience do you have with Go?", KindNumber, nil, "", "4"},
@@ -252,7 +252,7 @@ func TestResolve(t *testing.T) {
 		{"If you’re currently employed, where are you currently working? (please enter the full company name)*", KindText, nil, "", "Acme"},
 		{"What is your current base salary? (in reais) *", KindText, nil, "", ""},
 		{"Do you currently receive any variable compensation (e.g., Annual Bonus/PLR, Commissions, Stock Options)?", KindText, nil, "", ""},
-		{"What is your expected base salary for this role? (in reais)*", KindText, nil, "", "R$ 9,000 to R$ 10,000 per month (CLT)"},
+		{"What is your expected base salary for this role? (in reais)*", KindText, nil, "", "R$ 7,000 to R$ 8,000 per month (CLT)"},
 		{"If you selected \"Other\", please specify.", KindText, nil, "", "-"},
 		{"Do you self-identify as belonging to an underrepresented group?", KindCombobox, []string{"Yes", "No", "I prefer not to answer"}, "", "I prefer not to answer"},
 		{"Which gender do you self-identify with?", KindCombobox, nil, "", "-"},
@@ -326,23 +326,23 @@ func TestSalaryFromJob(t *testing.T) {
 		want string
 	}{
 		{Job{Salary: "R$ 12.000 - R$ 16.000"}, "R$ 14.000 por mês (CLT)"},
-		{Job{Salary: "R$ 6.000 a R$ 8.000", Contract: "clt"}, "R$ 8.000 por mês (CLT)"},                       // floor wins
+		{Job{Salary: "R$ 4.000 a R$ 6.000", Contract: "clt"}, "R$ 6.000 por mês (CLT)"},                       // floor wins
 		{Job{Salary: "BRL 180,000 - 240,000 per year"}, "R$ 17.500 por mês (CLT)"},                            // yearly -> monthly
-		{Job{Salary: "$120K – $150K • Offers Equity"}, "R$ 9.000 a R$ 10.000 (CLT)"},                          // other currency: defaults
+		{Job{Salary: "$120K – $150K • Offers Equity"}, "R$ 7.000 a R$ 8.000 (CLT)"},                           // other currency: defaults
 		{Job{Description: "Contratação PJ. Faixa: R$ 15.000 a R$ 18.000 por mês."}, "R$ 16.500 por mês (PJ)"}, // range in the text
-		{Job{Description: "Modelo de contratação: PJ"}, "R$ 13.000 a R$ 14.000 (PJ)"},                         // contract hinted
-		{Job{Salary: "USD 4000-5000 / hour"}, "R$ 9.000 a R$ 10.000 (CLT)"},                                   // hourly ignored
-		{Job{Salary: "R$ 10.000,00 a R$ 11.000,00", Contract: "pj"}, "R$ 11.500 por mês (PJ)"},                // PJ floor
+		{Job{Description: "Modelo de contratação: PJ"}, "R$ 10.000 a R$ 11.000 (PJ)"},                         // contract hinted
+		{Job{Salary: "USD 4000-5000 / hour"}, "R$ 7.000 a R$ 8.000 (CLT)"},                                    // hourly ignored
+		{Job{Salary: "R$ 7.000,00 a R$ 8.000,00", Contract: "pj"}, "R$ 9.000 por mês (PJ)"},                   // PJ floor
 		{Job{Salary: "R$ 9k - 11k"}, "R$ 10.000 por mês (CLT)"},                                               // k suffix
 		{Job{Salary: "R$ 20.000"}, "R$ 20.000 por mês (CLT)"},                                                 // single value
-		{Job{Salary: "", Description: "Salary: competitive"}, "R$ 9.000 a R$ 10.000 (CLT)"},                   // nothing
+		{Job{Salary: "", Description: "Salary: competitive"}, "R$ 7.000 a R$ 8.000 (CLT)"},                    // nothing
 		{Job{Salary: "R$ 12.000 - R$ 16.000", Description: "Contract: PJ"}, "R$ 14.000 por mês (PJ)"},         // above PJ floor
 		{Job{Salary: "R$ 12.000 - R$ 16.000", Contract: "clt", Description: "x"}, "R$ 14.000 por mês (CLT)"},  // job contract
-		{Job{Salary: "R$ 3.000 - R$ 4.000", Contract: "pj"}, "R$ 11.500 por mês (PJ)"},                        // way below
+		{Job{Salary: "R$ 3.000 - R$ 4.000", Contract: "pj"}, "R$ 9.000 por mês (PJ)"},                         // way below
 		{Job{Salary: "R$ 10.000 - R$ 10.000"}, "R$ 10.000 por mês (CLT)"},                                     // flat range
 		{Job{Salary: "R$ 15.000 - R$ 12.000"}, "R$ 13.500 por mês (CLT)"},                                     // reversed
 		{Job{Salary: "R$ 12.345 - R$ 16.000"}, "R$ 14.200 por mês (CLT)"},                                     // rounded to 100
-		{Job{Salary: "EUR 60000 per year"}, "R$ 9.000 a R$ 10.000 (CLT)"},                                     // euro
+		{Job{Salary: "EUR 60000 per year"}, "R$ 7.000 a R$ 8.000 (CLT)"},                                      // euro
 	}
 	for _, c := range cases {
 		c.job.Company, c.job.Title = "Acme", "Dev"
