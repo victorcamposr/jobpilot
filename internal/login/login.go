@@ -494,6 +494,10 @@ func (r *run) signedIn(snap guard.Snapshot) bool {
 	if _, wall := guard.LoginWall(snap); wall {
 		return false
 	}
+	// A challenge page can keep the URL (Cloudflare "Um momento...").
+	if _, ch := guard.DetectChallenge(snap); ch {
+		return false
+	}
 	if r.site.OutText != nil && r.site.OutText.MatchString(firstN(snap.Text, 1500)) {
 		return false
 	}
