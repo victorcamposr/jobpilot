@@ -164,6 +164,9 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 		}
 		return a, ok, nil
 	}
+	if r.roleCountryUnknown(q) {
+		return Answer{}, false, nil
+	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
 		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
 		r.notice, r.authorization, r.english, r.referral, r.coverLetter, r.freeText,
@@ -719,12 +722,38 @@ func (r *Resolver) notice(f Field, q string, l Lang) (Answer, bool) {
 }
 
 var (
-	authQ        = regexp.MustCompile(`(legally )?(authori[sz]ed|eligible|permitted|allowed|able) to work|work authori[sz]ation|right to work|work permit|autorizacao (para|de) trabalh|permissao (para|de) trabalh|autorizado a trabalhar|direito (de|a) trabalhar|elegivel para trabalhar`)
-	sponsorQ     = regexp.MustCompile(`sponsor|visa|patrocinio|visto`)
-	locatedInQ   = regexp.MustCompile(`^(?:are you|do you) (?:currently )?(?:located|based|living|reside|residing|live) in (.+?)\??$|^(?:voce )?(?:mora|reside|esta localizado|esta baseado|esta) (?:atualmente )?(?:em|no|na) (.+?)\??$`)
-	brazilPlace  = regexp.MustCompile(`\b(brazil|brasil|br|latam|latin america|america latina|south america|america do sul|the americas|americas|sao paulo|sp)\b`)
+	authQ       = regexp.MustCompile(`(legally )?(authori[sz]ed|eligible|permitted|allowed|able) to work|work authori[sz]ation|right to work|work permit|autorizacao (para|de) trabalh|permissao (para|de) trabalh|autorizado a trabalhar|direito (de|a) trabalhar|elegivel para trabalhar`)
+	sponsorQ    = regexp.MustCompile(`sponsor|visa|patrocinio|visto`)
+	locatedInQ  = regexp.MustCompile(`^(?:are you|do you) (?:currently )?(?:located|based|living|reside|residing|live) in (.+?)\??$|^(?:voce )?(?:mora|reside|esta localizado|esta baseado|esta) (?:atualmente )?(?:em|no|na) (.+?)\??$`)
+	brazilPlace = regexp.MustCompile(`\b(brazil|brasil|br|latam|latin america|america latina|south america|america do sul|the americas|americas|sao paulo|sp)\b`)
+	// roleCountryQ asks about "the country where this role is based": the
+	// answer follows the job's country, not Brazil.
+	roleCountryQ = regexp.MustCompile(`\b(country|pais)\b.{0,40}\b(role|job|position|vaga|posicao|cargo|oportunidade)\b`)
 	foreignPlace = regexp.MustCompile(`\b(united states|u\.s\.|us|usa|america|canada|united kingdom|uk|england|europe|european union|eu|germany|portugal|spain|france|netherlands|ireland|mexico|colombia|argentina|chile|peru|uruguay|india|australia|israel|poland|romania)\b`)
 )
+
+// jobPlace tells whether the job is in Brazil (or open to Latin America)
+// or abroad; both false when its location says neither.
+func (r *Resolver) jobPlace() (brazil, foreign bool) {
+	loc := Fold(r.Job.Location)
+	if brazilPlace.MatchString(loc) {
+		return true, false
+	}
+	return false, foreignPlace.MatchString(loc)
+}
+
+// roleCountryUnknown is a work authorization question about the job's
+// country when the job does not say where it is: nobody can answer it.
+func (r *Resolver) roleCountryUnknown(q string) bool {
+	if !roleCountryQ.MatchString(q) || !(authQ.MatchString(q) || sponsorQ.MatchString(q)) {
+		return false
+	}
+	if brazilPlace.MatchString(q) || foreignPlace.MatchString(q) {
+		return false
+	}
+	b, f := r.jobPlace()
+	return !b && !f
+}
 
 func (r *Resolver) authorization(f Field, q string, l Lang) (Answer, bool) {
 	if r.Answers == nil {
@@ -733,6 +762,9 @@ func (r *Resolver) authorization(f Field, q string, l Lang) (Answer, bool) {
 	yes, no := pick(l, "Yes", "Sim"), pick(l, "No", "Não")
 	brazil := brazilPlace.MatchString(q)
 	foreign := foreignPlace.MatchString(strings.ReplaceAll(q, "united states of america", "united states")) && !brazil
+	if !brazil && !foreign && roleCountryQ.MatchString(q) {
+		brazil, foreign = r.jobPlace()
+	}
 	switch {
 	case sponsorQ.MatchString(q) && (strings.Contains(q, "require") || strings.Contains(q, "need") || strings.Contains(q, "precis") || strings.Contains(q, "necessit")):
 		if foreign {

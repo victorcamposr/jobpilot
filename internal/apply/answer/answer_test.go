@@ -272,6 +272,38 @@ func TestResolve(t *testing.T) {
 	}
 }
 
+func TestAuthorizationRoleCountry(t *testing.T) {
+	yn := []string{"Yes", "No"}
+	auth := "Are you legally authorized to work in the country that this role is based?"
+	visa := "Do you need, or will you need in the future, any immigration-related support or sponsorship to work in the country where this role is based?"
+	cases := []struct {
+		loc, q, want string
+	}{
+		{"México", auth, "No"},
+		{"México", visa, "Yes"},
+		{"São Paulo, Brasil", auth, "Yes"},
+		{"Brazil", visa, "No"},
+		{"América Latina", auth, "Yes"},
+		{"", auth, ""},
+		{"Remote", visa, ""},
+		{"", "Are you legally authorized to work in Brazil?", "Yes"},
+	}
+	for _, c := range cases {
+		r := newResolver(t, Job{Company: "Acme", Title: "Go Developer", Location: c.loc})
+		a, ok, err := r.Resolve(context.Background(), Field{Label: c.q, Kind: KindRadio, Options: yn, Required: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if ok {
+			got = a.Value
+		}
+		if got != c.want {
+			t.Errorf("%q in %q: got %q (%s), want %q", c.q[:40], c.loc, got, a.Source, c.want)
+		}
+	}
+}
+
 func TestSalaryFromJob(t *testing.T) {
 	cases := []struct {
 		job  Job
