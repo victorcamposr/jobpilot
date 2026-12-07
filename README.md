@@ -187,9 +187,16 @@ questions (gender, race, disability, LGBTQIA+, veteran) get "prefer not to say" 
 when optional (a `custom` answer, such as a PcD answer, wins). Open text questions ("why do you want to join", "tell us
 about yourself", a cover letter box) go to the LLM with only the profile facts and the job text: at most 120 words,
 first person, in the question's language, and the resume fact validator must accept it (no technology, number or
-seniority word the cited facts do not back). A refused answer leaves the question for you; `--no-llm` skips the LLM.
+seniority word the cited facts do not back). Motivation questions ("why do you want to join us?", "qual motivo te fez
+querer se juntar ao time?") get at most 90 words about the company's product or domain from the job text, tied to your
+work only through cited facts; one may cite no fact, and then it may name no technology, number or seniority at all.
+When the motivation question has fixed options, the LLM picks up to three that fit the job and your facts, never one
+that claims something about you (knowing people there, a referral). A refused answer leaves the question for you;
+`--no-llm` skips the LLM.
 CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`. "Do you have experience with/as X?" and "years
-of experience with/as X" answer from the profile skills; when X is not a skill and no word of it appears anywhere in
+of experience with/as X" answer from the profile skills: years count the work months whose facts cite the skill,
+rounded to the nearest year (six months make one), projects never count, and `years_go` / `years_backend` in
+`answers.yaml` are the answer for Go and for back-end or software work in general; when X is not a skill and no word of it appears anywhere in
 the profile, the answer is "No" / 0 (a role counts only when every word of it is in the profile, a developer title
 backing "software engineer"); when the profile may back it, or X is a work context ("startup environment"), the
 question goes on to the LLM. "Can you work as a contractor and issue invoices?" follows the `pj` contract of

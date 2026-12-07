@@ -52,7 +52,11 @@ func TestAnswer(t *testing.T) {
 		{"studying skill", "What excites you about this role?", `{"answer": "I build payment APIs in Go and Kafka.", "facts": ["a1"]}`, false, "Kafka"},
 		{"number", "Why do you want to join Payco?", `{"answer": "I have built payment APIs in Go for 5 years.", "facts": ["a1"]}`, false, "number 5"},
 		{"seniority", "Why do you want to join Payco?", `{"answer": "As a senior engineer I build payment APIs in Go.", "facts": ["a1"]}`, false, "senior"},
-		{"no fact", "Why do you want to join Payco?", `{"answer": "I like payments.", "facts": []}`, false, "no fact"},
+		{"no fact", "Tell us about yourself", `{"answer": "I like payments.", "facts": []}`, false, "no fact"},
+		{"motivation without a fact", "Why do you want to join Payco?", `{"answer": "Payco builds the payment tools small shops rely on, and I want to work on products like that.", "facts": []}`, true, ""},
+		{"motivation names an unbacked tech", "Qual motivo te fez querer se juntar ao nosso time?", `{"answer": "Quero trabalhar com Kafka na Payco.", "facts": []}`, false, "Kafka"},
+		{"motivation names a number", "What excites you about this role?", `{"answer": "Payco serves 3 countries and I want to help.", "facts": []}`, false, "number 3"},
+		{"motivation too long", "Why do you want to join Payco?", `{"answer": "` + strings.Repeat("I like what Payco builds. ", 19) + `", "facts": []}`, false, "words"},
 		{"too long", "Why do you want to join Payco?", `{"answer": "` + long + `", "facts": ["a1"]}`, false, "words"},
 		{"refused by the llm", "Why do you want to join Payco?", `{"refuse": "not enough facts"}`, false, "refused"},
 		{"dash", "Why do you want to join Payco?", `{"answer": "I build payment APIs in Go — at Acme.", "facts": ["a1"]}`, false, "dash"},
@@ -81,7 +85,7 @@ func TestOnlyOpenTextAndLanguage(t *testing.T) {
 	if _, ok, _ := a.Answer(ctx, answer.Field{Label: "Years of experience with Go", Kind: answer.KindText}, job); ok {
 		t.Fatal("answered a factual question")
 	}
-	if _, ok, _ := a.Answer(ctx, answer.Field{Label: "Why do you want to join?", Kind: answer.KindRadio, Options: []string{"Salary", "Culture"}}, job); ok {
+	if _, ok, _ := a.Answer(ctx, answer.Field{Label: "Preferred work model", Kind: answer.KindRadio, Options: []string{"Remote", "Hybrid"}}, job); ok {
 		t.Fatal("answered a choice question")
 	}
 	if n := len(fake.Calls()); n != 0 {
@@ -114,5 +118,63 @@ func TestResolverUsesIt(t *testing.T) {
 	}
 	if _, ok, _ := r.Resolve(context.Background(), answer.Field{Label: "Tell us about yourself", Kind: answer.KindTextarea, Required: true}); ok {
 		t.Fatal("a refused answer was used")
+	}
+}
+
+// A motivation question with fixed options gets options picked from the
+// list, never one that claims a fact about the candidate.
+func TestMotivationPick(t *testing.T) {
+	opts := []string{"Atuar em um ambiente inovador", "Atuar no segmento financeiro", "Contato com pessoas que já trabalham na empresa", "Desafios no dia a dia"}
+	field := answer.Field{Label: "Qual motivo te fez querer se juntar ao nosso time? *", Kind: answer.KindCheckbox, Options: opts, Required: true}
+	cases := []struct {
+		reply string
+		want  []string
+		why   string
+	}{
+		{`{"options": ["Atuar no segmento financeiro", "desafios no dia a dia", "Salary"]}`, []string{"Atuar no segmento financeiro", "Desafios no dia a dia"}, ""},
+		{`{"options": ["Contato com pessoas que já trabalham na empresa"]}`, nil, "claim"},
+		{`{"options": ["Salary"]}`, nil, "no listed option"},
+		{`{"refuse": "no"}`, nil, "refused"},
+	}
+	for _, c := range cases {
+		fake := &llm.Fake{Reply: c.reply}
+		a := New(fake, testProfile(t))
+		got, ok, err := a.Answer(context.Background(), field, job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.want == nil {
+			if ok || len(a.Refusals) != 1 || !strings.Contains(a.Refusals[0].Reason, c.why) {
+				t.Errorf("%s: %v %v %v", c.reply, got, ok, a.Refusals)
+			}
+			continue
+		}
+		if !ok || strings.Join(got.Values, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s: %v %v", c.reply, got, ok)
+		}
+		if !strings.Contains(fake.Calls()[0].Prompt, "Pick 1 to 3") {
+			t.Errorf("prompt: %s", fake.Calls()[0].Prompt)
+		}
+	}
+	radio := answer.Field{Label: "Why do you want to join us?", Kind: answer.KindRadio, Options: []string{"Culture", "Salary"}}
+	a := New(&llm.Fake{Reply: `{"options": ["Culture", "Salary"]}`}, testProfile(t))
+	if got, ok, _ := a.Answer(context.Background(), radio, job); !ok || got.Value != "Culture" {
+		t.Errorf("radio: %v %v", got, ok)
+	}
+}
+
+func TestIsMotivation(t *testing.T) {
+	for q, want := range map[string]bool{
+		"Qual motivo te fez querer se juntar ao nosso time?": true,
+		"Why do you want to join us?":                        true,
+		"What excites you about this role?":                  true,
+		"Por que você quer trabalhar aqui?":                  true,
+		"Describe your reverse engineering experience":       false,
+		"Tell us about yourself":                             false,
+		"Why is the sky blue?":                               false,
+	} {
+		if got := answer.IsMotivation(q); got != want {
+			t.Errorf("%q: %v", q, got)
+		}
 	}
 }

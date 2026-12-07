@@ -21,7 +21,7 @@ var (
 	// Consent that only asks permission to send something later.
 	marketingQ   = regexp.MustCompile(`(future (job )?opportunit|other (job )?opportunit|talent (community|pool|network)|banco de talentos|newsletter|marketing|receber (novidades|comunicac|vagas|ofertas)|keep me (updated|informed)|contact (me|you) about|about (future )?job opportunities|sobre (futuras )?(vagas|oportunidades)|job alerts|alertas de vagas|\bsms\b|whatsapp messages|text messages|promoc|ofertas de parceiros|partner offers)`)
 	diversityQ   = regexp.MustCompile(`\b(gender|genero|sexo|race|raca|\bcor\b|ethnic|ethnicity|etnia|etnico|veteran|disability|disabilities|deficiencia|pcd|hispanic|latino|latinx|sexual orientation|orientacao sexual|transgender|transgenero|trans\b|lgbt|identidade de genero|gender identity|underrepresented|sub-?representad|minorit|diversity group|grupo de diversidade|self.?identif|autodeclar|autoidentific|neurodiver|neurodivergen)`)
-	openTextQ    = regexp.MustCompile(`^(why|por que|porque|pq)\b|^o que (te|mais te|voce)|^what (excites|motivates|interests|attracts|makes you|draws)|why (do|would) you (want|like)|why are you (interested|applying)|why (this|our) (company|role|position)|tell us (a (little|bit) )?about (yourself|you)|introduce yourself|describe yourself|fale (um pouco )?(mais )?sobre (voce|vc|si)|conte(-nos| para nos| pra gente| um pouco)|apresente-se|sua motivacao|your motivation|motivation|motivacao|interesse (na|pela) (vaga|empresa|oportunidade)|what are you looking for|o que voce (busca|procura)|cover letter|carta de apresentacao|motivation letter`)
+	openTextQ    = regexp.MustCompile(`^(why|por que|porque|pq)\b|^qual (o |a |e o |e a )?(seu |sua )?(motivo|razao|motivacao)|^what made you|^o que (te|mais te|voce)|^what (excites|motivates|interests|attracts|makes you|draws)|why (do|would) you (want|like)|why are you (interested|applying)|why (this|our) (company|role|position)|tell us (a (little|bit) )?about (yourself|you)|introduce yourself|describe yourself|fale (um pouco )?(mais )?sobre (voce|vc|si)|conte(-nos| para nos| pra gente| um pouco)|apresente-se|sua motivacao|your motivation|motivation|motivacao|interesse (na|pela) (vaga|empresa|oportunidade)|what are you looking for|o que voce (busca|procura)|cover letter|carta de apresentacao|motivation letter`)
 	acceptOption = regexp.MustCompile(`^(yes|sim|i agree|agree|i consent|consent|i accept|accept|aceito|concordo|autorizo|eu (aceito|concordo|autorizo|consinto)|i have read|li e|ok\b)`)
 	refuseOption = regexp.MustCompile(`(\bnot\b|\bnao\b|\bno\b|opt.?out|decline|don'?t|do not|nao (aceito|concordo|autorizo)|recuso)`)
 )
@@ -55,6 +55,16 @@ func Classify(label string, kind Kind, options []string) Category {
 // words (motivation, introduction, cover letter).
 func IsOpenText(label string, kind Kind) bool {
 	return Classify(label, kind, nil) == CatOpenText
+}
+
+// motivationQ asks why the candidate wants this job or company, not what
+// they know: "why do you want to join us?", "o que te motivou?".
+var motivationQ = regexp.MustCompile(`^(why|por que|porque|pq)\b.*\b(join|work|apply|applying|interested|want|choose|chose|us|here|company|role|position|team|quer|gostaria|deseja|trabalhar|fazer parte|juntar|candidat\w*|interess\w*|empresa|vaga|time|equipe|aqui|nos)\b|^qual (o |a |e o |e a )?(seu |sua )?(motivo|razao|motivacao)|^what (excites|motivates|interests|attracts|draws|made you)|^o que (te|mais te) (motiv|atrai|fez|levou|interess|empolga|anima)|why (do|would) you (want|like) to (join|work)|why are you (interested|applying)|why (this|our) (company|role|position|team)|why us\b|sua motivacao|your motivation|^motivation|^motivacao|interesse (na|pela) (vaga|empresa|oportunidade)`)
+
+// IsMotivation reports whether a question asks why the candidate wants the
+// job: answered from the job text and the facts, never from a fact alone.
+func IsMotivation(label string) bool {
+	return motivationQ.MatchString(Fold(label))
 }
 
 // pickAccept returns the option that accepts (yes, I agree), or -1.

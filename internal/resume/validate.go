@@ -80,6 +80,10 @@ type Scope struct {
 	// Summary marks the summary, where naming a studying skill is a claim
 	// of experience.
 	Summary bool
+	// NoFactsOK accepts text that cites no fact, as a motivation answer
+	// may. With nothing cited, every technology, number and seniority word
+	// in it is unbacked and refused.
+	NoFactsOK bool
 }
 
 // Check returns why a generated sentence is refused, or "" when it is
@@ -99,7 +103,7 @@ func (v *Validator) Check(text string, factIDs []string, scope Scope) string {
 		}
 		cited = append(cited, s)
 	}
-	if len(cited) == 0 {
+	if len(cited) == 0 && !scope.NoFactsOK {
 		return "no fact id"
 	}
 	if scope.Summary && !projectWordRe.MatchString(text) {
