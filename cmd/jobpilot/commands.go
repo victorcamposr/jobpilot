@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
+	"gopkg.in/yaml.v3"
 
 	"github.com/victorcamposr/jobpilot/internal/browser"
 	"github.com/victorcamposr/jobpilot/internal/linkedin"
@@ -137,6 +138,7 @@ func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetc
 		Companies:   companies,
 		GitHubToken: os.Getenv("GITHUB_TOKEN"),
 		Calls:       e.store,
+		GupyTerms:   gupyTerms(settingsPath(e.dir)),
 	})
 	li, liNote, err := newLinkedInSource(ctx, e, o, out)
 	if err != nil {
@@ -478,4 +480,21 @@ func firstLine(s string, n int) string {
 		s = s[:i] + " (+more)"
 	}
 	return cut(s, n)
+}
+
+// gupyTerms reads gupy.terms from settings.yaml (nil: the defaults).
+func gupyTerms(path string) []string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var s struct {
+		Gupy struct {
+			Terms []string `yaml:"terms"`
+		} `yaml:"gupy"`
+	}
+	if yaml.Unmarshal(data, &s) != nil {
+		return nil
+	}
+	return s.Gupy.Terms
 }

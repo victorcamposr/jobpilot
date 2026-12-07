@@ -392,3 +392,46 @@ func TestFixMojibake(t *testing.T) {
 		}
 	}
 }
+
+func TestGupy(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.EscapedPath())
+		data, err := os.ReadFile(filepath.Join("testdata", "gupy-search.html"))
+		if err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(srv.Close)
+	g := &Gupy{Client: testClient(), BaseURL: srv.URL, Terms: []string{"golang", "go developer"}}
+	jobs, err := g.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two terms return the same page: each job once, the portal-only link dropped.
+	if len(jobs) != 2 {
+		t.Fatalf("%d jobs, want 2: %+v", len(jobs), jobs)
+	}
+	j := find(t, jobs, "12869198 -PESSOA DESENVOLVEDORA PL Golang")
+	if j.Source != "gupy" || j.ExternalID != "12869198" || j.Company != "Quality Digital" || !j.Remote ||
+		j.ApplyURL != "https://qualitydigital.gupy.io/jobs/12869198" || j.PostedAt.IsZero() || j.Description == "" {
+		t.Errorf("job: %+v", j)
+	}
+	if len(paths) != 2 || paths[1] != "/job-search/term=go%20developer&workplaceTypes%5B%5D=remote" && paths[1] != "/job-search/term=go%20developer&workplaceTypes[]=remote" {
+		t.Errorf("paths: %q", paths)
+	}
+	if _, err := ParseGupySearch([]byte("<html>Just a moment...</html>")); err == nil {
+		t.Error("a page without __NEXT_DATA__ must fail")
+	}
+	for in, want := range map[string]string{
+		"https://acme.gupy.io/job/eyJqb2JJZCI6MX0=?jobBoardSource=gupy_portal": "https://acme.gupy.io/jobs/7",
+		"https://portal.gupy.io/job/x":                                         "",
+		"https://acme.gupy.io.evil.example/job/x":                              "",
+	} {
+		got, _ := GupyJobURL(in, 7)
+		if got != want {
+			t.Errorf("GupyJobURL(%s) = %q, want %q", in, got, want)
+		}
+	}
+}

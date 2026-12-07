@@ -98,6 +98,8 @@ type Config struct {
 	Companies   Companies
 	GitHubToken string
 	Calls       CallLog
+	// GupyTerms are the portal.gupy.io searches (nil: DefaultGupyTerms).
+	GupyTerms []string
 }
 
 // All returns every source, in a stable order.
@@ -113,6 +115,7 @@ func All(cfg Config) []Source {
 		&RemoteOK{Client: c},
 		&WeWorkRemotely{Client: c},
 		&Remotive{Client: c, Calls: cfg.Calls},
+		&Gupy{Client: c, Terms: cfg.GupyTerms},
 	}
 }
 
