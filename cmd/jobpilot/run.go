@@ -1,0 +1,300 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"text/tabwriter"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/victorcamposr/jobpilot/internal/apply"
+	"github.com/victorcamposr/jobpilot/internal/guard"
+	"github.com/victorcamposr/jobpilot/internal/linkedin"
+	"github.com/victorcamposr/jobpilot/internal/llm"
+	"github.com/victorcamposr/jobpilot/internal/resume"
+	"github.com/victorcamposr/jobpilot/internal/store"
+)
+
+// runSettings is the run: block of settings.yaml.
+type runSettings struct {
+	MinScore int `yaml:"min_score"` // jobs below it are left alone
+	Top      int `yaml:"top"`       // applications per run
+}
+
+func loadRunSettings(path string) (runSettings, error) {
+	s := runSettings{MinScore: 55, Top: 3}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	var top struct {
+		Run *runSettings `yaml:"run"`
+	}
+	top.Run = &s
+	if err := yaml.Unmarshal(data, &top); err != nil {
+		return s, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	if s.MinScore < 0 || s.MinScore > 100 || s.Top < 1 {
+		return s, fmt.Errorf("settings.yaml run: min_score must be 0-100 and top at least 1")
+	}
+	return s, nil
+}
+
+// runRow is one line of the run summary.
+type runRow struct {
+	id         int64
+	score      int
+	job        string
+	channel    string
+	result     string
+	screenshot string
+}
+
+func cmdRun(ctx context.Context, args []string, out io.Writer) error {
+	fs := newFlags("run")
+	dry := fs.Bool("dry-run", false, "dry run everywhere: fill the forms, never submit")
+	top := fs.Int("top", 0, "applications in this run (default: run.top of settings.yaml, else 3)")
+	minScore := fs.Int("min-score", -1, "lowest score to apply to (default: run.min_score, else 55)")
+	only := fs.String("source", "", "fetch and apply only to jobs seen on this source (e.g. linkedin)")
+	noFetch := fs.Bool("no-fetch", false, "skip the fetch and use the stored jobs")
+	noLLM := fs.Bool("no-llm", false, "no LLM: plain tailoring and open text questions left for you")
+	noWait := fs.Bool("no-wait", false, "skip the pause between two applications")
+	browserMode := browserFlags(fs)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	mode, err := browserMode()
+	if err != nil {
+		return err
+	}
+	e, err := openEnv(ctx)
+	if err != nil {
+		return err
+	}
+	defer e.store.Close()
+	rs, err := loadRunSettings(settingsPath(e.dir))
+	if err != nil {
+		return err
+	}
+	if *top > 0 {
+		rs.Top = *top
+	}
+	if *minScore >= 0 {
+		rs.MinScore = *minScore
+	}
+
+	ap, err := newApplier(ctx, e, applyOptions{DryRun: *dry, NoWait: *noWait, NoLLM: *noLLM, Mode: mode}, out)
+	if err != nil {
+		return err
+	}
+	defer ap.Close()
+
+	if !*noFetch {
+		if _, err := fetchJobs(ctx, e, fetchOptions{Only: *only, Mode: mode, Page: ap.page}, out); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			fmt.Fprintf(out, "warning: fetch: %v (going on with the stored jobs)\n", err)
+		}
+	}
+	jobs, err := e.store.Jobs(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := e.rescore(ctx, jobs); err != nil {
+		return err
+	}
+
+	picked, skipped, err := pickJobs(ctx, e, ap, rs, *only)
+	if err != nil {
+		return err
+	}
+	if len(picked) == 0 {
+		fmt.Fprintf(out, "nothing to apply to: no job with score >= %d that was not applied to (or every platform is paused or capped)\n", rs.MinScore)
+		printRunRows(out, skipped)
+		return nil
+	}
+
+	opts, model, err := runTailorOptions(e, *noLLM)
+	if err != nil {
+		return err
+	}
+	bin, binErr := findBrowser()
+	var rows []runRow
+	for _, row := range picked {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !tailored(e.dir, row.id) {
+			if _, err := tailorJob(ctx, e, row.id, opts, model, bin, binErr); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				fmt.Fprintf(out, "job %d: tailoring failed (%v); applying with the default resume\n", row.id, err)
+			}
+		}
+		res, err := ap.Apply(ctx, row.id)
+		if res != nil {
+			printResult(out, *res)
+			ap.printRefusals()
+			row.result, row.screenshot = string(res.Status), res.Screenshot
+			if res.Note != "" && res.Status != apply.StatusDryRunOK {
+				row.result += ": " + cut(res.Note, 50)
+			}
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if row.result == "" {
+				row.result = "error: " + cut(err.Error(), 60)
+			}
+			fmt.Fprintf(out, "job %d: %v\n", row.id, err)
+		}
+		rows = append(rows, row)
+	}
+	fmt.Fprintln(out)
+	printRunRows(out, append(rows, skipped...))
+	return nil
+}
+
+// pickJobs returns the best jobs to apply to, one per company and title,
+// and the passed jobs no adapter can take (for the summary).
+func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only string) (picked, skipped []runRow, err error) {
+	list, err := e.store.List(ctx, store.ListFilter{MinScore: rs.MinScore})
+	if err != nil {
+		return nil, nil, err
+	}
+	seen := map[string]bool{}
+	refused := map[string]bool{}
+	for _, r := range list {
+		if len(picked) >= rs.Top {
+			break
+		}
+		if !r.Passed || (r.Status != "" && r.Status != store.StatusNew && r.Status != store.StatusTailored) {
+			continue
+		}
+		job, err := e.store.Job(ctx, r.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if only != "" && !hasSource(job.Sources, only) {
+			continue
+		}
+		key := store.TitleKey(job.Company, job.Title)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		row := runRow{id: r.ID, score: r.Score, job: cut(job.Company+": "+job.Title, 48), channel: jobChannel(job)}
+		ad, err := adapterFor(job)
+		if err != nil {
+			if len(skipped) < 10 {
+				row.result = "not applied: " + hostOf(job.ApplyURL)
+				skipped = append(skipped, row)
+			}
+			continue
+		}
+		if refused[ad.Name()] {
+			continue
+		}
+		if err := ap.guard.Allow(ctx, ad.Name()); err != nil {
+			if errors.Is(err, guard.ErrPaused) || errors.Is(err, guard.ErrCapReached) {
+				refused[ad.Name()] = true
+				row.result = err.Error()
+				skipped = append(skipped, row)
+				continue
+			}
+			return nil, nil, err
+		}
+		picked = append(picked, row)
+	}
+	return picked, skipped, nil
+}
+
+// jobChannel says how the job is applied to: LinkedIn Easy Apply, an ATS
+// adapter, or needs_adapter.
+func jobChannel(job store.JobRecord) string {
+	if p, ok := linkedin.RawPosting(job.Raw); ok && job.Source == linkedin.SourceName && p.EasyApply {
+		return "easy_apply"
+	}
+	if ad, ok := apply.For(job.ApplyURL); ok {
+		if job.Source == linkedin.SourceName {
+			return "external/" + ad.Name()
+		}
+		return ad.Name()
+	}
+	return "needs_adapter"
+}
+
+func hasSource(srcs []string, s string) bool {
+	for _, x := range srcs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func hostOf(raw string) string {
+	h := hostKey(raw)
+	if h == "" {
+		return "no apply URL"
+	}
+	return h
+}
+
+// tailored reports whether out/<id> already holds a tailored resume.
+func tailored(dir string, id int64) bool {
+	_, err := os.Stat(filepath.Join(dir, "out", itoa(id), "resume.pdf"))
+	return err == nil
+}
+
+func runTailorOptions(e *env, noLLM bool) (resume.Options, string, error) {
+	var opts resume.Options
+	if noLLM {
+		return opts, "", nil
+	}
+	cfg, err := llm.LoadConfig(settingsPath(e.dir))
+	if err != nil {
+		return opts, "", err
+	}
+	prov, model, err := newProvider(cfg)
+	if err != nil {
+		return opts, "", err
+	}
+	opts.LLM = prov
+	return opts, model, nil
+}
+
+func printRunRows(out io.Writer, rows []runRow) {
+	if len(rows) == 0 {
+		return
+	}
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tSCORE\tJOB\tCHANNEL\tRESULT\tSCREENSHOT")
+	for _, r := range rows {
+		fmt.Fprintf(tw, "%d\t%d\t%s\t%s\t%s\t%s\n", r.id, r.score, r.job, r.channel, r.result, shortPath(r.screenshot))
+	}
+	tw.Flush()
+}
+
+// shortPath keeps the out/<id>/file part of a screenshot path.
+func shortPath(p string) string {
+	if p == "" {
+		return "-"
+	}
+	parts := strings.Split(filepath.ToSlash(p), "/")
+	if len(parts) > 3 {
+		parts = parts[len(parts)-3:]
+	}
+	return strings.Join(parts, "/")
+}

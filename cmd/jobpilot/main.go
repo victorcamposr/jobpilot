@@ -45,6 +45,8 @@ Usage:
   jobpilot tailor --top N [--no-llm] [--lang pt|en] the same for the N best jobs not applied to yet
                                                     (--model m overrides the LLM model of settings.yaml)
   jobpilot apply <id> [--dry-run] [--visible]       fill the application form (dry run unless live in settings.yaml)
+  jobpilot run [--dry-run] [--top N] [--source s]   fetch, rescore, then tailor and apply to the N best jobs
+               [--min-score N] [--no-fetch]         (run: min_score and top in settings.yaml; caps apply)
   jobpilot browser import --from edge|chrome        copy your browser sessions into jobpilot's profile
   jobpilot browser check [--site name]              which job sites the jobpilot browser is signed in to
   jobpilot secret set <site> --user u               store a site sign-in (password read from stdin, never shown)
@@ -89,6 +91,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdRescore(ctx, rest, out)
 	case "tailor":
 		return cmdTailor(ctx, rest, out)
+	case "run":
+		return cmdRun(ctx, rest, out)
 	case "apply":
 		return cmdApply(ctx, rest, out)
 	case "browser":

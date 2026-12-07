@@ -43,3 +43,20 @@ pause_hours: 72
 # resolved against this file's folder.
 resume_default_pdf: resume.pdf
 resume_default_docx: resume.docx
+
+# LinkedIn search (jobpilot fetch --source linkedin), in the signed-in
+# jobpilot browser. Every card opened is a page load: keep it small.
+linkedin:
+  enabled: true
+  queries: [golang, go developer, desenvolvedor go, backend go, engenheiro de software go]
+  geo_id: "106057199" # Brazil
+  location: Brazil
+  remote_only: true
+  posted_within_days: 7
+  max_pages: 2 # 25 cards a page
+  page_delay_s: { min: 3, max: 8 }
+
+# jobpilot run: apply to the top best jobs scoring at least min_score.
+run:
+  min_score: 55
+  top: 3

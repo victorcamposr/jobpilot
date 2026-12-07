@@ -60,7 +60,17 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 | We Work Remotely | back-end programming RSS feed | link back to the posting |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most four calls a day, enforced from the call log |
 
-Gupy and LinkedIn have no usable public API; they come with the browser engine in phases 3 and 4.
+| LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil, last week) | queries and pages in `settings.yaml` |
+
+Gupy has no usable public API; it comes with the browser engine in phase 4.
+
+**LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
+`linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
+card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. It keeps the title, company, place,
+workplace type, posted date, applicant count and the apply channel: Easy Apply, or the company's own apply URL (read
+from the button's redirect link, never clicked). `fetch` prints the cards per query, the Easy Apply and external split
+and the external hosts with the adapter that will take them. A checkpoint, captcha or "unusual activity" page stops
+the search and pauses LinkedIn. `--no-browser` skips it.
 
 The same job seen twice is stored once: the key is the canonical apply URL (no tracking parameters, no `/apply`),
 and a hash of the normalized company and title merges the same opening posted on two boards.
@@ -175,6 +185,22 @@ about yourself", a cover letter box) go to the LLM with only the profile facts a
 first person, in the question's language, and the resume fact validator must accept it (no technology, number or
 seniority word the cited facts do not back). A refused answer leaves the question for you; `--no-llm` skips the LLM.
 CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`.
+
+**LinkedIn.** A LinkedIn job with Easy Apply goes to the `linkedin` adapter; one whose button leads to the company's
+site is applied to on that site by the Greenhouse, Lever or Ashby adapter, and any other host is `needs_adapter`. The
+Easy Apply adapter walks the dialog step by step: the profile e-mail (or the account's one when the profile's is not on
+the list), the +55 country code and the phone without it; the job's resume (the tailored PDF is uploaded, or picked
+when LinkedIn already has a file with that name); then every question with the same rules as the other forms. It
+unchecks "follow the company", saves `out/<id>/apply-linkedin-stepN.png` for each step and stops at the submit button
+in dry run. A cancelled dialog is discarded, never saved as a draft; a job applied to before is marked applied.
+
+**Unanswered questions** land in `$JOBPILOT_HOME/questions.yaml` with a ready `match` regex and the jobs that asked
+them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.
+
+**`jobpilot run`** fetches every source (or `--source linkedin`), rescores, takes the `top` best jobs scoring at least
+`min_score` (the `run:` block of `settings.yaml`, 3 and 55 by default) that were not applied to, one per company and
+title, tailors each and applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
+forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
 
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
 attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or

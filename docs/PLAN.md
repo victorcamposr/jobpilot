@@ -56,7 +56,7 @@ internal/notify/       daily report
 | We Work Remotely | RSS back-end category | attribution |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most 4 calls/day |
 | Gupy | no public API (old endpoint returns 404): search page through the browser | |
-| LinkedIn | guest API rate-limits (429): search through the logged-in browser | |
+| LinkedIn | guest API rate-limits (429): signed-in search in the jobpilot browser | done: Easy Apply or decoded external URL per card |
 
 Every job is stored once, keyed by a canonical apply URL plus a hash of
 company + title, so the same job seen on two boards is one row.
@@ -131,5 +131,8 @@ type (CLT or PJ).
 2. Profile schema, tailoring with the fact validator, PDF render, ATS lint.
 3. Browser engine, `browser import|check`, guard, question answerer,
    Greenhouse/Lever/Ashby adapters (dry run), `apply`.
-4. Gupy and LinkedIn adapters (dry run), then live.
-5. `run` loop on a schedule and the daily report.
+4. Gupy and LinkedIn adapters (dry run), then live. Done: LinkedIn search
+   source, Easy Apply adapter (dry run), external apply URLs handed to the
+   ATS adapters, `questions.yaml` for unanswered questions, and a minimal
+   `run` (fetch, rescore, tailor and apply the top N above `min_score`).
+5. `run` on a schedule and the daily report.
