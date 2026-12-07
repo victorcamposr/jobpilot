@@ -51,14 +51,19 @@ func TestSubmitEmailCode(t *testing.T) {
 		mail   *fakeMail
 		status Status
 		note   string
+		long   bool // a long posting above the form pushes the code box down
 	}{
-		{"code read", &fakeMail{code: "aB3dE9fG"}, StatusSubmitted, ""},
-		{"outlook signed out", &fakeMail{err: errors.New("outlook not logged in")}, StatusNeedsOwner, "email code: outlook not logged in"},
-		{"no mailbox", nil, StatusNeedsOwner, "email code: no mailbox set"},
+		{"code read", &fakeMail{code: "aB3dE9fG"}, StatusSubmitted, "", false},
+		{"code below a long posting", &fakeMail{code: "aB3dE9fG"}, StatusSubmitted, "", true},
+		{"outlook signed out", &fakeMail{err: errors.New("outlook not logged in")}, StatusNeedsOwner, "email code: outlook not logged in", false},
+		{"no mailbox", nil, StatusNeedsOwner, "email code: no mailbox set", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			page := open(t, b, base+"/greenhouse-email-code.html")
+			if c.long {
+				page.MustEval(`() => document.body.insertAdjacentHTML('afterbegin', '<p>' + 'About the role. '.repeat(600) + '</p>')`)
+			}
 			shot := filepath.Join(t.TempDir(), "apply-greenhouse.png")
 			in := Input{Job: Job{ApplyURL: base}, Screenshot: shot}
 			in.Job.Company = "Acme"

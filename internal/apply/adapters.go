@@ -329,6 +329,11 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 		if ch, ok := guard.DetectChallenge(s); ok {
 			return c.challenged(page, in, res, &ch)
 		}
+		// The snapshot keeps the top of the page only; the code box and
+		// some confirmations sit at the bottom of a long posting.
+		if full := pageText(page); full != "" {
+			s.Text = full
+		}
 		if confirmed(s.Text) || confirmed(s.Title) {
 			_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-submitted.png")
 			res.Status = StatusSubmitted
@@ -366,6 +371,15 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 	_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-after-submit.png")
 	res.Note = "no confirmation after submit; check the screenshot and the mailbox"
 	return res, errors.New(res.Note)
+}
+
+// pageText is the whole visible text of the page ("" on error).
+func pageText(page *rod.Page) string {
+	r, err := page.Timeout(5 * time.Second).Eval(`() => document.body ? document.body.innerText : ''`)
+	if err != nil {
+		return ""
+	}
+	return r.Value.Str()
 }
 
 func (in Input) pacerOrNone() *guard.Pacer {
