@@ -70,7 +70,7 @@ func TestAccountMismatch(t *testing.T) {
 		{"Microsoft other.person@outlook.com Entrar de outra forma", true},
 		{"Microsoft ana.example@outlook.com Digite a senha", false},
 		{"Envie um código para an*****@outlook.com", false},
-		{"Envie um código para vi*****@outlook.com", true},
+		{"Envie um código para zz*****@outlook.com", true},
 		{"Entrar Esqueceu a senha?", false},
 	}
 	for _, c := range cases {

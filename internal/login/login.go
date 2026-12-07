@@ -652,7 +652,7 @@ func shortURL(raw string) string {
 var emailRe = regexp.MustCompile(`[A-Za-z0-9._%+*-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+`)
 
 // accountMismatch reports an account shown on the page when none of the
-// accounts shown is the user's (a masked one, vi*****@outlook.com, counts
+// accounts shown is the user's (a masked one, zz*****@example.com, counts
 // when its visible part fits).
 func accountMismatch(text, user string) (string, bool) {
 	found := emailRe.FindAllString(text, -1)
