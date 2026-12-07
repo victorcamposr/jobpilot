@@ -55,7 +55,7 @@ internal/notify/       daily report
 | RemoteOK | `remoteok.com/api` | attribution |
 | We Work Remotely | RSS back-end category | attribution |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most 4 calls/day |
-| Gupy | no public API (old endpoint returns 404): the server-rendered search page (`__NEXT_DATA__`), plain GET | done: source; apply adapter next |
+| Gupy | no public API (old endpoint returns 404): the server-rendered search page (`__NEXT_DATA__`), plain GET | done: source and apply adapter |
 | LinkedIn | guest API rate-limits (429): signed-in search in the jobpilot browser | done: Easy Apply or decoded external URL per card |
 
 Every job is stored once, keyed by a canonical apply URL plus a hash of
@@ -136,12 +136,25 @@ type (CLT or PJ).
    source, Easy Apply adapter (dry run), external apply URLs handed to the
    ATS adapters, `questions.yaml` for unanswered questions, and a minimal
    `run` (fetch, rescore, tailor and apply the top N above `min_score`).
-   Gupy: search source done; the apply adapter waits for a signed-in session
-   (the Gupy sign-in form shows a Cloudflare Turnstile, which only the owner
-   solves, with `jobpilot login gupy --visible`).
+   Gupy: search source and apply adapter done. The Gupy e-mail sign-in shows
+   a Cloudflare Turnstile, so jobpilot signs in through "Entrar com LinkedIn"
+   (`login.SSO`: the provider's password only on the provider's page, the
+   consent only for the site's domain), once per apply since the Gupy session
+   ends with the browser. The adapter walks the saved pages ("Dados
+   adicionais", the company's questions, the "Apresente-se!" dialog) and
+   submits with "Finalizar candidatura"; dry run stops before the questions
+   are saved (their answers cannot be edited later).
 5. `run` on a schedule and the daily report. Done: `jobpilot report` (the
    day's applications, blocked jobs, pauses, study gaps and totals, in
    English or Portuguese), `jobpilot schedule install|remove|status` (a
    Task Scheduler task at 09:30 and 15:30, only while logged on, with no
    window), a lock so two runs never overlap and a daily run log. Also an
    inhire.app adapter (list pickers built from divs, masked inputs).
+6. Live applications and their fixes. Done: Greenhouse e-mail codes read
+   from the whole page, Portuguese confirmations, character limits
+   (`maxlength` and counters), the first custom answer that fits the field,
+   sign-in through a provider's button (Gupy via LinkedIn).
+7. Gupy apply adapter, live (see phase 4), short answers for the yes / no
+   questions Gupy asks in text boxes, "have you worked at <this company>?"
+   from the profile's experience, and `jobpilot skip <id> --reason` for
+   jobs the owner decided are not a fit.

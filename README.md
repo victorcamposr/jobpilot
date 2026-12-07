@@ -7,9 +7,9 @@ filters and scores them against a profile of verified facts, tells you which ski
 do not have yet, renders a resume tailored to each job from those facts only, applies through a real browser, and
 runs on a schedule with a daily report (see [docs/PLAN.md](docs/PLAN.md)).
 
-**Status: phase 5 of 5.** Sources, matching, resume tailoring, applying (Greenhouse, Lever, Ashby, LinkedIn Easy
-Apply and a few careers pages of their own), the scheduled run and the daily report work. Gupy applications wait for a
-signed-in session (its sign-in shows a Cloudflare Turnstile only a person solves).
+**Status: phase 5 of 5.** Sources, matching, resume tailoring, applying (Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy
+Apply and a few careers pages of their own), the scheduled run and the daily report work. Gupy is signed in through
+its "sign in with LinkedIn" button (its own e-mail form shows a Cloudflare Turnstile only a person solves).
 
 ## Principles
 
@@ -176,9 +176,11 @@ pacing, answers "stay signed in", and when a site e-mails a verification code it
 same browser (so sign in to `outlook` first). A captcha, a "verify you are human" page, an SMS code or an app approval
 stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; solve it once with `--visible` and run
 `jobpilot unpause <site>`. A password is typed once: a refused one is reported (`bad_credentials`, `no_account`) and
-not retried. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
+not retried. A site with a "sign in with <provider>" button (Gupy, with LinkedIn) is signed in through it: the site's
+own form is never filled, the provider's password (its own stored sign-in) is typed only on the provider's page when
+it asks for it again, and the consent page is accepted only for the site's own domain. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
-`apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, LinkedIn Easy Apply, and a few careers pages of
+`apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply, and a few careers pages of
 their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on inhire.app; a careers page with `?gh_jid=` or
 `?ashby_jid=` is followed to the embedded board), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
@@ -227,6 +229,23 @@ for each step and stops at the submit button in dry run. After submit it waits f
 cancelled dialog is discarded, never saved as a draft; a job applied to before is marked applied without opening the
 dialog.
 
+**Gupy.** A `<company>.gupy.io/jobs/<id>` job goes to the `gupy` adapter. Gupy's session cookie ends with the
+browser, so each apply signs in first (through LinkedIn, as `jobpilot login gupy`), then opens
+`/candidates/jobs/<id>/apply` and walks the pages: "continue your application", "Dados adicionais" (referral and
+current-employee radios), the company's questions and the "Apresente-se!" dialog, where the optional cover note is
+skipped and "Finalizar candidatura" is the submit. Every company question is a text box, so a yes / no question there
+gets the short answer ("Não", "Sim") before any free-text rule, and "have you worked at <this company>?" is yes only
+when a company of your experience is named in it. Gupy keeps each saved page, so a run that stops continues where it
+stopped. The news prompt, the cookie banner and the "update your data" dialog are closed ("Me lembrar depois"; the
+account's e-mail and phone are never touched). A dry run stops before saving the company's questions (Gupy says their
+answers cannot be edited later) or before the final button; a test page is `needs_owner`. The confirmation is
+"Candidatura finalizada!", saved as `out/<id>/apply-gupy-submitted.png`. Gupy sends the resume of the Gupy profile:
+there is no upload on the way.
+
+A text box with a `maxlength` (or a "0/20" counter under it) takes no answer longer than that: a salary range becomes
+a single number, a longer custom answer is skipped for the next one that fits. When several `custom` entries match a
+question, the first whose answer fits the field (one of its options, its length) wins.
+
 List pickers built from divs (inhire.app's country and city) are opened, searched and picked in order, since the
 city list appears only once the country is chosen. A phone input that keeps the country code (`+55`) gets the number
 without it, and a field that formats what you type (a phone mask, a money mask showing `R$ 9.000,00`) counts as filled
@@ -239,6 +258,8 @@ them: write the answer, move the entry to `custom` in `answers.yaml`, and the ne
 `min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, one per company and
 title, tailors each and applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
 forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
+A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
+`jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.
 
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
 attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or
@@ -294,7 +315,7 @@ internal/guard/     settings.yaml, daily caps, pacing, challenge detection, plat
 internal/browser/   Edge/Chrome launcher (go-rod, off-screen window), session import, one-browser lock
 internal/secret/    site sign-ins: Windows Credential Manager, environment fallback, password generator
 internal/login/     sign-in engine, one file per site, verification codes read from Outlook web
-internal/apply/     form engine, Greenhouse/Lever/Ashby/LinkedIn adapters, generic careers pages (generic.go); apply/answer maps questions to answers,
+internal/apply/     form engine, Greenhouse/Lever/Ashby/Gupy/LinkedIn adapters, generic careers pages (generic.go); apply/answer maps questions to answers,
                     apply/llmanswer writes open text answers from the facts
 examples/           fake profile, answers, settings and a starter company list
 ```
