@@ -37,7 +37,9 @@ func TestJobChannel(t *testing.T) {
 	ext := linkedin.Posting{ID: "4462489072", URL: linkedin.ViewURL("4462489072"), Title: "Go", Company: "Acme",
 		ExternalURL: "https://jobs.ashbyhq.com/acme/7365e947-c71f-4509-8392-9fa2cee37749"}
 	other := ext
-	other.ExternalURL = "https://www.jobbol.com.br/vaga/123"
+	other.ExternalURL = "https://careers.example.com/jobs/123"
+	jobbol := ext
+	jobbol.ExternalURL = "https://www.jobbol.com.br/vaga/123-go?cidade=1"
 	cases := []struct {
 		job  source.Job
 		want string
@@ -45,6 +47,7 @@ func TestJobChannel(t *testing.T) {
 		{ea.Job(), "easy_apply"},
 		{ext.Job(), "external/ashby"},
 		{other.Job(), "needs_adapter"},
+		{jobbol.Job(), "external/jobbol"},
 		{source.Job{Source: "greenhouse", ApplyURL: "https://job-boards.greenhouse.io/acme/jobs/1"}, "greenhouse"},
 	}
 	for _, c := range cases {

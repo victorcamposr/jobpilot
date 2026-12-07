@@ -28,6 +28,10 @@ live:
   greenhouse: false
   lever: false
   ashby: false
+  linkedin: false
+  # Careers pages of their own (apply.Sites).
+  cloudwalk: false
+  jobbol: false
 
 # Human pacing.
 pacing:

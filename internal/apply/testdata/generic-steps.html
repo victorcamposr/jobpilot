@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Careers</title></head>
+<body>
+<!-- Hand-written after lp.cloudwalk.io: no <form>, the questions come after
+     a "Next: questions" button that hides the first step. -->
+<div id="apply-form">
+  <div id="step1">
+    <h3>Your information</h3>
+    <div><label for="full-name">Full name<span aria-hidden="true">*</span><span>(required)</span></label><input id="full-name" type="text" required maxlength="300"></div>
+    <div><label for="email">Email<span aria-hidden="true">*</span><span>(required)</span></label><input id="email" type="email" required maxlength="300"></div>
+    <div><label for="linkedin-url">LinkedIn URL<span>(or CV, at least one required)</span></label><input id="linkedin-url" type="text" maxlength="500"></div>
+    <button type="button" id="next" onclick="next()">Next: questions</button>
+  </div>
+  <div id="step2" style="display:none">
+    <h3>Questions</h3>
+    <div><label for="phone">Phone<span aria-hidden="true">*</span></label><input id="phone" type="tel" required></div>
+    <button type="button" id="send">Submit application</button>
+  </div>
+</div>
+<script>
+function next() {
+  if (!document.getElementById('full-name').value || !document.getElementById('email').value) return;
+  document.getElementById('step1').style.display = 'none';
+  document.getElementById('step2').style.display = '';
+}
+</script>
+</body>
+</html>

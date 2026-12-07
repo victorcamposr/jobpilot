@@ -30,3 +30,6 @@ and the hidden checkbox Ashby keeps inside it, as seen on a live posting.
 submit, asks for the 8-character code Greenhouse e-mails
 (`fieldset#email-verification`, one box per character, as in the board's
 script) and confirms only when the right code is typed.
+
+`generic-steps.html` is hand-written after lp.cloudwalk.io: no `<form>`, two
+steps, the second opened by a "Next: questions" button.

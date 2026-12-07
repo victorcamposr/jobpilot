@@ -22,6 +22,8 @@ type common struct {
 	spec FormSpec
 	// ready is the selector that shows the form has rendered.
 	ready string
+	// blocked reports a page, after submit, that needs the owner.
+	blocked func(text string) (string, bool)
 }
 
 var (
@@ -324,6 +326,14 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 			_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-submitted.png")
 			res.Status = StatusSubmitted
 			return res, nil
+		}
+		if c.blocked != nil {
+			if note, ok := c.blocked(s.Text); ok {
+				shot := strings.TrimSuffix(in.Screenshot, ".png") + "-after-submit.png"
+				_ = saveScreenshot(page, shot)
+				res.Screenshot, res.Status, res.Note = shot, StatusNeedsOwner, note
+				return res, nil
+			}
 		}
 		if wall, n := EmailCodeWall(s.Text); wall {
 			if codeTyped {

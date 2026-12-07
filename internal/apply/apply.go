@@ -116,7 +116,11 @@ type Adapter interface {
 
 // Adapters returns every adapter, in matching order.
 func Adapters() []Adapter {
-	return []Adapter{Greenhouse{}, Lever{}, Ashby{}, LinkedIn{}}
+	out := []Adapter{Greenhouse{}, Lever{}, Ashby{}, LinkedIn{}}
+	for _, s := range Sites {
+		out = append(out, Generic{Site: s})
+	}
+	return out
 }
 
 // For returns the adapter that handles a URL.

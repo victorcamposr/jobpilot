@@ -177,7 +177,8 @@ stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; so
 `jobpilot unpause <site>`. A password is typed once: a refused one is reported (`bad_credentials`, `no_account`) and
 not retried. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
-`apply` picks the adapter from the apply URL (Greenhouse, Lever and Ashby for now; a careers page with `?gh_jid=` or
+`apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, LinkedIn Easy Apply, and a few careers pages of
+their own listed in `apply.Sites`: CloudWalk, Jobbol; a careers page with `?gh_jid=` or
 `?ashby_jid=` is followed to the embedded board), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
 `profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
@@ -252,7 +253,7 @@ internal/guard/     settings.yaml, daily caps, pacing, challenge detection, plat
 internal/browser/   Edge/Chrome launcher (go-rod, off-screen window), session import, one-browser lock
 internal/secret/    site sign-ins: Windows Credential Manager, environment fallback, password generator
 internal/login/     sign-in engine, one file per site, verification codes read from Outlook web
-internal/apply/     form engine, Greenhouse/Lever/Ashby adapters; apply/answer maps questions to answers,
+internal/apply/     form engine, Greenhouse/Lever/Ashby/LinkedIn adapters, generic careers pages (generic.go); apply/answer maps questions to answers,
                     apply/llmanswer writes open text answers from the facts
 examples/           fake profile, answers, settings and a starter company list
 ```
