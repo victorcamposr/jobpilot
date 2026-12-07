@@ -33,6 +33,9 @@ const (
 	StatusNeedsInput Status = "needs_input"
 	StatusFailed     Status = "failed"
 	StatusChallenge  Status = "challenge"
+	// StatusNeedsOwner: filled and submitted, but a step only the owner can
+	// do holds it (an e-mail code the mailbox could not read).
+	StatusNeedsOwner Status = "needs_owner"
 )
 
 // Job is the posting to apply to.
@@ -60,7 +63,9 @@ type Input struct {
 	Pacer      *guard.Pacer
 	// Fallback answers what the rules cannot (nil: answer.Unknown).
 	Fallback answer.Answerer
-	Now      func() time.Time
+	// Mail reads a code the site e-mails after submit (nil: none).
+	Mail CodeReader
+	Now  func() time.Time
 }
 
 // Filled is a field the engine answered.

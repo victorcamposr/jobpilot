@@ -83,6 +83,19 @@ const bodyJS = `() => {
 // Code waits for the newest e-mail from a sender that arrived after since
 // (and within Window) and returns the verification code in it.
 func (m *Mailbox) Code(ctx context.Context, from *regexp.Regexp, since time.Time) (string, error) {
+	return m.code(ctx, from, since, ExtractCode)
+}
+
+// CodeOfLength is Code for a code of exactly n letters or digits, such as
+// the 8-character security code of Greenhouse.
+func (m *Mailbox) CodeOfLength(ctx context.Context, from *regexp.Regexp, since time.Time, n int) (string, error) {
+	if n <= 0 {
+		return m.Code(ctx, from, since)
+	}
+	return m.code(ctx, from, since, func(text string) (string, bool) { return ExtractAlnumCode(text, n) })
+}
+
+func (m *Mailbox) code(ctx context.Context, from *regexp.Regexp, since time.Time, extract func(string) (string, bool)) (string, error) {
 	url := m.URL
 	if url == "" {
 		url = OutlookURL
@@ -133,7 +146,7 @@ func (m *Mailbox) Code(ctx context.Context, from *regexp.Regexp, since time.Time
 		if first && m.Account != "" && !AccountShown(ctx, page, m.Account) {
 			return "", ErrWrongMailbox
 		}
-		code, err := m.scan(ctx, page, from, since)
+		code, err := m.scan(ctx, page, from, since, extract)
 		if err != nil || code != "" {
 			return code, err
 		}
@@ -141,7 +154,7 @@ func (m *Mailbox) Code(ctx context.Context, from *regexp.Regexp, since time.Time
 }
 
 // scan looks at the list once.
-func (m *Mailbox) scan(ctx context.Context, page *rod.Page, from *regexp.Regexp, since time.Time) (string, error) {
+func (m *Mailbox) scan(ctx context.Context, page *rod.Page, from *regexp.Regexp, since time.Time, extract func(string) (string, bool)) (string, error) {
 	res, err := page.Timeout(10 * time.Second).Eval(listJS)
 	if err != nil {
 		return "", nil
@@ -160,7 +173,7 @@ func (m *Mailbox) scan(ctx context.Context, page *rod.Page, from *regexp.Regexp,
 			continue
 		}
 		// The code is often in the subject or the preview already.
-		if c, ok := ExtractCode(it.Text); ok {
+		if c, ok := extract(it.Text); ok {
 			return c, nil
 		}
 		el, err := page.Timeout(5 * time.Second).Element(`[data-jp-mail="` + it.ID + `"]`)
@@ -175,7 +188,7 @@ func (m *Mailbox) scan(ctx context.Context, page *rod.Page, from *regexp.Regexp,
 		if err != nil {
 			continue
 		}
-		if c, ok := ExtractCode(body.Value.String()); ok {
+		if c, ok := extract(body.Value.String()); ok {
 			return c, nil
 		}
 	}
@@ -261,6 +274,56 @@ func ExtractCode(text string) (string, bool) {
 		}
 	}
 	return best, best != ""
+}
+
+var alnumToken = regexp.MustCompile(`[A-Za-z0-9]+`)
+
+// ExtractAlnumCode finds a code of exactly n letters or digits: the token
+// closest after a word such as "code" or "código" that has a digit, mixes
+// case after its first letter or is all capitals (so "Security" or
+// "obrigado" are never taken for a code).
+func ExtractAlnumCode(text string, n int) (string, bool) {
+	t := strings.Join(strings.Fields(text), " ")
+	words := codeWord.FindAllStringIndex(t, -1)
+	if len(words) == 0 {
+		return "", false
+	}
+	best, bestDist := "", 1<<30
+	for _, m := range alnumToken.FindAllStringIndex(t, -1) {
+		tok := t[m[0]:m[1]]
+		if len(tok) != n || !codeLike(tok) || codeWord.MatchString(tok) {
+			continue
+		}
+		dist := 1 << 30
+		for _, w := range words {
+			if w[1] <= m[0] && m[0]-w[1] <= 200 {
+				dist = min(dist, m[0]-w[1])
+			}
+		}
+		if dist < bestDist {
+			best, bestDist = tok, dist
+		}
+	}
+	return best, best != ""
+}
+
+// codeLike tells a generated code from a word.
+func codeLike(tok string) bool {
+	var digit, upper, lower bool
+	for i, r := range tok {
+		switch {
+		case r >= '0' && r <= '9':
+			digit = true
+		case r >= 'A' && r <= 'Z':
+			if i > 0 {
+				upper = true
+			}
+		case r >= 'a' && r <= 'z':
+			lower = true
+		}
+	}
+	allUpper := strings.ToUpper(tok) == tok
+	return digit || (upper && lower) || allUpper
 }
 
 var (

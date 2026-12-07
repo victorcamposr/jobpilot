@@ -32,12 +32,15 @@ const (
 	StatusApplied    Status = "applied"
 	StatusFailed     Status = "failed"
 	StatusPaused     Status = "paused"
+	// StatusNeedsOwner: the form is filled but a step only the owner can
+	// do (an e-mail code with no mailbox) holds the submission.
+	StatusNeedsOwner Status = "needs_owner"
 )
 
 // Valid reports whether s is a known status.
 func (s Status) Valid() bool {
 	switch s {
-	case StatusNew, StatusSkipped, StatusTailored, StatusNeedsInput, StatusApplied, StatusFailed, StatusPaused:
+	case StatusNew, StatusSkipped, StatusTailored, StatusNeedsInput, StatusApplied, StatusFailed, StatusPaused, StatusNeedsOwner:
 		return true
 	}
 	return false
@@ -165,6 +168,18 @@ var migrations = []string{
 	);
 	CREATE INDEX apply_runs_platform_at ON apply_runs(platform, at);
 	CREATE INDEX apply_runs_job ON apply_runs(job_id);`,
+
+	// 3: the needs_owner status (SQLite cannot change a CHECK in place).
+	`CREATE TABLE applications_v3 (
+		job_id     INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+		status     TEXT NOT NULL CHECK (status IN ('new','skipped','tailored','needs_input','applied','failed','paused','needs_owner')),
+		note       TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	);
+	INSERT INTO applications_v3 (job_id, status, note, updated_at) SELECT job_id, status, note, updated_at FROM applications;
+	DROP TABLE applications;
+	ALTER TABLE applications_v3 RENAME TO applications;
+	CREATE INDEX applications_status ON applications(status);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

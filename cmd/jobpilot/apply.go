@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -21,6 +22,7 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/browser"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/llm"
+	"github.com/victorcamposr/jobpilot/internal/login"
 	"github.com/victorcamposr/jobpilot/internal/profile"
 	"github.com/victorcamposr/jobpilot/internal/redirect"
 	"github.com/victorcamposr/jobpilot/internal/source"
@@ -166,6 +168,32 @@ func (ap *applier) page(ctx context.Context) (*rod.Page, func(), error) {
 	return p, func() { _ = p.Close() }, nil
 }
 
+// mailbox reads e-mail codes from Outlook web in the applier's browser.
+func (ap *applier) mailbox() apply.CodeReader {
+	if ap.b == nil {
+		return nil
+	}
+	m := &login.Mailbox{Browser: ap.b}
+	if c, err := secretStore().Get("outlook"); err == nil {
+		m.Account = c.User
+	}
+	return mailCodes{m}
+}
+
+// mailCodes adapts login.Mailbox to apply.CodeReader.
+type mailCodes struct{ m *login.Mailbox }
+
+func (w mailCodes) EmailCode(ctx context.Context, from *regexp.Regexp, since time.Time, length int) (string, error) {
+	code, err := w.m.CodeOfLength(ctx, from, since, length)
+	switch {
+	case errors.Is(err, login.ErrMailSignedOut):
+		return "", errors.New("outlook not logged in")
+	case errors.Is(err, login.ErrWrongMailbox):
+		return "", errors.New("outlook signed in to another account")
+	}
+	return code, err
+}
+
 // Close stops the browser.
 func (ap *applier) Close() {
 	if ap.b != nil {
@@ -291,6 +319,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 		return nil, err
 	}
 	defer closePage()
+	in.Mail = ap.mailbox()
 	res, applyErr := ad.Apply(ctx, page, in)
 	if res.Adapter == "" {
 		res.Adapter = platform
@@ -318,6 +347,8 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 		} else if n > 0 {
 			fmt.Fprintf(out, "%d question(s) for answers.yaml custom saved in %s\n", n, questionsPath(e.dir))
 		}
+	case apply.StatusNeedsOwner:
+		_ = e.store.SetStatus(context.WithoutCancel(ctx), id, store.StatusNeedsOwner, res.Note)
 	case apply.StatusSubmitted:
 		_ = e.store.SetStatus(context.WithoutCancel(ctx), id, store.StatusApplied, platform+": submitted "+time.Now().UTC().Format(time.RFC3339))
 	case apply.StatusAlreadyApplied:

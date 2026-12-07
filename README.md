@@ -184,6 +184,11 @@ not retried. Passkey requests fail inside the browser (no Windows Hello dialog o
 answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
 marked `needs_input`: add the answer to `custom` in `answers.yaml` and run it again.
 
+Some boards ask, after submit, for a code they e-mail to you (Greenhouse's 8-character security code, or any "enter
+the verification code we sent to your e-mail" page). `apply` reads it from Outlook web in the same browser, types it and
+submits again. When Outlook is not signed in or the code does not come, the job is marked `needs_owner` with the note
+(`email code: outlook not logged in`) and a screenshot `out/<id>/apply-<adapter>-email-code.png`; the run moves on.
+
 Some questions are answered by policy: required consents (privacy notice, LGPD data processing, interview recording,
 terms) are accepted; marketing opt-ins (talent pool, future jobs, newsletters) stay unchecked; self-identification
 questions (gender, race, disability, LGBTQIA+, veteran) get "prefer not to say" when the form offers it and stay empty

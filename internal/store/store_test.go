@@ -180,6 +180,10 @@ func TestScoresAndStatus(t *testing.T) {
 	if err != nil || !sc.Passed || sc.Score != 10 {
 		t.Fatalf("get score: %+v %v", sc, err)
 	}
+	must(s.SetStatus(ctx, id, StatusNeedsOwner, "email code: outlook not logged in"))
+	if rows, _ := s.List(ctx, ListFilter{All: true, Status: StatusNeedsOwner}); len(rows) != 1 || rows[0].ID != id {
+		t.Fatalf("needs_owner: %+v", rows)
+	}
 	if err := s.SetStatus(ctx, id, "bogus", ""); err == nil {
 		t.Fatal("unknown status accepted")
 	}

@@ -28,6 +28,24 @@ func TestExtractCode(t *testing.T) {
 	}
 }
 
+func TestExtractAlnumCode(t *testing.T) {
+	cases := []struct {
+		name, body, want string
+	}{
+		{"greenhouse", `<p>Hi Ana,</p><p>Copy and paste this code into the security code field on your application:</p><h2>aB3dE9fG</h2><p>Thank you, Greenhouse Recruiting</p>`, "aB3dE9fG"},
+		{"all caps", `<p>Security code for your application to Acme</p><p>Your code: QWERTYUI</p>`, "QWERTYUI"},
+		{"pt", `<p>Seu código de segurança é 7hK2pQ9z. Obrigado pelo interesse.</p>`, "7hK2pQ9z"},
+		{"words only", `<p>Security code for your application. Thank you, Greenhouse Recruiting.</p>`, ""},
+		{"no keyword", `<p>Welcome aB3dE9fG</p>`, ""},
+	}
+	for _, c := range cases {
+		got, ok := ExtractAlnumCode(TextFromHTML(c.body), 8)
+		if got != c.want || ok != (c.want != "") {
+			t.Errorf("%s: got %q %v, want %q", c.name, got, ok, c.want)
+		}
+	}
+}
+
 func TestListTime(t *testing.T) {
 	now := time.Date(2026, 12, 6, 14, 30, 0, 0, time.Local)
 	cases := []struct {

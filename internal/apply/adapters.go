@@ -303,10 +303,12 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 	if err := in.pacerOrNone().Field(ctx); err != nil {
 		return res, err
 	}
+	clicked := time.Now()
 	if err := btn.Click(proto.InputMouseButtonLeft, 1); err != nil {
 		return res, fmt.Errorf("click submit: %w", err)
 	}
 	deadline := time.Now().Add(30 * time.Second)
+	codeTyped := false
 	for time.Now().Before(deadline) {
 		if err := guard.Sleep(ctx, time.Second); err != nil {
 			return res, err
@@ -323,6 +325,26 @@ func (c common) submit(ctx context.Context, page *rod.Page, in Input, res Result
 			res.Status = StatusSubmitted
 			return res, nil
 		}
+		if wall, n := EmailCodeWall(s.Text); wall {
+			if codeTyped {
+				continue // the page keeps the box until it answers
+			}
+			if err := c.emailCode(ctx, page, in, &res, clicked.Add(-time.Minute), n); err != nil {
+				if errors.Is(err, errCodeHandled) {
+					return res, nil
+				}
+				return res, err
+			}
+			codeTyped = true
+			deadline = time.Now().Add(30 * time.Second)
+		}
+	}
+	if codeTyped {
+		_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-email-code.png")
+		res.Screenshot = strings.TrimSuffix(in.Screenshot, ".png") + "-email-code.png"
+		res.Status = StatusNeedsOwner
+		res.Note = "email code typed, but no confirmation; check the screenshot and the mailbox"
+		return res, nil
 	}
 	_ = saveScreenshot(page, strings.TrimSuffix(in.Screenshot, ".png")+"-after-submit.png")
 	res.Note = "no confirmation after submit; check the screenshot and the mailbox"

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>Vaga</title></head>
+<body>
+<!-- Hand-written from the markup of job-boards.greenhouse.io: after a
+     submit the board may ask for an 8-character code sent by e-mail
+     (fieldset#email-verification, inputs #security-input-0..7). -->
+<form id="application-form" onsubmit="return send(event)">
+  <div class="field-wrapper"><label for="first_name">Nome</label><input id="first_name" value="Ana"></div>
+  <div id="wall"></div>
+  <button type="submit">Enviar inscrição</button>
+</form>
+<div id="done"></div>
+<script>
+let step = 0;
+function boxes() { return [...document.querySelectorAll('[id^="security-input-"]')]; }
+function send(ev) {
+  ev.preventDefault();
+  if (step === 0) {
+    step = 1;
+    setTimeout(() => {
+      let h = '<div class="divider" role="separator"></div><fieldset id="email-verification">' +
+        '<legend>Um código de verificação foi enviado para a***@example.com. Para enviar sua inscrição, digite o código de 8 caracteres para confirmar que você é uma pessoa.</legend>' +
+        '<label id="email-verification-label" for="security-input-0">Código de segurança</label><div class="email-verification__wrapper">';
+      for (let i = 0; i < 8; i++) h += '<input id="security-input-' + i + '" type="text" maxlength="1" aria-required="true">';
+      document.getElementById('wall').innerHTML = h + '</div></fieldset>';
+    }, 300);
+    return false;
+  }
+  const code = boxes().map(b => b.value).join('');
+  if (code === 'aB3dE9fG') {
+    document.getElementById('application-form').remove();
+    document.getElementById('done').innerText = 'Thank you for applying.';
+  } else {
+    document.getElementById('wall').insertAdjacentHTML('beforeend', '<p class="helper-text--error">Código inválido</p>');
+  }
+  return false;
+}
+</script>
+</body>
+</html>
