@@ -85,8 +85,10 @@ platform. `run` does the same before it picks jobs, so a board job with an emplo
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
 card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. With `easy_apply_pass: true` it
 searches every query and place again with the Easy Apply filter (`f_AL=true`), which LinkedIn ranks differently, reading
-`easy_apply_pages` pages (default 1); `fetch` prints the total time of the search. Broad
-queries ("backend", "software engineer") are fine there, since the matcher keeps only the postings that ask for Go. It keeps the title, company, place,
+`easy_apply_pages` pages (default 1); `fetch` prints the total time of the search. The signed-in search is an AI
+search: it ignores `AND` / `OR` / `NOT`, so one boolean query cannot stand in for several, and near-duplicate queries
+("golang developer", "go engineer") mostly return cards already stored. Broad queries ("backend", "software engineer")
+cost the most time and bring mostly postings the matcher drops; keep a few specific ones. It keeps the title, company, place,
 workplace type, posted date, applicant count and the apply channel: Easy Apply, or the company's own apply URL (read
 from the button's redirect link, never clicked). `fetch` prints the cards per query, the Easy Apply and external split
 and the external hosts with the adapter that will take them. A checkpoint, captcha or "unusual activity" page stops
@@ -265,6 +267,13 @@ List pickers built from divs (inhire.app's country and city) are opened, searche
 city list appears only once the country is chosen. A phone input that keeps the country code (`+55`) gets the number
 without it, and a field that formats what you type (a phone mask, a money mask showing `R$ 9.000,00`) counts as filled
 when it holds the same digits. A form whose submit button stays disabled after filling is `needs_input`.
+
+Some inhire.app jobs add a questionnaire: "Continuar inscrição" then only keeps the form and opens the questions in an
+iframe (one per screen, after "Iniciar"), and the application is sent with the answers when the last one is confirmed.
+The adapter asks the public API whether the job has one, walks it through the same answer rules and, live only,
+confirms the last question; a dry run stops on it. The questions screen goes to `out/<id>/apply-inhire-questions.png`.
+A work format question ("formato de trabalho") gets its remote option; the current salary is never guessed from the
+expectation.
 
 **Unanswered questions** land in `$JOBPILOT_HOME/questions.yaml` with a ready `match` regex and the jobs that asked
 them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.

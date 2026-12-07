@@ -178,3 +178,11 @@ type (CLT or PJ).
    Working Nomads (tiny feed), Arbeitnow (European on-site jobs), Trampos
    (ignores the search), devjobsscanner (429 and a challenge), Vagas.com
    and Coodesh (no job list in plain HTML), Wellfound (needs an account).
+10. Faster search, second steps. Done: the inhire.app questionnaire that
+   follows "Continuar inscrição" (an iframe, one question per screen,
+   sent with the application), the remote option of a work format
+   question, and a narrower LinkedIn search. The signed-in LinkedIn job
+   search is an AI search that ignores AND / OR / NOT ("golang AND
+   <nonsense>" still returns results), so boolean queries cannot replace
+   several plain ones; the generic queries (backend, software engineer)
+   were dropped instead, since what they added did not fit the profile.

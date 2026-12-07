@@ -58,8 +58,9 @@ gupy:
 # jobpilot browser. Every card opened is a page load: keep it small.
 linkedin:
   enabled: true
-  queries: [golang, go developer, desenvolvedor go, backend go, engenheiro de software go,
-    golang developer, go engineer, backend engineer golang, software engineer golang, desenvolvedor golang]
+  # The signed-in search ignores AND / OR / NOT; near-duplicate queries
+  # return cards already stored, so a few specific ones go as far.
+  queries: [golang, go developer, desenvolvedor go, engenheiro de software go, backend golang]
   geo_id: "106057199" # Brazil
   location: Brazil
   # Searched with every query after the main location. LinkedIn ignores a
@@ -72,8 +73,8 @@ linkedin:
   max_pages: 2 # 25 cards a page
   page_delay_s: { min: 3, max: 8 }
   # Search every query and place again with the Easy Apply filter (f_AL).
-  # Broad queries ("backend", "software engineer") work too: the matcher
-  # keeps only the postings that ask for Go. Each new card is a page load.
+  # Each new card is a page load; broad queries ("backend") open many
+  # cards the matcher then drops.
   easy_apply_pass: false
   easy_apply_pages: 1 # its first page is where it differs from the plain search
 

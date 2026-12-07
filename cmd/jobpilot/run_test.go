@@ -65,7 +65,7 @@ func TestExampleSettingsLoad(t *testing.T) {
 	if s, err := loadRunSettings(path); err != nil || s.MinScore != 45 || s.Top != 3 {
 		t.Fatalf("run: %+v %v", s, err)
 	}
-	if s, err := linkedin.LoadSettings(path); err != nil || len(s.Queries) != 10 || len(s.ExtraLocations) != 1 || s.GeoID != "106057199" || s.PageDelayS.Max != 8 {
+	if s, err := linkedin.LoadSettings(path); err != nil || len(s.Queries) != 5 || len(s.ExtraLocations) != 1 || s.GeoID != "106057199" || s.PageDelayS.Max != 8 {
 		t.Fatalf("linkedin: %+v %v", s, err)
 	}
 	if _, err := guard.LoadSettings(path); err != nil {
