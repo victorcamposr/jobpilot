@@ -245,7 +245,8 @@ func TestAdapterMatch(t *testing.T) {
 		"https://jobs.lever.co/kavak/54dbbe1f-8df2-47a4-888c-9e9801fe9edc":        "lever",
 		"https://jobs.ashbyhq.com/addi/7365e947-c71f-4509-8392-9fa2cee37749":      "ashby",
 		"https://apply.workable.com/acme/j/ABC123/":                               "",
-		"https://www.linkedin.com/jobs/view/123":                                  "",
+		"https://www.linkedin.com/jobs/view/4497673110/":                          "linkedin",
+		"https://www.jobbol.com.br/vaga/123?cidade=x":                             "",
 		"https://jobs.ashbyhq.com.evil.example/x":                                 "",
 		"https://job-boards.greenhouse.io.evil.example/stone/jobs/8043839003?x=1": "",
 	}

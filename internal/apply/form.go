@@ -44,6 +44,13 @@ type FormSpec struct {
 	Autocomplete string `json:"-"`
 	Suggestions  string `json:"-"`
 	Submit       string `json:"-"` // submit button; never clicked in dry run
+	// Script replaces discover.js for forms it cannot read (LinkedIn).
+	Script string `json:"-"`
+	// Preset answers a field before the rules (contact data the board
+	// already holds). keep leaves the field as the page filled it.
+	Preset func(f answer.Field, current string) (a answer.Answer, keep, ok bool) `json:"-"`
+	// AllowEmpty accepts a step with no questions.
+	AllowEmpty bool `json:"-"`
 }
 
 // formField is one question found on the page.
@@ -56,6 +63,7 @@ type formField struct {
 	Multiple bool        `json:"multiple"`
 	Hint     string      `json:"hint"`
 	Accept   string      `json:"accept"`
+	Value    string      `json:"value"` // current value, when the script reads it
 }
 
 func (f formField) field() answer.Field {
@@ -65,7 +73,11 @@ func (f formField) field() answer.Field {
 
 // Discover lists the questions of the form on the page.
 func Discover(page *rod.Page, spec FormSpec) ([]formField, error) {
-	res, err := page.Eval(discoverJS, spec)
+	js := discoverJS
+	if spec.Script != "" {
+		js = spec.Script
+	}
+	res, err := page.Eval(js, spec)
 	if err != nil {
 		return nil, fmt.Errorf("discover: %w", err)
 	}
@@ -108,6 +120,9 @@ func FillForm(ctx context.Context, page *rod.Page, spec FormSpec, in Input, out 
 		return err
 	}
 	if len(fields) == 0 {
+		if spec.AllowEmpty {
+			return nil
+		}
 		return errors.New("no form fields found")
 	}
 	fl := newFiller(page, in, out)
@@ -184,9 +199,22 @@ func (fl *filler) fill(ctx context.Context, f formField) error {
 	if f.Kind == answer.KindCombobox {
 		return fl.combobox(ctx, f)
 	}
-	a, ok, err := fl.res.Resolve(ctx, f.field())
-	if err != nil {
-		return err
+	var (
+		a   answer.Answer
+		ok  bool
+		err error
+	)
+	if fl.spec.Preset != nil {
+		var keep bool
+		if a, keep, ok = fl.spec.Preset(f.field(), f.Value); ok && keep {
+			fl.out.Filled = append(fl.out.Filled, Filled{Label: labelOr(f), Value: a.Display(), Source: a.Source})
+			return nil
+		}
+	}
+	if !ok {
+		if a, ok, err = fl.res.Resolve(ctx, f.field()); err != nil {
+			return err
+		}
 	}
 	if !ok {
 		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: f.Label, Kind: f.Kind, Required: f.Required, Options: f.Options})

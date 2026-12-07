@@ -13,6 +13,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/go-rod/rod"
+
 	"github.com/victorcamposr/jobpilot/internal/apply"
 	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 	"github.com/victorcamposr/jobpilot/internal/apply/llmanswer"
@@ -60,95 +62,188 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	m, err := browserMode()
+	if err != nil {
+		return err
+	}
 	e, err := openEnv(ctx)
 	if err != nil {
 		return err
 	}
 	defer e.store.Close()
-	p, a, err := profile.Load(e.dir)
+	ap, err := newApplier(ctx, e, applyOptions{DryRun: *dry, NoWait: *noWait, NoLLM: *noLLM, Mode: m}, out)
 	if err != nil {
 		return err
+	}
+	defer ap.Close()
+	res, err := ap.Apply(ctx, id)
+	if res != nil {
+		printResult(out, *res)
+		ap.printRefusals()
+	}
+	return err
+}
+
+// applyOptions configures an applier.
+type applyOptions struct {
+	DryRun bool // never submit, whatever settings.yaml says
+	NoWait bool // skip the pause between applications
+	NoLLM  bool
+	Mode   browser.Mode
+}
+
+// applier applies to jobs one after the other on one browser.
+type applier struct {
+	e        *env
+	o        applyOptions
+	out      io.Writer
+	p        *profile.Profile
+	a        *profile.Answers
+	settings guard.Settings
+	guard    *guard.Guard
+	pacer    *guard.Pacer
+	llm      *llmanswer.Answerer
+	b        *browser.Browser
+}
+
+// errNoAdapter is returned for a job whose apply page no adapter handles.
+var errNoAdapter = errors.New("needs_adapter")
+
+func newApplier(ctx context.Context, e *env, o applyOptions, out io.Writer) (*applier, error) {
+	p, a, err := profile.Load(e.dir)
+	if err != nil {
+		return nil, err
 	}
 	settings, err := guard.LoadSettings(settingsPath(e.dir))
 	if err != nil {
-		return err
+		return nil, err
 	}
-	job, err := e.store.Job(ctx, id)
+	ap := &applier{e: e, o: o, out: out, p: p, a: a, settings: settings,
+		guard: &guard.Guard{Settings: settings, Store: e.store}, pacer: guard.NewPacer(settings.Pacing)}
+	if !o.NoLLM {
+		cfg, err := llm.LoadConfig(settingsPath(e.dir))
+		if err != nil {
+			return nil, err
+		}
+		prov, _, err := newProvider(cfg)
+		if err != nil {
+			fmt.Fprintf(out, "warning: no LLM (%v); open text questions stay for you\n", err)
+		} else {
+			ap.llm = llmanswer.New(prov, p)
+		}
+	}
+	return ap, nil
+}
+
+// browser starts the browser on first use.
+func (ap *applier) browser(ctx context.Context) (*browser.Browser, error) {
+	if ap.b != nil {
+		return ap.b, nil
+	}
+	b, err := browser.Launch(ctx, browser.Options{Home: ap.e.dir, Mode: ap.o.Mode})
 	if err != nil {
-		return err
+		return nil, err
 	}
+	ap.b = b
+	return b, nil
+}
+
+// page opens a page on the applier's browser (fetch shares it).
+func (ap *applier) page(ctx context.Context) (*rod.Page, func(), error) {
+	b, err := ap.browser(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	p, err := b.NewPage()
+	if err != nil {
+		return nil, nil, err
+	}
+	return p, func() { _ = p.Close() }, nil
+}
+
+// Close stops the browser.
+func (ap *applier) Close() {
+	if ap.b != nil {
+		_ = ap.b.Close()
+		ap.b = nil
+	}
+}
+
+func (ap *applier) printRefusals() {
+	if ap.llm == nil {
+		return
+	}
+	for _, r := range ap.llm.Refusals {
+		fmt.Fprintf(ap.out, "LLM answer refused for %q: %s\n", cut(r.Question, 60), r.Reason)
+	}
+	ap.llm.Refusals = nil
+}
+
+// Platform returns the adapter for a job, or errNoAdapter.
+func adapterFor(job store.JobRecord) (apply.Adapter, error) {
 	ad, ok := apply.For(job.ApplyURL)
 	if !ok {
 		var names []string
 		for _, x := range apply.Adapters() {
 			names = append(names, x.Name())
 		}
-		return fmt.Errorf("job %d: no adapter for %s (adapters: %s)", id, job.ApplyURL, strings.Join(names, ", "))
+		return nil, fmt.Errorf("job %d: %w: no adapter for %s (adapters: %s)", job.ID, errNoAdapter, job.ApplyURL, strings.Join(names, ", "))
+	}
+	return ad, nil
+}
+
+// Apply applies to one job. The result is nil when the guard or a missing
+// adapter stopped it before the browser.
+func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
+	e, out := ap.e, ap.out
+	job, err := e.store.Job(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	ad, err := adapterFor(job)
+	if err != nil {
+		return nil, err
 	}
 	platform := ad.Name()
-	dryRun := *dry || !settings.IsLive(platform)
-
-	g := &guard.Guard{Settings: settings, Store: e.store}
-	if err := g.Allow(ctx, platform); err != nil {
-		return err
+	dryRun := ap.o.DryRun || !ap.settings.IsLive(platform)
+	if err := ap.guard.Allow(ctx, platform); err != nil {
+		return nil, err
 	}
-	pacer := guard.NewPacer(settings.Pacing)
-	if !*noWait {
+	if !ap.o.NoWait {
 		if last, err := e.store.LastApplyRun(ctx); err == nil && !last.IsZero() {
-			if wait := pacer.ApplicationDelay() - time.Since(last); wait > 0 {
+			if wait := ap.pacer.ApplicationDelay() - time.Since(last); wait > 0 {
 				fmt.Fprintf(out, "waiting %s since the last application\n", wait.Round(time.Second))
 				if err := guard.Sleep(ctx, wait); err != nil {
-					return err
+					return nil, err
 				}
 			}
 		}
 	}
 
-	pdf, docx, cover := jobFiles(e.dir, id, settings)
+	pdf, docx, cover := jobFiles(e.dir, id, ap.settings)
 	if pdf == "" && docx == "" {
 		fmt.Fprintln(out, "warning: no resume found (out/<id>/resume.pdf|docx or resume_default_* in settings.yaml); the upload stays empty")
 	}
 	in := apply.Input{
 		Job: apply.Job{ApplyURL: job.ApplyURL, Job: answer.Job{ID: id, Company: job.Company, Title: job.Title,
 			Location: job.Location, Description: job.Description, Salary: job.Salary, Contract: job.Contract}},
-		Profile: p, Answers: a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover,
-		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: pacer,
+		Profile: ap.p, Answers: ap.a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover,
+		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: ap.pacer,
 	}
-
-	var llmAns *llmanswer.Answerer
-	if !*noLLM {
-		cfg, err := llm.LoadConfig(settingsPath(e.dir))
-		if err != nil {
-			return err
-		}
-		prov, _, err := newProvider(cfg)
-		if err != nil {
-			fmt.Fprintf(out, "warning: no LLM (%v); open text questions stay for you\n", err)
-		} else {
-			llmAns = llmanswer.New(prov, p)
-			in.Fallback = llmAns
-		}
+	if ap.llm != nil {
+		in.Fallback = ap.llm
 	}
-
 	mode := "dry run"
 	if !dryRun {
 		mode = "LIVE"
 	}
 	fmt.Fprintf(out, "job %d: %s at %s via %s (%s)\n", id, job.Title, job.Company, platform, mode)
 
-	m, err := browserMode()
+	page, closePage, err := ap.page(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	b, err := browser.Launch(ctx, browser.Options{Home: e.dir, Mode: m})
-	if err != nil {
-		return err
-	}
-	defer b.Close()
-	page, err := b.NewPage()
-	if err != nil {
-		return err
-	}
+	defer closePage()
 	res, applyErr := ad.Apply(ctx, page, in)
 	if res.Adapter == "" {
 		res.Adapter = platform
@@ -160,30 +255,31 @@ func cmdApply(ctx context.Context, args []string, out io.Writer) error {
 	detail, _ := json.Marshal(res)
 	if _, err := e.store.RecordApplyRun(context.WithoutCancel(ctx), store.ApplyRun{JobID: id, Platform: platform, Live: !dryRun,
 		Status: string(res.Status), Detail: detail, Screenshot: res.Screenshot}); err != nil {
-		return err
+		return &res, err
 	}
 	switch res.Status {
 	case apply.StatusChallenge:
-		until, err := g.Trip(context.WithoutCancel(ctx), platform, *res.Challenge)
+		until, err := ap.guard.Trip(context.WithoutCancel(ctx), platform, *res.Challenge)
 		if err != nil {
-			return err
+			return &res, err
 		}
 		fmt.Fprintf(out, "%s paused until %s\n", platform, until.Format("2006-01-02 15:04"))
 	case apply.StatusNeedsInput:
 		_ = e.store.SetStatus(ctx, id, store.StatusNeedsInput, res.Note)
+		if n, err := saveQuestions(e.dir, job, res); err != nil {
+			fmt.Fprintf(out, "warning: could not save the questions: %v\n", err)
+		} else if n > 0 {
+			fmt.Fprintf(out, "%d question(s) for answers.yaml custom saved in %s\n", n, questionsPath(e.dir))
+		}
 	case apply.StatusSubmitted:
 		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform)
-	}
-	printResult(out, res)
-	if llmAns != nil {
-		for _, r := range llmAns.Refusals {
-			fmt.Fprintf(out, "LLM answer refused for %q: %s\n", cut(r.Question, 60), r.Reason)
-		}
+	case apply.StatusAlreadyApplied:
+		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform+": applied before")
 	}
 	if applyErr != nil && !errors.Is(applyErr, apply.ErrChallenge) {
-		return applyErr
+		return &res, applyErr
 	}
-	return nil
+	return &res, nil
 }
 
 func printResult(out io.Writer, r apply.Result) {

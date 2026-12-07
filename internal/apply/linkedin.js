@@ -1,0 +1,125 @@
+// Finds the questions of the current LinkedIn Easy Apply step. The dialog is
+// a server-driven React form with generated class names: each question sits
+// in a box keyed "easyApplyFieldFocus_...", the text is a label, an
+// aria-label or the paragraph above the control, and a radio option is a
+// role="radio" box with the option text in a paragraph. The resume picker
+// and the "follow the company" box are left to the adapter.
+// Returns the same list as discover.js.
+(spec) => {
+  const dialogs = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]'));
+  const root = dialogs.find((d) => d.querySelector('[data-view-name="unified-apply"], [data-sdui-screen*="easyapply" i]')) ||
+    document.querySelector('.jobs-easy-apply-modal');
+  if (!root) return [];
+  const txt = (el) => (el ? (el.innerText || el.textContent || '') : '').replace(/\s+/g, ' ').trim();
+  const shown = (el) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return false;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    }
+    return true;
+  };
+  const box = (el) => el.closest('[componentkey^="easyApplyFieldFocus"], .fb-dash-form-element, [data-test-form-element], fieldset') || el.parentElement;
+  const isResume = (el) => !!el.closest('fieldset') && !!el.closest('fieldset').querySelector('[data-view-name="preview-document"], [data-view-name*="document"]');
+  const isFollow = (el) => !!el.closest('[data-view-name*="follow"]') || /(siga a empresa|follow )/i.test((el.closest('[role="checkbox"]') || el).getAttribute('aria-label') || '') || /(siga a empresa|seguir a empresa|follow\s|seguir\s)/i.test(txt(box(el)) + ' ' + txt(el.closest('label')) + ' ' + txt(el.parentElement && el.parentElement.parentElement));
+  // The paragraph or legend just above a control, inside its box or right
+  // before it.
+  const above = (el) => {
+    const b = box(el);
+    const legend = b && b.querySelector('legend');
+    if (legend && txt(legend)) return txt(legend);
+    for (let e = el; e && e !== root; e = e.parentElement) {
+      for (let s = e.previousElementSibling; s; s = s.previousElementSibling) {
+        if (s.matches('p, label, h3, h4, span') && txt(s)) return txt(s);
+        const p = s.querySelector && Array.from(s.querySelectorAll('p, label')).filter((x) => txt(x)).pop();
+        if (p) return txt(p);
+      }
+      if (e.matches('[componentkey^="easyApplyFieldFocus"]')) break;
+    }
+    return '';
+  };
+  const labelFor = (el) => {
+    if (!el.id) return null;
+    try { return root.querySelector('label[for="' + CSS.escape(el.id) + '"]'); } catch (e) { return null; }
+  };
+  const fields = [];
+  let n = 0;
+  const star = (s) => /[*✱]\s*$/.test(s);
+  const unstar = (s) => s.replace(/\s*[*✱]\s*$/, '').trim();
+
+  for (const el of root.querySelectorAll('input, select, textarea')) {
+    const type = (el.getAttribute('type') || el.tagName).toLowerCase();
+    if (['hidden', 'submit', 'button', 'reset', 'image', 'file', 'radio', 'checkbox'].includes(type)) continue;
+    if (!shown(el)) continue;
+    const l = labelFor(el);
+    let label = (l && txt(l)) || '';
+    if (!label) label = el.getAttribute('aria-label') || '';
+    if (!label) label = above(el);
+    const f = { id: String(n++), kind: 'text', label: unstar(label), options: [], required: !!el.required || el.getAttribute('aria-required') === 'true' || star(label),
+      hint: [el.id, el.name, el.getAttribute('placeholder')].filter(Boolean).join(' '), value: el.value || '' };
+    if (el.tagName === 'SELECT') {
+      f.kind = 'select';
+      f.options = Array.from(el.options).filter((o) => !o.disabled && o.value !== '').map((o) => o.text.trim());
+      f.value = el.selectedIndex >= 0 && el.options[el.selectedIndex] && el.options[el.selectedIndex].value !== '' ? el.options[el.selectedIndex].text.trim() : '';
+    } else if (el.tagName === 'TEXTAREA') {
+      f.kind = 'textarea';
+    } else if (el.getAttribute('role') === 'combobox' || el.getAttribute('aria-autocomplete')) {
+      f.kind = 'text';
+      el.setAttribute('data-jp-typeahead', '1');
+    } else if (['email', 'tel', 'url', 'number', 'date'].includes(type)) {
+      f.kind = type;
+    }
+    el.setAttribute('data-jp', f.id);
+    fields.push(f);
+  }
+
+  // Radio groups and checkboxes, grouped by name.
+  const groups = {};
+  for (const el of root.querySelectorAll('input[type="radio"], input[type="checkbox"]')) {
+    if (isResume(el)) continue;
+    const type = el.getAttribute('type');
+    if (type === 'checkbox' && isFollow(el)) continue;
+    const key = type + ':' + (el.name || el.id);
+    let g = groups[key];
+    if (!g) {
+      g = { id: String(n++), kind: type, label: '', options: [], required: false, hint: el.name || '', multiple: type === 'checkbox', _els: [] };
+      groups[key] = g;
+      fields.push(g);
+    }
+    g._els.push(el);
+  }
+  for (const key of Object.keys(groups)) {
+    const g = groups[key];
+    const els = g._els;
+    delete g._els;
+    let label = '';
+    els.forEach((el, i) => {
+      // Click the visible option box when there is one: the input is hidden.
+      const opt = el.closest('[role="radio"], [role="checkbox"]') || el;
+      opt.setAttribute('data-jp-opt', g.id + '.' + i);
+      const l = labelFor(el);
+      let t = l ? txt(l) : '';
+      if (!t && opt !== el) t = txt(opt);
+      if (!t) {
+        const p = el.parentElement && Array.from(el.parentElement.querySelectorAll('p, span')).find((x) => txt(x));
+        t = p ? txt(p) : (el.value && el.value !== 'on' ? el.value : '');
+      }
+      if (!t) {
+        // A lone box: the text next to it.
+        for (let s = (opt.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling)); s && !t; s = s.nextElementSibling) t = txt(s);
+      }
+      g.options.push(t);
+      if (!label && opt !== el && opt.getAttribute('aria-label') && opt.getAttribute('aria-label') !== t) label = opt.getAttribute('aria-label');
+    });
+    const fs = els[0].closest('fieldset');
+    const q = above(fs || els[0]);
+    if (q) label = q;
+    if (!label && g.kind === 'checkbox' && els.length === 1) label = g.options[0];
+    g.required = star(label) || els.some((el) => el.required || el.getAttribute('aria-required') === 'true') ||
+      !!(fs && fs.getAttribute('aria-required') === 'true');
+    g.label = unstar(label);
+  }
+  return fields;
+}

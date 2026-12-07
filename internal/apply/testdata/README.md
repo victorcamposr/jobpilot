@@ -9,3 +9,11 @@ field was filled.
 
 Without their scripts the type-to-search lists (react-select, Ashby's
 location) do not open: the tests check discovery and the plain controls.
+
+`linkedin-easyapply-*.html` are LinkedIn Easy Apply dialogs (a server-driven
+React form with generated class names, inside `<dialog open>`), saved while
+signed in and scrubbed: class and style attributes, icons, images and links
+removed, the person's name, e-mail, phone, city and resume file names
+replaced by fake ones, the phone country list cut to a few entries. The
+contact step keeps the values LinkedIn prefills; the questions step is the
+"Additional Questions" page of a public posting.
