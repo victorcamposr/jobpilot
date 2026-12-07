@@ -270,3 +270,21 @@ func TestKnownSourceJob(t *testing.T) {
 		t.Fatal("the id belongs to its source")
 	}
 }
+
+func TestSetApplyURL(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	id, _, err := s.UpsertJob(ctx, job("linkedin", "9", "Acme", "Go Engineer", "https://grnh.se/abc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetApplyURL(ctx, id, "https://boards.greenhouse.io/acme/jobs/1"); err != nil {
+		t.Fatal(err)
+	}
+	j, err := s.Job(ctx, id)
+	if err != nil || j.ApplyURL != "https://boards.greenhouse.io/acme/jobs/1" {
+		t.Fatalf("apply url %q, %v", j.ApplyURL, err)
+	}
+	if err := s.SetApplyURL(ctx, id+100, "x"); err == nil {
+		t.Error("unknown job accepted")
+	}
+}

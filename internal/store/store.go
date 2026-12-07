@@ -526,6 +526,19 @@ func (s *Store) SetStatus(ctx context.Context, jobID int64, st Status, note stri
 	return tx.Commit()
 }
 
+// SetApplyURL replaces the apply URL of a job (a short link resolved to
+// the page it leads to). The URL key used for deduplication is kept.
+func (s *Store) SetApplyURL(ctx context.Context, jobID int64, applyURL string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE jobs SET apply_url = ? WHERE id = ?`, applyURL, jobID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("job %d not found", jobID)
+	}
+	return nil
+}
+
 // ListFilter selects rows for List.
 type ListFilter struct {
 	MinScore int
