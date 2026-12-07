@@ -270,14 +270,14 @@ func (r *Resolver) custom(f Field, q string, _ Lang) (Answer, bool) {
 	if r.Answers == nil || f.Kind == KindFile {
 		return Answer{}, false
 	}
-	v, ok := r.Answers.Lookup(f.Label)
-	if !ok {
-		v, ok = r.Answers.Lookup(q)
+	// The first matching entry whose answer fits the field's options wins.
+	all := append(r.Answers.LookupAll(f.Label), r.Answers.LookupAll(q)...)
+	for _, v := range all {
+		if a, ok := fit(f, Answer{Value: v, Source: "answers.yaml custom"}); ok {
+			return a, true
+		}
 	}
-	if !ok {
-		return Answer{}, false
-	}
-	return Answer{Value: v, Source: "answers.yaml custom"}, true
+	return Answer{}, false
 }
 
 var (

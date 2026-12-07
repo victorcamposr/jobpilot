@@ -65,12 +65,25 @@ func (a *Answers) AcceptsContract(c string) bool {
 
 // Lookup returns the first custom answer whose pattern matches the question.
 func (a *Answers) Lookup(question string) (string, bool) {
+	all := a.LookupAll(question)
+	if len(all) == 0 {
+		return "", false
+	}
+	return all[0], true
+}
+
+// LookupAll returns the answers of every custom entry whose pattern
+// matches, in file order: a broad pattern ("current employer") may match a
+// question another entry answers ("restrictions with your current
+// employer"), and only the field's options tell which one fits.
+func (a *Answers) LookupAll(question string) []string {
+	var out []string
 	for _, c := range a.Custom {
 		if c.re != nil && c.re.MatchString(question) {
-			return c.Answer, true
+			out = append(out, c.Answer)
 		}
 	}
-	return "", false
+	return out
 }
 
 // Validate checks the answers and compiles the custom patterns.

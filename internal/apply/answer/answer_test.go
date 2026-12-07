@@ -509,3 +509,25 @@ func TestPickOptionDecomposed(t *testing.T) {
 		t.Errorf("decomposed Não: %d", i)
 	}
 }
+
+// A broad custom pattern that matches first but does not fit the options
+// gives way to the next matching entry.
+func TestCustomFirstFit(t *testing.T) {
+	r := newResolver(t, Job{Company: "Acme"})
+	r.Answers.Custom = append([]profile.CustomAnswer{
+		{Match: "(?i)current (employer|company)", Answer: "Example Corp"},
+		{Match: "(?i)employment agreements?", Answer: "No"},
+	}, r.Answers.Custom...)
+	if err := r.Answers.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	q := "Are you subject to any employment agreements and/or post-employment restrictions with your current employer or a past employer?*"
+	a, ok, err := r.Resolve(context.Background(), Field{Label: q, Kind: KindSelect, Options: []string{"Yes", "No"}, Required: true})
+	if err != nil || !ok || a.Value != "No" {
+		t.Fatalf("got %q %v %v", a.Value, ok, err)
+	}
+	a, ok, _ = r.Resolve(context.Background(), Field{Label: "Current employer", Kind: KindText})
+	if !ok || a.Value != "Example Corp" {
+		t.Fatalf("text field: got %q %v", a.Value, ok)
+	}
+}
