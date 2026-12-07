@@ -290,7 +290,7 @@ func (c common) challenged(page *rod.Page, in Input, res Result, ch *guard.Chall
 	return res, fmt.Errorf("%w: %s", ErrChallenge, ch.Reason)
 }
 
-var confirmText = regexp.MustCompile(`(?i)(thank you for (applying|your (application|interest))|application (has been )?(received|submitted|sent)|we('ve| have) received your application|obrigad[oa] (por|pela) (se candidatar|sua candidatura|candidatura)|candidatura (foi )?(enviada|recebida|realizada)|recebemos sua candidatura|inscricao (feita|realizada|enviada) com sucesso|voce se inscreveu na vaga)`)
+var confirmText = regexp.MustCompile(`(?i)(thank you for (applying|your (application|interest))|application (has been )?(received|submitted|sent)|we('ve| have) received your application|obrigad[oa] (por|pela) (se candidatar|sua candidatura|candidatura)|(candidatura|aplica[cç][aã]o|inscri[cç][aã]o) (foi )?(enviada|recebida|realizada|finalizada)|recebemos sua candidatura|inscricao (feita|realizada|enviada) com sucesso|voce se inscreveu na vaga)`)
 
 // confirmed reports a confirmation in the page text, also once folded
 // (accents dropped: inhire.app writes them as combining marks).

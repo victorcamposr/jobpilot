@@ -111,6 +111,11 @@ func TestConfirmed(t *testing.T) {
 		"Inscrição feita com sucesso! Você se inscreveu na vaga X.": true,
 		"Inscrição feita com sucesso!":                                 true,
 		"Thank you for applying!":                                      true,
+		"Sua aplicação foi recebida. Após a análise do seu perfil":     true,
+		"CANDIDATURA REALIZADA COM SUCESSO!":                           true,
+		"Candidatura finalizada!":                                      true,
+		"Inscrição recebida":                                           true,
+		"Finalizar candidatura":                                        false,
 		"Candidatar-se para a vaga":                                    false,
 	} {
 		if got := confirmed(text); got != want {
