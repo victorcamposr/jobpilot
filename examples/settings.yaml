@@ -75,6 +75,7 @@ linkedin:
   # Broad queries ("backend", "software engineer") work too: the matcher
   # keeps only the postings that ask for Go. Each new card is a page load.
   easy_apply_pass: false
+  easy_apply_pages: 1 # its first page is where it differs from the plain search
 
 # jobpilot run: apply to the top best jobs scoring at least min_score.
 run:

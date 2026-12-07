@@ -82,8 +82,14 @@ func pauseLinkedIn(ctx context.Context, e *env, c guard.Challenge) (time.Time, e
 
 // printLinkedInStats prints the per-query counts, the Easy Apply / external
 // split and the external hosts, with the adapter each one goes to.
-func printLinkedInStats(out io.Writer, s *linkedin.Search, jobs []source.Job, ids []int64, scores map[int64]match.Result) {
-	fmt.Fprintln(out, "\nLinkedIn queries")
+func printLinkedInStats(out io.Writer, s *linkedin.Search, jobs []source.Job, ids []int64, scores map[int64]match.Result, took time.Duration) {
+	var pages, cards, read int
+	for _, q := range s.Stats {
+		pages, cards, read = pages+q.Pages, cards+q.Cards, read+q.Read
+	}
+	fmt.Fprintf(out, "\nLinkedIn search: %d searches, %d pages, %d cards, %d postings opened in %s\n",
+		len(s.Stats), pages, cards, read, took.Round(time.Second))
+	fmt.Fprintln(out, "LinkedIn queries")
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "QUERY\tPAGES\tCARDS\tKNOWN\tREAD\tFAILED")
 	for _, q := range s.Stats {

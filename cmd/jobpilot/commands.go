@@ -255,7 +255,7 @@ func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetc
 	}
 	for _, r := range results {
 		if s, ok := r.src.(*linkedin.Search); ok {
-			printLinkedInStats(out, s, r.jobs, sum.IDs[linkedin.SourceName], scores)
+			printLinkedInStats(out, s, r.jobs, sum.IDs[linkedin.SourceName], scores, r.took)
 		}
 	}
 	total := 0

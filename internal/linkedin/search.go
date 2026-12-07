@@ -202,7 +202,7 @@ func (s *Search) query(ctx context.Context, page *rod.Page, at Settings, q, labe
 	st := QueryStats{Query: label}
 	var jobs []source.Job
 	var prevFirst string
-	for pg := 0; pg < s.Settings.MaxPages; pg++ {
+	for pg := 0; pg < at.MaxPages; pg++ {
 		if err := s.pause(ctx); err != nil {
 			return st, jobs, err
 		}

@@ -68,6 +68,9 @@ type Settings struct {
 	// Easy Apply filter (f_AL=true). LinkedIn ranks a filtered search
 	// differently, so it surfaces jobs the plain pages stop before.
 	EasyApplyPass bool `yaml:"easy_apply_pass"`
+	// EasyApplyPages caps the result pages of the Easy Apply pass (default
+	// 1: its first page is where it differs from the plain search).
+	EasyApplyPages int `yaml:"easy_apply_pages"`
 
 	easyApply bool // this search adds f_AL=true (set per pass by Fetch)
 }
@@ -75,6 +78,9 @@ type Settings struct {
 // WithEasyApply returns the settings of the Easy Apply pass.
 func (s Settings) WithEasyApply() Settings {
 	s.easyApply = true
+	if s.EasyApplyPages > 0 {
+		s.MaxPages = s.EasyApplyPages
+	}
 	return s
 }
 
@@ -89,6 +95,7 @@ func Defaults() Settings {
 		ExtraLocations:   append([]Place(nil), DefaultExtraLocations...),
 		PostedWithinDays: 7,
 		MaxPages:         2,
+		EasyApplyPages:   1,
 		PageDelayS:       Range{3, 8},
 	}
 }
