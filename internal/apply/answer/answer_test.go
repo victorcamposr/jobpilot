@@ -184,6 +184,10 @@ func TestResolve(t *testing.T) {
 		{"Years of experience as a support analyst", KindNumber, nil, "", ""},
 		{"Do you have experience as part of a distributed team?", KindRadio, yn, "", ""},
 		{"Age in years", KindNumber, nil, "", ""},
+		// contractor (PJ): from the contracts in answers.yaml
+		{"Can you work as a sole proprietor and issue invoices?", KindButtons, yn, "", "Yes"},
+		{"Você aceita contratação PJ (emitir nota fiscal)?", KindRadio, sn, "", "Sim"},
+		{"Você possui CNPJ ativo?", KindRadio, sn, "", ""},
 		{"Have you worked as a developer or an accountant?", KindRadio, yn, "", ""},
 		{"Have you worked as a developer and an accountant?", KindRadio, yn, "", "No"},
 		// notice period, authorization, location

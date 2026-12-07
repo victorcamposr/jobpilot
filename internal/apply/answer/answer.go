@@ -743,6 +743,14 @@ func (r *Resolver) authorization(f Field, q string, l Lang) (Answer, bool) {
 		}
 		return Answer{Value: no, Source: "work_authorization_brazil"}, true
 	}
+	if contractorQ.MatchString(q) && (f.Kind.Choice() || f.Kind == KindCombobox || yesNoQ.MatchString(q)) {
+		for _, c := range r.Answers.Contracts {
+			if strings.EqualFold(c, "pj") {
+				return Answer{Value: yes, Source: "contracts (pj)"}, true
+			}
+		}
+		return Answer{Value: no, Source: "contracts (no pj)"}, true
+	}
 	if m := locatedInQ.FindStringSubmatch(q); m != nil {
 		place := m[1] + m[2]
 		if brazilPlace.MatchString(place) {
@@ -754,6 +762,13 @@ func (r *Resolver) authorization(f Field, q string, l Lang) (Answer, bool) {
 	}
 	return Answer{}, false
 }
+
+var (
+	// contractorQ asks whether the candidate can work as a contractor who
+	// invoices (PJ in Brazil).
+	contractorQ = regexp.MustCompile(`sole proprietor|independent contractor|work as an? contractor|issue (?:an? )?invoices?|invoice (?:us|the company|monthly)|(?:aceita|aceitaria|trabalhar|trabalharia|atuar|atuaria|contratacao|modelo|regime) (?:como |via |por |no |em )?(?:modelo |regime |contratacao )?(?:pj|pessoa juridica)\b|emitir notas? fisca|emitir nf\b`)
+	yesNoQ      = regexp.MustCompile(`^(?:can|could|are|do|would|will|is|voce|pode|possui|tem|aceita|consegue)\b`)
+)
 
 var (
 	englishQ      = regexp.MustCompile(`\b(english|ingles)\b`)
