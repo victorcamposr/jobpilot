@@ -153,7 +153,7 @@ func (r *Resolver) Instructions() []Instruction {
 
 // Resolve answers one field. ok is false when the field stays unanswered.
 func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
-	q := Fold(f.Label)
+	q := questionText(Fold(f.Label))
 	l := DetectLang(f.Label)
 	// "If yes, ..." follow-ups of a question answered no stay empty.
 	if !f.Required && followUpQ.MatchString(q) {
@@ -172,7 +172,7 @@ func (r *Resolver) Resolve(ctx context.Context, f Field) (Answer, bool, error) {
 		return Answer{}, false, nil
 	}
 	for _, rule := range []func(Field, string, Lang) (Answer, bool){
-		r.file, r.custom, r.policy, r.identity, r.salary, r.years, r.experience,
+		r.file, r.custom, r.policy, r.identity, r.employer, r.salary, r.years, r.experience,
 		r.notice, r.authorization, r.remote, r.english, r.portuguese, r.referral, r.coverLetter, r.freeText,
 	} {
 		if a, ok := rule(f, q, l); ok {
@@ -551,7 +551,7 @@ var experienceRes = []*regexp.Regexp{
 	regexp.MustCompile(`^(?:do you have|have you (?:got|had)?|any) ?(?:any )?(?:prior |previous |professional |hands-on |practical |production |solid |strong |real-world |working )?(?:experience|exp|knowledge) (?:with|in|using|on|of|working with|building with|developing (?:with|in)) (.+?)\??$`),
 	regexp.MustCompile(`^have you (?:ever )?(?:worked|used|built|developed|programmed|deployed|shipped) (?:with|in|using|on)? ?(.+?)\??$`),
 	regexp.MustCompile(`^are you (?:familiar|experienced|proficient|comfortable|skilled) (?:with|in) (.+?)\??$`),
-	regexp.MustCompile(`^(?:voce )?(?:possui|tem) (?:alguma )?(?:experiencia|conhecimento|vivencia) (?:profissional |pratica |previa |solida )?(?:com|em|utilizando|usando|de) (?:(?:desenvolvimento|programacao) (?:com|em) )?(.+?)\??$`),
+	regexp.MustCompile(`^(?:voce )?(?:possui|tem) (?:alguma |plena |ampla |boa |solida |vasta )?(?:experiencia|conhecimento|vivencia) (?:profissional |pratica |previa |solida )?(?:com|em|utilizando|usando|de) (?:(?:desenvolvimento|programacao) (?:com|em) )?(.+?)\??$`),
 	regexp.MustCompile(`^(?:voce )?ja (?:trabalhou|atuou|programou|utilizou|usou|desenvolveu) (?:com|em|utilizando)? ?(.+?)\??$`),
 	regexp.MustCompile(`^experiencia (?:com|em) (.+?)\??$`),
 	regexp.MustCompile(`^(?:conhecimento|conhecimentos) (?:em|de) (.+?)\??$`),
@@ -899,7 +899,7 @@ func (r *Resolver) english(f Field, q string, l Lang) (Answer, bool) {
 
 var (
 	followUpQ = regexp.MustCompile(`^(if (yes|so|not|no|other|you selected|you checked|any|applicable)|se (sim|nao|positivo|for o caso|outro|voce (selecionou|marcou))|caso (sim|nao|positivo|negativo|tenha (selecionado|marcado))|em caso (afirmativo|positivo|negativo))\b`)
-	referralQ = regexp.MustCompile(`(were you referred|referred by|referral|employee referral|foi indicad|e indicacao|voce e indicacao|indicacao de (alguma|algum|um|uma)|alguem (te )?indicou)`)
+	referralQ = regexp.MustCompile(`(were you referred|referred by|referral|employee referral|foi indicad|e indicacao|voce e indicacao|indicacao de (alguma|algum|um|uma)|alguem (te )?indicou|alguem .{0,60}\bindicou (voce|vc)\b)`)
 )
 
 // referral answers no to "were you referred?": a referral comes in through
@@ -924,6 +924,50 @@ func (r *Resolver) remote(f Field, q string, l Lang) (Answer, bool) {
 		return Answer{}, false
 	}
 	return Answer{Value: pick(l, "Yes", "Sim"), Source: "remote work (remote jobs only)"}, true
+}
+
+// numberedQ is the number some forms put in front of each question
+// ("2. Você já ...").
+var numberedQ = regexp.MustCompile(`^\d{1,2}\s*[.)]\s+`)
+
+// questionText drops the question number and the colon after the question
+// mark ("2. você já trabalhou na x?:" -> "você já trabalhou na x?").
+func questionText(q string) string {
+	q = numberedQ.ReplaceAllString(q, "")
+	return strings.TrimSpace(strings.TrimRight(q, ":* "))
+}
+
+var (
+	// employerQ asks whether the candidate works or worked at a company;
+	// group 1 names it ("na quality digital ou na techsupply").
+	employerQ = regexp.MustCompile(`^(?:voce )?(?:ja )?(?:trabalha|trabalhou|trabalhava|atua|atuou|e|foi) (?:atualmente )?(?:(?:funcionari[oa]|colaborador[a]?|ex-?(?:funcionari[oa]|colaborador[a]?)) )?(?:na|no|nesta|nessa|para a|para o|pela|pelo|da|do|em) (?:empresa )?(.+?)\??$|^(?:have you (?:ever )?(?:worked|been employed) (?:at|for|with)|do you (?:currently )?work (?:at|for)|are you (?:a |an )?(?:current |former |previous )?employee (?:of|at)|(?:are|were) you (?:ever )?employed (?:at|by)) (.+?)\??$`)
+	// ownCompany is the company of the posting named without its name.
+	ownCompany = regexp.MustCompile(`^(?:esta|essa|nossa) empresa\b|^(?:this|our) company\b|^us\b|^(?:the )?company\b`)
+)
+
+// employer answers "have you worked at <this company>?": yes only when a
+// company of the profile's experience is named in the question, no when the
+// question names the posting's company (or "this company") and none of the
+// profile's.
+func (r *Resolver) employer(f Field, q string, l Lang) (Answer, bool) {
+	if r.Profile == nil || f.Kind == KindNumber || f.Kind == KindFile {
+		return Answer{}, false
+	}
+	m := employerQ.FindStringSubmatch(q)
+	if m == nil {
+		return Answer{}, false
+	}
+	named := strings.TrimSpace(m[1] + m[2])
+	company := Fold(r.Job.Company)
+	if !ownCompany.MatchString(named) && (company == "" || !strings.Contains(named, company)) {
+		return Answer{}, false
+	}
+	for _, e := range r.Profile.Experience {
+		if c := Fold(e.Company); c != "" && containsWord(named, c) {
+			return Answer{Value: pick(l, "Yes", "Sim"), Source: "employer in the profile (" + e.Company + ")"}, true
+		}
+	}
+	return Answer{Value: pick(l, "No", "Não"), Source: "employer not in the profile"}, true
 }
 
 func (r *Resolver) referral(f Field, q string, l Lang) (Answer, bool) {
@@ -1013,4 +1057,10 @@ func (r *Resolver) CoverLetter() string {
 		}
 	}
 	return text
+}
+
+// containsWord reports whether s holds w as whole words ("beta" is in
+// "na beta ou" but not in "betamax").
+func containsWord(s, w string) bool {
+	return regexp.MustCompile(`(^|[^\pL\pN])` + regexp.QuoteMeta(w) + `($|[^\pL\pN])`).MatchString(s)
 }

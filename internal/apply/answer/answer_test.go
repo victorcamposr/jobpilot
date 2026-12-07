@@ -579,3 +579,48 @@ func TestMaxLen(t *testing.T) {
 		t.Fatalf("no limit: %q %v", a.Value, ok)
 	}
 }
+
+// TestGupyQuestions covers the company questions of a Gupy form: numbered,
+// with a colon after the question mark, and "have you worked here?".
+func TestGupyQuestions(t *testing.T) {
+	sn := []string{"Sim", "Não"}
+	cases := []struct {
+		company, label string
+		kind           Kind
+		options        []string
+		want           string
+	}{
+		{"Initech", "2. Você já trabalhou na Initech, Hooli ou Vandelay?: *", KindText, nil, "Não"},
+		{"Initech", "Você trabalha na empresa Initech?", KindRadio, sn, "Não"},
+		{"Betamax", "Você já trabalhou na Betamax?", KindText, nil, "Não"},
+		{"Initech", "Você já trabalhou na Initech ou na Beta?", KindText, nil, "Sim"},
+		{"Initech", "Have you ever worked for this company?", KindRadio, []string{"Yes", "No"}, "No"},
+		// Not this company: the experience rules take it.
+		{"Initech", "Você já trabalhou em startups?", KindRadio, sn, ""},
+		{"Initech", "Alguém que trabalha nesta empresa indicou você para esta vaga?", KindRadio, sn, "Não"},
+		{"Initech", "3. Possui plena experiência com Golang? *", KindText, nil, "Sim"},
+		{"Initech", "1. Possui experiência com Kafka?", KindText, nil, "Não"},
+	}
+	for _, c := range cases {
+		r := newResolver(t, Job{Company: c.company, Title: "Go Engineer"})
+		a, ok, err := r.Resolve(context.Background(), Field{Label: c.label, Kind: c.kind, Options: c.options, Required: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if ok {
+			got = a.Value
+		}
+		if c.want == "" {
+			if got == "Sim" || got == "Não" {
+				if a.Source == "employer not in the profile" || strings.HasPrefix(a.Source, "employer in") {
+					t.Errorf("%q: the employer rule answered %q", c.label, got)
+				}
+			}
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%q: got %q (%s), want %q", c.label, got, a.Source, c.want)
+		}
+	}
+}
