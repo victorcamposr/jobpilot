@@ -253,3 +253,20 @@ func TestReopenKeepsData(t *testing.T) {
 		t.Fatalf("%d jobs after reopen", n)
 	}
 }
+
+func TestKnownSourceJob(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	if ok, err := s.KnownSourceJob(ctx, "linkedin", "4497673110"); err != nil || ok {
+		t.Fatalf("unknown job: %v %v", ok, err)
+	}
+	if _, _, err := s.UpsertJob(ctx, job("linkedin", "4497673110", "Acme", "Go Developer", "https://www.linkedin.com/jobs/view/4497673110/")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.KnownSourceJob(ctx, "linkedin", "4497673110"); err != nil || !ok {
+		t.Fatalf("known job: %v %v", ok, err)
+	}
+	if ok, _ := s.KnownSourceJob(ctx, "greenhouse", "4497673110"); ok {
+		t.Fatal("the id belongs to its source")
+	}
+}

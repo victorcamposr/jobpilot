@@ -15,6 +15,10 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/go-rod/rod"
+
+	"github.com/victorcamposr/jobpilot/internal/browser"
+	"github.com/victorcamposr/jobpilot/internal/linkedin"
 	"github.com/victorcamposr/jobpilot/internal/match"
 	"github.com/victorcamposr/jobpilot/internal/profile"
 	"github.com/victorcamposr/jobpilot/internal/source"
@@ -86,7 +90,13 @@ type fetchResult struct {
 func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 	fs := newFlags("fetch")
 	only := fs.String("source", "", "fetch only this source")
+	noBrowser := fs.Bool("no-browser", false, "skip the sources that need the browser (linkedin)")
+	browserMode := browserFlags(fs)
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	mode, err := browserMode()
+	if err != nil {
 		return err
 	}
 	e, err := openEnv(ctx)
@@ -94,10 +104,33 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	defer e.store.Close()
+	_, err = fetchJobs(ctx, e, fetchOptions{Only: *only, NoBrowser: *noBrowser, Mode: mode}, out)
+	return err
+}
 
+// fetchOptions selects the sources of a fetch.
+type fetchOptions struct {
+	Only      string // one source, "" for all
+	NoBrowser bool   // skip browser sources
+	Mode      browser.Mode
+	// Page opens a page on a browser the caller already runs; nil launches
+	// one for the browser sources.
+	Page func(ctx context.Context) (*rod.Page, func(), error)
+}
+
+// fetchSummary is what a fetch stored.
+type fetchSummary struct {
+	IDs    map[string][]int64 // job ids per source
+	Scores map[int64]match.Result
+}
+
+// fetchJobs runs the sources, stores and scores the jobs and prints the
+// table.
+func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetchSummary, error) {
+	sum := fetchSummary{IDs: map[string][]int64{}}
 	companies, err := source.LoadCompanies(filepath.Join(e.dir, "companies.yaml"))
 	if err != nil {
-		return err
+		return sum, err
 	}
 	all := source.All(source.Config{
 		Client:      source.NewClient(),
@@ -105,16 +138,29 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 		GitHubToken: os.Getenv("GITHUB_TOKEN"),
 		Calls:       e.store,
 	})
+	li, liNote, err := newLinkedInSource(ctx, e, o, out)
+	if err != nil {
+		return sum, err
+	}
+	if li != nil {
+		all = append(all, li)
+	}
 	var srcs []source.Source
-	var names []string
+	names := []string{}
 	for _, s := range all {
 		names = append(names, s.Name())
-		if *only == "" || s.Name() == *only {
+		if o.Only == "" || s.Name() == o.Only {
 			srcs = append(srcs, s)
 		}
 	}
+	if o.Only == linkedin.SourceName && li == nil {
+		return sum, fmt.Errorf("linkedin: %s", liNote)
+	}
 	if len(srcs) == 0 {
-		return fmt.Errorf("unknown source %q; sources: %s", *only, strings.Join(names, ", "))
+		return sum, fmt.Errorf("unknown source %q; sources: %s", o.Only, strings.Join(append(names, linkedin.SourceName), ", "))
+	}
+	if liNote != "" {
+		fmt.Fprintf(out, "linkedin skipped: %s\n", liNote)
 	}
 
 	// Sources talk to different hosts, so they run in parallel; the client
@@ -130,7 +176,6 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 	}
 	wg.Wait()
 
-	ids := map[string][]int64{}
 	created := map[string]int{}
 	for _, r := range results {
 		name := r.src.Name()
@@ -147,30 +192,40 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 		if r.err != nil {
 			errText = r.err.Error()
 		}
-		if err := e.store.RecordCall(ctx, name, r.start, status, len(r.jobs), errText); err != nil {
-			return err
+		if err := e.store.RecordCall(context.WithoutCancel(ctx), name, r.start, status, len(r.jobs), errText); err != nil {
+			return sum, err
 		}
 		for _, j := range r.jobs {
-			id, isNew, err := e.store.UpsertJob(ctx, j)
+			id, isNew, err := e.store.UpsertJob(context.WithoutCancel(ctx), j)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "%s: skip job %s: %v\n", name, j.ExternalID, err)
 				continue
 			}
-			ids[name] = append(ids[name], id)
+			sum.IDs[name] = append(sum.IDs[name], id)
 			if isNew {
 				created[name]++
 			}
 		}
+		var ce *linkedin.ChallengeError
+		if errors.As(r.err, &ce) {
+			if until, err := pauseLinkedIn(context.WithoutCancel(ctx), e, ce.Challenge); err == nil {
+				fmt.Fprintf(out, "linkedin asked for a human (%s: %s): paused until %s\n", ce.Challenge.Kind, ce.Challenge.Reason, until.Format("2006-01-02 15:04"))
+			}
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return sum, err
 	}
 
 	jobs, err := e.store.Jobs(ctx)
 	if err != nil {
-		return err
+		return sum, err
 	}
 	scores, err := e.rescore(ctx, jobs)
 	if err != nil {
-		return err
+		return sum, err
 	}
+	sum.Scores = scores
 
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "SOURCE\tFETCHED\tNEW\tPASSED\tTIME\tSTATUS")
@@ -179,7 +234,7 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 		name := r.src.Name()
 		passed := 0
 		seen := map[int64]bool{}
-		for _, id := range ids[name] {
+		for _, id := range sum.IDs[name] {
 			if !seen[id] && scores[id].Passed {
 				passed++
 			}
@@ -194,7 +249,12 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(tw, "total\t%d\t%d\t%d\t\t\n", tf, tn, tp)
 	if err := tw.Flush(); err != nil {
-		return err
+		return sum, err
+	}
+	for _, r := range results {
+		if s, ok := r.src.(*linkedin.Search); ok {
+			printLinkedInStats(out, s, r.jobs, sum.IDs[linkedin.SourceName], scores)
+		}
 	}
 	total := 0
 	for _, r := range scores {
@@ -203,7 +263,7 @@ func cmdFetch(ctx context.Context, args []string, out io.Writer) error {
 		}
 	}
 	fmt.Fprintf(out, "\n%d jobs stored, %d pass the filter. Next: jobpilot list\n", len(jobs), total)
-	return nil
+	return sum, nil
 }
 
 func cmdRescore(ctx context.Context, args []string, out io.Writer) error {

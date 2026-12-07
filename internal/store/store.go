@@ -639,3 +639,20 @@ func (s *Store) CallsSince(ctx context.Context, src string, since time.Time) (in
 		src, ts(since)).Scan(&n)
 	return n, err
 }
+
+// KnownSourceJob reports whether the source already listed the job with
+// this external id, and refreshes its last_seen when it did.
+func (s *Store) KnownSourceJob(ctx context.Context, src, externalID string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE job_sources SET last_seen = ? WHERE source = ? AND external_id = ?`,
+		ts(s.now()), src, externalID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE jobs SET last_seen = ? WHERE id = (SELECT job_id FROM job_sources WHERE source = ? AND external_id = ?)`,
+		ts(s.now()), src, externalID)
+	return true, err
+}
