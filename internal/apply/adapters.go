@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -98,12 +99,70 @@ type Ashby struct{}
 
 func (Ashby) Name() string { return "ashby" }
 
-func (Ashby) Match(raw string) bool { return host(raw) == "jobs.ashbyhq.com" }
+func (Ashby) Match(raw string) bool {
+	if host(raw) == "jobs.ashbyhq.com" {
+		return true
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Query().Get("ashby_jid") != ""
+}
 
 func (a Ashby) Apply(ctx context.Context, page *rod.Page, in Input) (Result, error) {
 	c := common{name: a.Name(), spec: ashbySpec, ready: ".ashby-application-form-container [data-field-path]"}
-	return c.run(ctx, page, in, withSuffix(in.Job.ApplyURL, "/application"))
+	target := in.Job.ApplyURL
+	if host(target) != "jobs.ashbyhq.com" {
+		// A company careers page with ?ashby_jid=: the board is embedded
+		// by a script or an iframe from jobs.ashbyhq.com/<org>/embed.
+		t, err := ashbyEmbedTarget(ctx, page, target)
+		if err != nil {
+			return Result{Adapter: a.Name(), URL: target, Status: StatusFailed}, err
+		}
+		target = t
+	}
+	return c.run(ctx, page, in, withSuffix(target, "/application"))
 }
+
+// ashbyEmbedTarget opens a careers page with ?ashby_jid= and returns the
+// posting on jobs.ashbyhq.com, read from the embed script or iframe.
+func ashbyEmbedTarget(ctx context.Context, page *rod.Page, target string) (string, error) {
+	u, err := url.Parse(target)
+	if err != nil {
+		return "", err
+	}
+	jid := u.Query().Get("ashby_jid")
+	if err := navigate(ctx, page, target); err != nil {
+		return "", err
+	}
+	el, err := page.Context(ctx).Timeout(20 * time.Second).Element("iframe[src*='jobs.ashbyhq.com'], script[src*='jobs.ashbyhq.com']")
+	if err != nil {
+		return "", fmt.Errorf("no Ashby embed on %s: %w", target, err)
+	}
+	src, err := el.Attribute("src")
+	if err != nil || src == nil {
+		return "", fmt.Errorf("Ashby embed without src on %s", target)
+	}
+	t, ok := ashbyPosting(*src, jid)
+	if !ok {
+		return "", fmt.Errorf("Ashby embed %s on %s: no board name", *src, target)
+	}
+	return t, nil
+}
+
+// ashbyPosting builds jobs.ashbyhq.com/<org>/<jid> from an embed URL such
+// as https://jobs.ashbyhq.com/acme/embed?version=2.
+func ashbyPosting(embedSrc, jid string) (string, bool) {
+	e, err := url.Parse(embedSrc)
+	if err != nil || e.Hostname() != "jobs.ashbyhq.com" || !ashbyJID.MatchString(jid) {
+		return "", false
+	}
+	org := strings.Split(strings.Trim(e.Path, "/"), "/")[0]
+	if org == "" || org == "embed" || org == "api" {
+		return "", false
+	}
+	return "https://jobs.ashbyhq.com/" + url.PathEscape(org) + "/" + jid, true
+}
+
+var ashbyJID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // withSuffix appends the form path to a posting URL (no query, no
 // trailing slash), unless it is already there.
@@ -179,6 +238,7 @@ func (c common) run(ctx context.Context, page *rod.Page, in Input, target string
 		return res, err
 	}
 	res.Screenshot = in.Screenshot
+	saveFormHTML(page, c.spec.Root, in.Screenshot)
 
 	missing := requiredMissing(res)
 	switch {
@@ -191,6 +251,22 @@ func (c common) run(ctx context.Context, page *rod.Page, in Input, target string
 		return res, nil
 	}
 	return c.submit(ctx, page, in, res)
+}
+
+// saveFormHTML keeps the filled form next to its screenshot
+// (apply-<adapter>.html), to fix a field the engine misread.
+func saveFormHTML(page *rod.Page, root, shot string) {
+	if shot == "" {
+		return
+	}
+	r, err := page.Timeout(5*time.Second).Eval(`(sel) => {
+		const f = document.querySelector(sel) || document.body;
+		return f ? f.outerHTML : '';
+	}`, root)
+	if err != nil || r.Value.String() == "" {
+		return
+	}
+	_ = os.WriteFile(strings.TrimSuffix(shot, ".png")+".html", []byte(r.Value.String()), 0o600)
 }
 
 func requiredMissing(r Result) []string {

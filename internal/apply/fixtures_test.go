@@ -123,6 +123,10 @@ func TestDiscoverFixtures(t *testing.T) {
 			{"Interview Recording Consent", answer.KindRadio, true},
 			{"Do you agree to allow", answer.KindCheckbox, false},
 		}, 10},
+		{"ashby-yesno.html", ashbySpec, []wantField{
+			{"Can you work as a sole proprietor", answer.KindButtons, true},
+			{"Which country", answer.KindText, true},
+		}, 2},
 	}
 	for _, c := range cases {
 		t.Run(c.file, func(t *testing.T) {
@@ -130,6 +134,9 @@ func TestDiscoverFixtures(t *testing.T) {
 			fields, err := Discover(page, c.spec)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if c.file == "ashby-yesno.html" && len(fields) != 2 {
+				t.Errorf("found %d fields, want 2 (the group's hidden checkbox is not a field)", len(fields))
 			}
 			if len(fields) < c.min {
 				t.Errorf("found %d fields, want at least %d", len(fields), c.min)
@@ -239,16 +246,17 @@ func TestFillFixtures(t *testing.T) {
 
 func TestAdapterMatch(t *testing.T) {
 	cases := map[string]string{
-		"https://job-boards.greenhouse.io/stone/jobs/8043839003":                  "greenhouse",
-		"https://boards.greenhouse.io/embed/job_app?for=stone&token=1":            "greenhouse",
-		"https://careers.example.com/jobs?gh_jid=123":                             "greenhouse",
-		"https://jobs.lever.co/kavak/54dbbe1f-8df2-47a4-888c-9e9801fe9edc":        "lever",
-		"https://jobs.ashbyhq.com/addi/7365e947-c71f-4509-8392-9fa2cee37749":      "ashby",
-		"https://apply.workable.com/acme/j/ABC123/":                               "",
-		"https://www.linkedin.com/jobs/view/4497673110/":                          "linkedin",
-		"https://www.jobbol.com.br/vaga/123?cidade=x":                             "",
-		"https://jobs.ashbyhq.com.evil.example/x":                                 "",
-		"https://job-boards.greenhouse.io.evil.example/stone/jobs/8043839003?x=1": "",
+		"https://job-boards.greenhouse.io/stone/jobs/8043839003":                         "greenhouse",
+		"https://boards.greenhouse.io/embed/job_app?for=stone&token=1":                   "greenhouse",
+		"https://careers.example.com/jobs?gh_jid=123":                                    "greenhouse",
+		"https://jobs.lever.co/kavak/54dbbe1f-8df2-47a4-888c-9e9801fe9edc":               "lever",
+		"https://jobs.ashbyhq.com/addi/7365e947-c71f-4509-8392-9fa2cee37749":             "ashby",
+		"https://apply.workable.com/acme/j/ABC123/":                                      "",
+		"https://www.linkedin.com/jobs/view/4497673110/":                                 "linkedin",
+		"https://www.jobbol.com.br/vaga/123?cidade=x":                                    "",
+		"https://jobs.ashbyhq.com.evil.example/x":                                        "",
+		"https://www.example.com/careers?ashby_jid=607b1bdb-9bef-47e1-a2a1-174a205c8b35": "ashby",
+		"https://job-boards.greenhouse.io.evil.example/stone/jobs/8043839003?x=1":        "",
 	}
 	for u, want := range cases {
 		got := ""
@@ -261,6 +269,21 @@ func TestAdapterMatch(t *testing.T) {
 	}
 	if got := withSuffix("https://jobs.lever.co/kavak/abc/?lever-source=x", "/apply"); got != "https://jobs.lever.co/kavak/abc/apply?lever-source=x" {
 		t.Errorf("withSuffix = %s", got)
+	}
+	jid := "607b1bdb-9bef-47e1-a2a1-174a205c8b35"
+	for src, want := range map[string]string{
+		"https://jobs.ashbyhq.com/acme/embed?version=2": "https://jobs.ashbyhq.com/acme/" + jid,
+		"https://jobs.ashbyhq.com/acme":                 "https://jobs.ashbyhq.com/acme/" + jid,
+		"https://jobs.ashbyhq.com/embed?org=acme":       "",
+		"https://evil.example/acme/embed":               "",
+	} {
+		got, _ := ashbyPosting(src, jid)
+		if got != want {
+			t.Errorf("ashbyPosting(%s) = %q, want %q", src, got, want)
+		}
+	}
+	if _, ok := ashbyPosting("https://jobs.ashbyhq.com/acme/embed", "../x"); ok {
+		t.Error("ashbyPosting accepted a bad job id")
 	}
 	if got := withSuffix("https://jobs.ashbyhq.com/addi/abc/application", "/application"); got != "https://jobs.ashbyhq.com/addi/abc/application" {
 		t.Errorf("withSuffix twice = %s", got)

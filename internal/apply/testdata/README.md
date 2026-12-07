@@ -22,3 +22,6 @@ contact step keeps the values LinkedIn prefills; the questions step is the
 public posting with a required upload box (transcripts) that is not the
 resume picker and a salary question asked in US dollars; values, links and
 the typed answers were removed.
+
+`ashby-yesno.html` is a hand-written Ashby form with a Yes / No button group
+and the hidden checkbox Ashby keeps inside it, as seen on a live posting.

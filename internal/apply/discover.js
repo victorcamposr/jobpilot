@@ -83,6 +83,8 @@
     if ((isFile || isChoice) && !shown(box(el) || el.parentElement)) continue;
 
     if (isChoice) {
+      // The hidden checkbox of a Yes / No button group is the group itself.
+      if (el.closest(spec.buttons || '[class*="yesno"]')) continue;
       const key = type + ':' + (el.name || el.id);
       let g = groups[key];
       if (!g) {
