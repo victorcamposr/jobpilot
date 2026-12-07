@@ -144,13 +144,13 @@ func TestResolve(t *testing.T) {
 		{"How many years of experience do you have with Go?", KindNumber, nil, "", "4"},
 		{"Years of professional experience with Golang", KindText, nil, "", "4"},
 		{"Quantos anos de experiência você tem com Golang?", KindText, nil, "", "4"},
-		{"Tempo de experiência com Node.js", KindText, nil, "", "2"},
+		{"Tempo de experiência com Node.js", KindText, nil, "", "3"},
 		{"How many years of experience do you have with Docker?", KindSelect, []string{"0-1", "1-3", "3-5", "5+"}, "", "3-5"},
 		{"Years of experience with Kubernetes", KindNumber, nil, "", "0"},
 		{"Years of experience with Kafka", KindNumber, nil, "", "0"},
 		{"Years of experience with Rust", KindNumber, nil, "", "0"},
 		{"How many years of experience with Go do you have?", KindSelect, []string{"Less than 1 year", "1-2 years", "3-4 years", "5+ years"}, "", "3-4 years"},
-		{"Há quanto tempo você trabalha com PostgreSQL?", KindText, nil, "", "1"},
+		{"Há quanto tempo você trabalha com PostgreSQL?", KindText, nil, "", "2"},
 		{"How many years of professional experience do you have?", KindNumber, nil, "", "4"},
 		{"Anos de experiência com desenvolvimento backend", KindText, nil, "", "4"},
 		{"Years of experience in a startup environment", KindNumber, nil, "", ""},
@@ -314,11 +314,11 @@ func TestSalaryFromJob(t *testing.T) {
 func TestProfessionalYears(t *testing.T) {
 	p, _ := testProfile(t)
 	cases := map[string]int{
-		"Go":         4, // 2022-06..2026-12 = 55 months, the overlap month counted once
-		"golang":     4,
-		"Node.js":    2, // 2022-06..2025-03 = 34 months
-		"Docker":     4, // 24 + 34 months
-		"PostgreSQL": 1, // 2025-03..2026-12 = 22 months
+		"Go":         5, // 2022-06..2026-12 = 55 months, the overlap month counted once
+		"golang":     5,
+		"Node.js":    3, // 2022-06..2025-03 = 34 months
+		"Docker":     5, // 24 + 34 months
+		"PostgreSQL": 2, // 2025-03..2026-12 = 22 months, rounded to the nearest year
 		"Kubernetes": 0, // project only
 		"Kafka":      0, // studying
 		"Rust":       0, // absent
@@ -326,6 +326,39 @@ func TestProfessionalYears(t *testing.T) {
 	for skill, want := range cases {
 		if got := ProfessionalYears(p, skill, testNow); got != want {
 			t.Errorf("%s: %d years, want %d", skill, got, want)
+		}
+	}
+}
+
+func TestYearsRounding(t *testing.T) {
+	p, _ := testProfile(t)
+	p.Experience = []profile.Experience{{ID: "x", Company: "X", Title: "Dev", Start: "2026-06", Facts: []profile.Fact{
+		{ID: "x1", Text: "PostgreSQL schemas", Skills: []string{"PostgreSQL"}},
+	}}}
+	for months, want := range map[int]int{5: 0, 6: 1, 7: 1, 17: 1, 18: 2} {
+		now := time.Date(2026, time.Month(6+months-1), 15, 0, 0, 0, 0, time.UTC)
+		if got := ProfessionalYears(p, "PostgreSQL", now); got != want {
+			t.Errorf("%d months: %d years, want %d", months, got, want)
+		}
+	}
+}
+
+// years_go and years_backend are the owner's override and the ceiling for
+// Go and back-end questions, whatever the profile dates add up to.
+func TestYearsOverride(t *testing.T) {
+	r := newResolver(t, Job{Company: "Acme", Title: "Dev"})
+	r.Answers.YearsGo, r.Answers.YearsBackend = 1, 1
+	for q, want := range map[string]string{
+		"How many years of experience do you have with Go?":      "1",
+		"Quantos anos de experiência você tem com Golang?":       "1",
+		"How many years of professional experience do you have?": "1",
+		"Years of experience in back-end development":            "1",
+		"How many years of experience do you have with Docker?":  "5",
+		"Years of experience with Kubernetes":                    "0",
+	} {
+		a, ok, _ := r.Resolve(context.Background(), Field{Label: q, Kind: KindNumber, Required: true})
+		if !ok || a.Value != want {
+			t.Errorf("%q: got %q (%v), want %q", q, a.Value, ok, want)
 		}
 	}
 }

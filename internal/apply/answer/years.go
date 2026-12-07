@@ -39,10 +39,11 @@ func canonical(p *profile.Profile, term string) (profile.Skill, bool) {
 	return profile.Skill{}, false
 }
 
-// ProfessionalYears counts the whole years of work experience with a skill:
-// the months of every experience entry with a fact that cites the skill
-// (overlaps counted once; an open entry runs to now), divided by 12 and
-// rounded down. Projects never count. A skill outside the profile is 0.
+// ProfessionalYears counts the years of work experience with a skill: the
+// months of every experience entry with a fact that cites the skill (overlaps
+// counted once; an open entry runs to now), divided by 12 and rounded to the
+// nearest year (6 months or more round up). Projects never count. A skill
+// outside the profile is 0.
 func ProfessionalYears(p *profile.Profile, skill string, now time.Time) int {
 	s, ok := canonical(p, skill)
 	if !ok {
@@ -76,7 +77,17 @@ func ProfessionalYears(p *profile.Profile, skill string, now time.Time) int {
 			months[m] = true
 		}
 	}
-	return len(months) / 12
+	return (len(months) + 6) / 12
+}
+
+// isGo reports whether a term names the Go language.
+func isGo(p *profile.Profile, term string) bool {
+	t := strings.ToLower(strings.TrimSpace(term))
+	if t == "go" || t == "golang" || t == "go lang" || t == "go (golang)" {
+		return true
+	}
+	s, ok := canonical(p, term)
+	return ok && strings.EqualFold(s.Name, "go")
 }
 
 // usedInProject reports whether a project names the skill in its stack or

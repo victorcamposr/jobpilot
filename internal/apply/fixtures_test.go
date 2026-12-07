@@ -186,7 +186,7 @@ func TestFillFixtures(t *testing.T) {
 		}},
 		{"greenhouse-en.html", greenhouseSpec, map[string]string{
 			"First Name": "Ana", "Last Name": "Example",
-			"How many years of experience do you have working with Node.js or Golang?": "4",
+			"How many years of experience do you have working with Node.js or Golang?": "3", // years_go in the example answers caps Go
 			"What is your expected base salary for this role?":                         "R$ 1,200 to R$ 1,500 per month (CLT)",
 		}},
 		{"lever.html", leverSpec, map[string]string{

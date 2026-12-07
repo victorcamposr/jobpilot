@@ -10,6 +10,7 @@ package answer
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strconv"
@@ -484,7 +485,7 @@ func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 		}
 		n, src = 0, "no such role in the profile ("+role+")"
 	} else if yearsGenericQ.MatchString(q) {
-		n, src = int(r.Answers.YearsBackend), "years_backend"
+		n, src = int(math.Round(r.Answers.YearsBackend)), "years_backend"
 	} else {
 		for _, re := range yearsTechRes {
 			m := re.FindStringSubmatch(q)
@@ -493,7 +494,7 @@ func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 			}
 			tech := strings.TrimSpace(m[1])
 			if genericTech.MatchString(tech) {
-				n, src = int(r.Answers.YearsBackend), "years_backend"
+				n, src = int(math.Round(r.Answers.YearsBackend)), "years_backend"
 				break
 			}
 			terms, all := splitTech(tech)
@@ -503,6 +504,10 @@ func (r *Resolver) years(f Field, q string, _ Lang) (Answer, bool) {
 			now := r.now()
 			for i, t := range terms {
 				y := ProfessionalYears(r.Profile, t, now)
+				// years_go is the owner's own count for Go and caps it.
+				if isGo(r.Profile, t) && r.Answers.YearsGo > 0 {
+					y = int(math.Round(r.Answers.YearsGo))
+				}
 				switch {
 				case i == 0:
 					n = y
