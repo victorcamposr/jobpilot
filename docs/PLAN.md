@@ -50,6 +50,10 @@ internal/notify/       daily report
 | Lever | `api.lever.co/v0/postings/{co}?mode=json` | same |
 | Ashby | `api.ashbyhq.com/posting-api/job-board/{co}` | same |
 | Workable | `apply.workable.com/api/v1/widget/accounts/{co}` | same |
+| inhire.app | `api.inhire.app/job-posts/public/pages` + one call per remote technical job | same |
+| Gupy career pages | `{co}.gupy.io` list + `/jobs/{id}` page per remote technical job | same |
+| Remotar | `api.remotar.com.br/jobs?search=` | employer link per posting |
+| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` | attribution |
 | backend-br/vagas | GitHub Issues API, labels `Go`, `Remoto` | token optional |
 | Himalayas | `himalayas.app/jobs/api/search` | do not redistribute |
 | RemoteOK | `remoteok.com/api` | attribution |
@@ -166,3 +170,11 @@ type (CLT or PJ).
    button and refused the stored password; GeekHunter has no LinkedIn
    button and a Turnstile on its form. The browser stays without stealth
    (see Principles), so these need a person or a decision.
+9. More applications from sources that need no one. Done: inhire.app and
+   Gupy career pages as full sources (only remote jobs with a technical
+   title are opened), Remotar and Jobicy, a LinkedIn pass with the Easy
+   Apply filter so broad queries can run, and titles reserved for people
+   with disabilities rejected by the matcher. Checked and left out:
+   Working Nomads (tiny feed), Arbeitnow (European on-site jobs), Trampos
+   (ignores the search), devjobsscanner (429 and a challenge), Vagas.com
+   and Coodesh (no job list in plain HTML), Wellfound (needs an account).

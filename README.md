@@ -55,17 +55,25 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 | Lever | `api.lever.co/v0/postings/{co}?mode=json` | companies from `companies.yaml` |
 | Ashby | `api.ashbyhq.com/posting-api/job-board/{co}?includeCompensation=true` | companies from `companies.yaml` |
 | Workable | `apply.workable.com/api/v1/widget/accounts/{co}?details=true` | throttles clients that ask for missing accounts |
+| inhire.app | `api.inhire.app/job-posts/public/pages` (header `X-Tenant: {co}`), then one call per job for its description | tenants from `companies.yaml`; only remote jobs with a technical title |
+| Gupy career pages | `{co}.gupy.io` (server-rendered list), then `{co}.gupy.io/jobs/{id}` | pages from `companies.yaml`; only remote jobs with a technical title |
 | backend-br/vagas | GitHub Issues API, open issues labeled `Go` | labels give modality, contract and level |
 | Himalayas | `himalayas.app/jobs/api/search?q=golang` | do not redistribute the listings |
 | RemoteOK | `remoteok.com/api?tag=golang` | link back to the posting |
 | We Work Remotely | back-end programming RSS feed | link back to the posting |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most four calls a day, enforced from the call log |
 | Gupy | `portal.gupy.io/job-search/term=<term>&workplaceTypes[]=remote` (server-rendered page) | terms in `gupy.terms` of `settings.yaml`; first page per term |
+| Remotar | `api.remotar.com.br/jobs?search=golang` | Brazilian remote board; the apply link is the employer's page |
+| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` | link back to the posting |
 | LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil then Latin America, last week) | queries and pages in `settings.yaml` |
 
 Gupy has no usable public API, but its search page carries the result list in its `__NEXT_DATA__` script, so a plain
-GET reads it (no browser, no sign-in); the apply link is the job page, `https://<company>.gupy.io/jobs/<id>`. When a
-job board that links only to its own page (Himalayas, We Work Remotely, RemoteOK, Remotive) and another source list the
+GET reads it (no browser, no sign-in); the apply link is the job page, `https://<company>.gupy.io/jobs/<id>`. A
+company's own Gupy page (`<company>.gupy.io`) and inhire.app page list every open job the same way, without a sign-in;
+their lists carry titles only, so those sources open just the remote jobs with a technical title (English, Portuguese
+or Spanish) for the description. Most Brazilian employers post there rather than on Greenhouse or Lever. Remotar links
+every posting to the employer's page; a Gupy share link becomes the `/jobs/<id>` page. When a
+job board that links only to its own page (Himalayas, We Work Remotely, RemoteOK, Remotive, Jobicy) and another source list the
 same job, the stored apply link becomes the employer's form. Before applying to a job that still has only the board's
 link, `apply` reads the board page for a link to a Greenhouse, Lever, Ashby, Gupy or Workable job and, when there is
 none, asks the public Greenhouse, Lever, Ashby and inhire.app boards named after the company for a job with exactly the
@@ -75,7 +83,9 @@ platform. `run` does the same before it picks jobs, so a board job with an emplo
 
 **LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
-card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. It keeps the title, company, place,
+card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. With `easy_apply_pass: true` it
+searches every query and place again with the Easy Apply filter (`f_AL=true`), which LinkedIn ranks differently; broad
+queries ("backend", "software engineer") are fine there, since the matcher keeps only the postings that ask for Go. It keeps the title, company, place,
 workplace type, posted date, applicant count and the apply channel: Easy Apply, or the company's own apply URL (read
 from the button's redirect link, never clicked). `fetch` prints the cards per query, the Easy Apply and external split
 and the external hosts with the adapter that will take them. A checkpoint, captcha or "unusual activity" page stops
@@ -93,7 +103,8 @@ and a hash of the normalized company and title merges the same opening posted on
   not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or
   `junior` to widen it), read from the title ("Pleno", "PL", "Mid-level", "Software Engineer II"; "Sênior", "Sr", "III";
   "Júnior", "Jr", "I"), else from the level tags; a job that says nothing is `unspecified`. Internships, staff,
-  principal, lead and manager roles always fail.
+  principal, lead and manager roles always fail. So does a title that reserves the opening for people with
+  disabilities ("PcD", "Pessoas com Deficiência"); edit `reservedRe` in `internal/match/filter.go` if that is you.
 - **Score (0-100).** Each technology the job names counts by where it appears (title and requirements 1.0, tags
   0.8, other text 0.6, nice-to-have 0.4) and earns credit by how you used it (work 1.0, project 0.7, studying
   0.25). Sections are found by their headings in Portuguese, English and Spanish. The score is the weighted share
