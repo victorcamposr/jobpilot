@@ -41,6 +41,10 @@ type Site struct {
 	// order before the first step (a later one may appear only once the
 	// one before it is picked).
 	Dropdowns []Dropdown
+	// Questionnaire runs once the form holds every required answer, before
+	// the dry run stops and before the submit: a site whose submit opens a
+	// second step (inhire.app's questions) walks it and reports handled.
+	Questionnaire func(ctx context.Context, page *rod.Page, c common, in Input, res Result) (Result, bool, error)
 }
 
 // Dropdown is a list picker built from divs (react-dropdown-select): a box
@@ -92,6 +96,7 @@ var Sites = []Site{
 			// Brazil turns the city text box into a list of its cities.
 			{Box: "#districtBr", Ask: "Cidade"},
 		},
+		Questionnaire: inhireQuestionnaire,
 	},
 	{
 		Name:  "jobbol",
@@ -300,12 +305,18 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 		res.Note = "the submit button stays disabled; the page shows what it wants in the screenshot"
 		return res, nil
 	}
-	switch {
-	case len(missing) > 0:
+	if len(missing) > 0 {
 		res.Status = StatusNeedsInput
 		res.Note = "required questions without an answer: " + strings.Join(missing, "; ")
 		return res, nil
-	case in.DryRun:
+	}
+	if s.Questionnaire != nil {
+		r, handled, err := s.Questionnaire(ctx, page, c, in, res)
+		if handled || err != nil {
+			return r, err
+		}
+	}
+	if in.DryRun {
 		res.Status = StatusDryRunOK
 		return res, nil
 	}
