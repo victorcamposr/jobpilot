@@ -55,7 +55,7 @@ internal/notify/       daily report
 | RemoteOK | `remoteok.com/api` | attribution |
 | We Work Remotely | RSS back-end category | attribution |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most 4 calls/day |
-| Gupy | no public API (old endpoint returns 404): search page through the browser | |
+| Gupy | no public API (old endpoint returns 404): the server-rendered search page (`__NEXT_DATA__`), plain GET | done: source; apply adapter next |
 | LinkedIn | guest API rate-limits (429): signed-in search in the jobpilot browser | done: Easy Apply or decoded external URL per card |
 
 Every job is stored once, keyed by a canonical apply URL plus a hash of
@@ -135,4 +135,7 @@ type (CLT or PJ).
    source, Easy Apply adapter (dry run), external apply URLs handed to the
    ATS adapters, `questions.yaml` for unanswered questions, and a minimal
    `run` (fetch, rescore, tailor and apply the top N above `min_score`).
+   Gupy: search source done; the apply adapter waits for a signed-in session
+   (the Gupy sign-in form shows a Cloudflare Turnstile, which only the owner
+   solves, with `jobpilot login gupy --visible`).
 5. `run` on a schedule and the daily report.

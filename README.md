@@ -59,10 +59,13 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 | RemoteOK | `remoteok.com/api?tag=golang` | link back to the posting |
 | We Work Remotely | back-end programming RSS feed | link back to the posting |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most four calls a day, enforced from the call log |
-
+| Gupy | `portal.gupy.io/job-search/term=<term>&workplaceTypes[]=remote` (server-rendered page) | terms in `gupy.terms` of `settings.yaml`; first page per term |
 | LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil, last week) | queries and pages in `settings.yaml` |
 
-Gupy has no usable public API; it comes with the browser engine in phase 4.
+Gupy has no usable public API, but its search page carries the result list in its `__NEXT_DATA__` script, so a plain
+GET reads it (no browser, no sign-in); the apply link is the job page, `https://<company>.gupy.io/jobs/<id>`. When a
+job board that links only to its own page (Himalayas, We Work Remotely, RemoteOK, Remotive) and another source list the
+same job, the stored apply link becomes the employer's form.
 
 **LinkedIn** runs in the jobpilot browser, signed in (`jobpilot login linkedin` once). For each query of the
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
@@ -171,7 +174,8 @@ stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; so
 `jobpilot unpause <site>`. A password is typed once: a refused one is reported (`bad_credentials`, `no_account`) and
 not retried. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
-`apply` picks the adapter from the apply URL (Greenhouse, Lever and Ashby for now), uploads `out/<id>/resume.pdf` or
+`apply` picks the adapter from the apply URL (Greenhouse, Lever and Ashby for now; a careers page with `?gh_jid=` or
+`?ashby_jid=` is followed to the embedded board), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
 `profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
 answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
@@ -184,7 +188,12 @@ when optional (a `custom` answer, such as a PcD answer, wins). Open text questio
 about yourself", a cover letter box) go to the LLM with only the profile facts and the job text: at most 120 words,
 first person, in the question's language, and the resume fact validator must accept it (no technology, number or
 seniority word the cited facts do not back). A refused answer leaves the question for you; `--no-llm` skips the LLM.
-CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`.
+CPF comes from `cpf` in `answers.yaml` and the phone from `phone` in `profile.yaml`. "Do you have experience with/as X?" and "years
+of experience with/as X" answer from the profile skills; when X is not a skill and no word of it appears anywhere in
+the profile, the answer is "No" / 0 (a role counts only when every word of it is in the profile, a developer title
+backing "software engineer"); when the profile may back it, or X is a work context ("startup environment"), the
+question goes on to the LLM. "Can you work as a contractor and issue invoices?" follows the `pj` contract of
+`answers.yaml`. Hosted forms also save the filled form as `out/<id>/apply-<adapter>.html`.
 
 **LinkedIn.** A LinkedIn job with Easy Apply goes to the `linkedin` adapter; one whose button leads to the company's
 site is applied to on that site by the Greenhouse, Lever or Ashby adapter, and any other host is `needs_adapter`. A
