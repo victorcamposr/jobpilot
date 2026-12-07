@@ -172,6 +172,8 @@ func TestResolve(t *testing.T) {
 		{"Do you have experience with accounting?", KindRadio, yn, "", "No"},
 		{"Years of experience with SAP", KindNumber, nil, "", "0"},
 		{"Do you have experience with double-entry bookkeeping and financial reconciliation tools?", KindRadio, yn, "", "No"},
+		{"Possui experiência em desenvolvimento com Golang?", KindRadio, sn, "", "Sim"},
+		{"Possui experiência em desenvolvimento com Rust?", KindRadio, sn, "", "Não"},
 		{"Você possui experiência como contador?", KindRadio, sn, "", "Não"},
 		{"Você já trabalhou como analista financeiro?", KindRadio, sn, "", "Não"},
 		{"Quantos anos de experiência como contador?", KindText, nil, "", "0"},

@@ -542,7 +542,7 @@ var experienceRes = []*regexp.Regexp{
 	regexp.MustCompile(`^(?:do you have|have you (?:got|had)?|any) ?(?:any )?(?:prior |previous |professional |hands-on |practical |production |solid |strong |real-world |working )?(?:experience|exp|knowledge) (?:with|in|using|on|of|working with|building with|developing (?:with|in)) (.+?)\??$`),
 	regexp.MustCompile(`^have you (?:ever )?(?:worked|used|built|developed|programmed|deployed|shipped) (?:with|in|using|on)? ?(.+?)\??$`),
 	regexp.MustCompile(`^are you (?:familiar|experienced|proficient|comfortable|skilled) (?:with|in) (.+?)\??$`),
-	regexp.MustCompile(`^(?:voce )?(?:possui|tem) (?:alguma )?(?:experiencia|conhecimento|vivencia) (?:profissional |pratica |previa |solida )?(?:com|em|utilizando|usando|de) (.+?)\??$`),
+	regexp.MustCompile(`^(?:voce )?(?:possui|tem) (?:alguma )?(?:experiencia|conhecimento|vivencia) (?:profissional |pratica |previa |solida )?(?:com|em|utilizando|usando|de) (?:(?:desenvolvimento|programacao) (?:com|em) )?(.+?)\??$`),
 	regexp.MustCompile(`^(?:voce )?ja (?:trabalhou|atuou|programou|utilizou|usou|desenvolveu) (?:com|em|utilizando)? ?(.+?)\??$`),
 	regexp.MustCompile(`^experiencia (?:com|em) (.+?)\??$`),
 	regexp.MustCompile(`^(?:conhecimento|conhecimentos) (?:em|de) (.+?)\??$`),
