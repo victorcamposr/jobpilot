@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -42,16 +43,28 @@ func TestApplyRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, at := range []time.Time{day.Add(-time.Hour), day.Add(time.Hour), day.Add(2 * time.Hour)} {
-		if _, err := s.RecordApplyRun(ctx, ApplyRun{JobID: id, Platform: "greenhouse", Live: i == 2, Status: "dry_run_ok", At: at}); err != nil {
+	filled := json.RawMessage(`{"filled":[{"label":"Email","value":"x","source":"profile"}]}`)
+	runs := []ApplyRun{
+		{Live: true, Status: "submitted", At: day.Add(-time.Hour)},                                       // yesterday
+		{Live: false, Status: "dry_run_ok", Detail: filled, At: day.Add(time.Hour)},                      // dry run
+		{Live: true, Status: "failed", Detail: json.RawMessage(`{"filled":[]}`), At: day.Add(time.Hour)}, // form did not render
+		{Live: true, Status: "failed", At: day.Add(time.Hour)},                                           // no embedded form
+		{Live: true, Status: "needs_input", Detail: filled, At: day.Add(time.Hour)},                      // filled, then stopped
+		{Live: true, Status: "submitted", At: day.Add(2 * time.Hour)},                                    // sent
+		{Live: true, Status: "needs_owner", At: day.Add(2 * time.Hour)},                                  // sent, code pending
+		{Live: true, Status: "failed", Detail: filled, At: day.Add(2 * time.Hour)},                       // filled, no confirmation
+	}
+	for _, r := range runs {
+		r.JobID, r.Platform = id, "greenhouse"
+		if _, err := s.RecordApplyRun(ctx, r); err != nil {
 			t.Fatal(err)
 		}
 	}
-	n, err := s.ApplyRunsSince(ctx, "greenhouse", day)
-	if err != nil || n != 2 {
-		t.Fatalf("runs since midnight = %d, %v; want 2", n, err)
+	n, err := s.CappedRunsSince(ctx, "greenhouse", day)
+	if err != nil || n != 4 {
+		t.Fatalf("capped runs since midnight = %d, %v; want 4", n, err)
 	}
-	if n, _ := s.ApplyRunsSince(ctx, "lever", day); n != 0 {
+	if n, _ := s.CappedRunsSince(ctx, "lever", day); n != 0 {
 		t.Fatalf("lever runs = %d", n)
 	}
 	last, err := s.LastApplyRun(ctx)

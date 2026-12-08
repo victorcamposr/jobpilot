@@ -285,9 +285,10 @@ forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps
 A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
 `jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.
 
-An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. Every
-attempt, dry runs included, counts toward the daily cap of its platform, and a captcha, checkpoint, block page or
-login wall pauses the platform for `pause_hours`.
+An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. The daily
+cap of a platform counts the live attempts that worked on its form: a submission, or a run that filled fields and
+then stopped (a question without an answer). Dry runs, pages where the form never rendered and postings without a
+form do not count. A captcha, checkpoint, block page or login wall pauses the platform for `pause_hours`.
 
 `jobpilot run` takes `run.lock` in the data dir (a second run started while one is going on stops with an error) and
 appends everything it prints to `logs/run-YYYY-MM-DD.log`.

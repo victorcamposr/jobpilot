@@ -15,8 +15,9 @@ levels: [mid, unspecified]
 # Apply engine settings. Copy to JOBPILOT_HOME/settings.yaml; every key is
 # optional and falls back to the values below.
 
-# Attempts per platform per local day, dry runs included. "default" covers
-# platforms not listed.
+# Live attempts per platform per local day that worked on the form (sent, or
+# filled and stopped on a question). Dry runs and forms that never rendered do
+# not count. "default" covers platforms not listed.
 daily_caps:
   default: 20
   linkedin: 12

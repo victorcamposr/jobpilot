@@ -106,12 +106,15 @@ func (s *Store) RecordApplyRun(ctx context.Context, r ApplyRun) (int64, error) {
 	return id, tx.Commit()
 }
 
-// ApplyRunsSince counts the attempts on a platform since a time. Every
-// attempt counts against the daily cap, dry runs included: each one loads the
-// platform's pages.
-func (s *Store) ApplyRunsSince(ctx context.Context, platform string, since time.Time) (int, error) {
+// CappedRunsSince counts the attempts on a platform since a time that count
+// toward its daily cap: live runs that got to work on the platform's form,
+// that is a submission (or a submission an owner step holds) or any run that
+// filled at least one field. A dry run, a page that never rendered the form
+// and a posting with no form do not count: they never typed into the site.
+func (s *Store) CappedRunsSince(ctx context.Context, platform string, since time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM apply_runs WHERE platform = ? AND at >= ?`,
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM apply_runs WHERE platform = ? AND at >= ? AND live = 1
+		AND (status IN ('submitted', 'needs_owner') OR coalesce(json_array_length(detail, '$.filled'), 0) > 0)`,
 		platform, ts(since)).Scan(&n)
 	return n, err
 }

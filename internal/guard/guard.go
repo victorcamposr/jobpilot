@@ -13,7 +13,7 @@ import (
 type Store interface {
 	ActivePause(ctx context.Context, platform string) (store.Pause, bool, error)
 	PausePlatform(ctx context.Context, platform string, until time.Time, reason string) error
-	ApplyRunsSince(ctx context.Context, platform string, since time.Time) (int, error)
+	CappedRunsSince(ctx context.Context, platform string, since time.Time) (int, error)
 }
 
 // Errors returned by Allow.
@@ -48,7 +48,7 @@ func (g *Guard) Allow(ctx context.Context, platform string) error {
 	}
 	now := g.now()
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	n, err := g.Store.ApplyRunsSince(ctx, platform, midnight)
+	n, err := g.Store.CappedRunsSince(ctx, platform, midnight)
 	if err != nil {
 		return err
 	}

@@ -31,8 +31,9 @@ type Pacing struct {
 
 // Settings is the content of settings.yaml in JOBPILOT_HOME.
 type Settings struct {
-	// DailyCaps limits attempts per platform per local day; the key
-	// "default" covers platforms not listed.
+	// DailyCaps limits the live attempts that worked on a platform's form
+	// per local day (store.CappedRunsSince); the key "default" covers
+	// platforms not listed.
 	DailyCaps map[string]int `yaml:"daily_caps"`
 	// Live switches an adapter from dry run to real submission. Every
 	// adapter is dry run until its dry runs look right.

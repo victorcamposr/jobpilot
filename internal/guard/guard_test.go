@@ -161,7 +161,7 @@ func (f *fakeStore) PausePlatform(_ context.Context, p string, until time.Time, 
 	f.pause, f.on = store.Pause{Platform: p, Until: until, Reason: reason}, true
 	return nil
 }
-func (f *fakeStore) ApplyRunsSince(_ context.Context, _ string, since time.Time) (int, error) {
+func (f *fakeStore) CappedRunsSince(_ context.Context, _ string, since time.Time) (int, error) {
 	f.since = since
 	return f.runs, nil
 }
