@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -26,10 +29,15 @@ import (
 type runSettings struct {
 	MinScore int `yaml:"min_score"` // jobs below it are left alone
 	Top      int `yaml:"top"`       // applications per run
+	// PerCompany is how many jobs of one company are applied to (0: no
+	// limit). The others are skipped for good.
+	PerCompany int `yaml:"per_company"`
+	// TailorWorkers tailor the next picked jobs while one is applied to.
+	TailorWorkers int `yaml:"tailor_workers"`
 }
 
 func loadRunSettings(path string) (runSettings, error) {
-	s := runSettings{MinScore: 45, Top: 3}
+	s := runSettings{MinScore: 45, Top: 3, PerCompany: 1, TailorWorkers: 3}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -44,8 +52,8 @@ func loadRunSettings(path string) (runSettings, error) {
 	if err := yaml.Unmarshal(data, &top); err != nil {
 		return s, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	if s.MinScore < 0 || s.MinScore > 100 || s.Top < 1 {
-		return s, fmt.Errorf("settings.yaml run: min_score must be 0-100 and top at least 1")
+	if s.MinScore < 0 || s.MinScore > 100 || s.Top < 1 || s.PerCompany < 0 || s.TailorWorkers < 1 {
+		return s, fmt.Errorf("settings.yaml run: min_score must be 0-100, top and tailor_workers at least 1, per_company 0 or more")
 	}
 	return s, nil
 }
@@ -194,6 +202,11 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 	if err != nil {
 		return nil, nil, err
 	}
+	if rs.PerCompany > 0 {
+		if list, err = onePerCompany(ctx, e, list, rs.PerCompany); err != nil {
+			return nil, nil, err
+		}
+	}
 	seen := map[string]bool{}
 	refused := map[string]bool{}
 	for _, r := range list {
@@ -241,6 +254,82 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 		picked = append(picked, row)
 	}
 	return picked, skipped, nil
+}
+
+// onePerCompany applies run.per_company: it skips for good every pending job
+// of a company already applied to, and of each other company keeps the
+// limit best (a Go title first, then the higher score), skipping the rest.
+// It returns the list without the skipped jobs.
+func onePerCompany(ctx context.Context, e *env, list []store.ListRow, limit int) ([]store.ListRow, error) {
+	taken := map[string]int64{}
+	for _, st := range []store.Status{store.StatusApplied, store.StatusNeedsOwner} {
+		done, err := e.store.List(ctx, store.ListFilter{MinScore: math.MinInt32, Status: st, All: true})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range done {
+			if k := store.CompanyKey(r.Company); k != "" && taken[k] == 0 {
+				taken[k] = r.ID
+			}
+		}
+	}
+	keep, drop := companyLimit(list, taken, limit)
+	for id, kept := range drop {
+		if err := e.store.SetStatus(ctx, id, store.StatusSkipped, store.NotAFitPrefix+"one job per company: kept #"+itoa(kept)); err != nil {
+			return nil, err
+		}
+	}
+	return keep, nil
+}
+
+// pendingStatus is a job the run may still apply to (needs_input waits for
+// an answer but holds its company's place).
+func pendingStatus(s store.Status) bool {
+	return s == "" || s == store.StatusNew || s == store.StatusTailored || s == store.StatusNeedsInput
+}
+
+// goTitle finds Go named in a job title.
+var goTitle = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:golang|go)(?:$|[^a-z0-9-])`)
+
+// companyLimit is the rule of onePerCompany on a list in score order. taken
+// maps a company key to its job already applied to. drop maps each skipped
+// job to the job its company kept.
+func companyLimit(list []store.ListRow, taken map[string]int64, limit int) (keep []store.ListRow, drop map[int64]int64) {
+	drop = map[int64]int64{}
+	byCompany := map[string][]int{} // pending rows per company, in score order
+	for i, r := range list {
+		if !r.Passed || !pendingStatus(r.Status) {
+			continue
+		}
+		if k := store.CompanyKey(r.Company); k != "" {
+			byCompany[k] = append(byCompany[k], i)
+		}
+	}
+	gone := map[int]bool{}
+	for k, rows := range byCompany {
+		if id, ok := taken[k]; ok {
+			for _, i := range rows {
+				drop[list[i].ID], gone[i] = id, true
+			}
+			continue
+		}
+		if len(rows) <= limit {
+			continue
+		}
+		// Go titles first; sort.SliceStable keeps the score order within.
+		sort.SliceStable(rows, func(a, b int) bool {
+			return goTitle.MatchString(list[rows[a]].Title) && !goTitle.MatchString(list[rows[b]].Title)
+		})
+		for _, i := range rows[limit:] {
+			drop[list[i].ID], gone[i] = list[rows[0]].ID, true
+		}
+	}
+	for i, r := range list {
+		if !gone[i] {
+			keep = append(keep, r)
+		}
+	}
+	return keep, drop
 }
 
 // jobChannel says how the job is applied to: LinkedIn Easy Apply, an ATS

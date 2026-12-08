@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,7 +22,7 @@ func TestLoadRunSettings(t *testing.T) {
 	if err := os.WriteFile(path, []byte("levels: [mid]\nrun:\n  min_score: 70\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s, err = loadRunSettings(path); err != nil || s.MinScore != 70 || s.Top != 3 {
+	if s, err = loadRunSettings(path); err != nil || s.MinScore != 70 || s.Top != 3 || s.PerCompany != 1 || s.TailorWorkers != 3 {
 		t.Fatalf("override: %+v %v", s, err)
 	}
 	if err := os.WriteFile(path, []byte("run:\n  min_score: 120\n"), 0o600); err != nil {
@@ -70,5 +71,49 @@ func TestExampleSettingsLoad(t *testing.T) {
 	}
 	if _, err := guard.LoadSettings(path); err != nil {
 		t.Fatalf("guard: %v", err)
+	}
+}
+
+func TestCompanyLimit(t *testing.T) {
+	row := func(id int64, score int, company, title string, st store.Status) store.ListRow {
+		return store.ListRow{ID: id, Score: score, Passed: true, Company: company, Title: title, Status: st}
+	}
+	// Score order, as store.List returns it.
+	list := []store.ListRow{
+		row(1, 90, "CI&T", "Senior Java Developer", store.StatusNew),
+		row(2, 85, "Acme", "Backend Engineer", store.StatusNew),
+		row(3, 80, "Ciandt", "Golang Developer", store.StatusTailored),
+		row(4, 75, "Acme", "Platform Engineer", ""),
+		row(5, 70, "Done Inc", "Go Engineer", store.StatusNew),
+		row(6, 65, "Jobgether", "Go Developer", store.StatusNew),
+		row(7, 60, "Jobgether", "Backend Developer (Go)", store.StatusNew),
+		row(8, 55, "CI&T", "Go-to-market Engineer", store.StatusNew),
+		row(9, 50, "Solo", "Engineer", store.StatusNew),
+		row(10, 50, "Acme", "Old one", store.StatusSkipped),
+	}
+	keep, drop := companyLimit(list, map[string]int64{store.CompanyKey("Done"): 99}, 1)
+	want := map[int64]int64{
+		1: 3, 8: 3, // CI&T keeps its Go job over the higher score
+		4: 2,  // no Go title: the higher score stays
+		5: 99, // the company was applied to already
+		7: 6,  // an aggregator is one company
+	}
+	if len(drop) != len(want) {
+		t.Fatalf("drop = %v, want %v", drop, want)
+	}
+	for id, kept := range want {
+		if drop[id] != kept {
+			t.Errorf("job %d: kept #%d, want #%d", id, drop[id], kept)
+		}
+	}
+	var ids []int64
+	for _, r := range keep {
+		ids = append(ids, r.ID)
+	}
+	if fmt.Sprint(ids) != "[2 3 6 9 10]" {
+		t.Errorf("keep = %v", ids)
+	}
+	if keep, drop = companyLimit(list, nil, 2); len(drop) != 1 || drop[8] != 3 || len(keep) != 9 {
+		t.Errorf("limit 2: drop = %v", drop)
 	}
 }

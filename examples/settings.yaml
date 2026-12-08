@@ -83,6 +83,10 @@ linkedin:
 run:
   min_score: 45
   top: 3
+  # One job per company (0: no limit): a company already applied to gets no
+  # other; among its pending jobs the one with Go in the title stays, else
+  # the best score, and the others are skipped for good.
+  per_company: 1
 
 # jobpilot report: the day's Markdown report in out/report-YYYY-MM-DD.md.
 report:

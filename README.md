@@ -284,9 +284,14 @@ expectation.
 them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.
 
 **`jobpilot run`** fetches every source (or `--source linkedin`), rescores, takes the `top` best jobs scoring at least
-`min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, one per company and
-title, tailors each and applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
+`min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, tailors each and
+applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
 forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
+Applying to many jobs of one company looks bad, so `run` applies to `per_company` jobs of a company (1 by default, 0
+for no limit): a company already applied to gets no other, and among its pending jobs the one with Go in the title
+stays, else the best score; the others are skipped with the note `not a fit: one job per company: kept #<id>`.
+Company names compare lowercased, letters and digits only, `&` read as "and" and the legal suffix dropped ("CI&T" is
+"Ciandt"); a job board posting for many employers (Jobgether, Jobbol) counts as one company.
 A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
 `jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.
 A posting that is gone is skipped the same way, with the note `not a fit: closed posting`: Greenhouse and Ashby
