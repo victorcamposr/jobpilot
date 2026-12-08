@@ -129,6 +129,9 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	if reservedRe.MatchString(j.Title) {
 		fail("reserved for people with disabilities")
 	}
+	if gigRe.MatchString(j.Title) {
+		fail("gig or AI-training task, not a developer job")
+	}
 	if m.answers != nil && j.Contract != "" && !m.answers.AcceptsContract(j.Contract) {
 		r.Notes = append(r.Notes, "contract "+j.Contract+" not in answers")
 	}

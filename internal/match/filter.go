@@ -116,6 +116,11 @@ func JobLevels(j source.Job) []Level {
 // Deficiência"). The applicant is not in that group, so these jobs fail.
 var reservedRe = regexp.MustCompile(`(?i)\bpcds?\b|pessoas? com defici|\bdeficientes?\b|people with disabilit|persons? with disabilit|personas? con discapacidad`)
 
+// gigRe finds a title that is a paid task or an AI-training gig ("Coding
+// Expert, AI Trainer", "Cybersecurity Expert | $25/hr Remote"), not a
+// developer job.
+var gigRe = regexp.MustCompile(`(?i)\bai trainer\b|\btrainer\b.*\b(ai|llm)\b|\$\s?\d+\s?/\s?(hr|hour)\b|\bper hour\b|\b(annotator|data label(l)?ing|rater)\b|^\S+ expert\b|\bexpert \|`)
+
 // levelOK accepts a job when one of its levels is in allowed. Internships
 // and staff, principal, lead and manager roles are always rejected, by title
 // or when every level tag says so.

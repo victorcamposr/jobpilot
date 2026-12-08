@@ -262,6 +262,8 @@ func TestEvaluateRejects(t *testing.T) {
 		{"region", func(j *source.Job) { j.Countries = []string{"United States"} }, "region: United States"},
 		{"level", func(j *source.Job) { j.Title = "Staff Go Developer" }, "level: staff"},
 		{"pcd", func(j *source.Job) { j.Title = "Go Developer (Afirmativa para Pessoas com Deficiência)" }, "reserved for people with disabilities"},
+		{"ai trainer", func(j *source.Job) { j.Title = "Coding Expert, AI Trainer" }, "gig or AI-training task, not a developer job"},
+		{"hourly gig", func(j *source.Job) { j.Title = "Cybersecurity Expert | $25/hr Remote" }, "gig or AI-training task, not a developer job"},
 		{"pcd short", func(j *source.Job) { j.Title = "Vaga exclusiva PcD - Go Developer" }, "reserved for people with disabilities"},
 	}
 	for _, tc := range cases {
