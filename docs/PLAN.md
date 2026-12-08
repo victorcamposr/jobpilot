@@ -186,3 +186,14 @@ type (CLT or PJ).
    <nonsense>" still returns results), so boolean queries cannot replace
    several plain ones; the generic queries (backend, software engineer)
    were dropped instead, since what they added did not fit the profile.
+11. Why applications died before the submit, and a faster run. Done: the
+   daily cap counts only attempts that worked on the form; Greenhouse
+   careers pages without an iframe go to the hosted form; a posting gone
+   from the Greenhouse or Ashby public API (checked before the browser
+   opens) or an inhire.app "link is not valid" page is skipped for good;
+   the inhire.app diversity tab; Easy Apply radios without a role; an
+   Ashby location search that falls back to the country. The run tailors
+   the next jobs while one is applied to (`run.tailor_workers`), pauses
+   between applications only on one account (LinkedIn, Gupy) or one
+   company's board, waits `render_timeout_s` for a form, and applies to
+   one job per company (`run.per_company`), the Go one first.
