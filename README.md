@@ -199,7 +199,8 @@ sign-in failed on its side ("Invalid credentials" from its OAuth callback), the 
 
 `apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply, and a few careers pages of
 their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on inhire.app; a careers page with `?gh_jid=` or
-`?ashby_jid=` is followed to the embedded board), uploads `out/<id>/resume.pdf` or
+`?ashby_jid=` is followed to the embedded board; a `?gh_jid=` page that draws its own form or has no iframe falls back
+to the form Greenhouse hosts for that job), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
 `profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
 answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is

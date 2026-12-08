@@ -75,14 +75,73 @@ func (g Greenhouse) Apply(ctx context.Context, page *rod.Page, in Input) (Result
 	c := common{name: g.Name(), spec: greenhouseSpec, ready: "#application-form, form#application_form"}
 	target := in.Job.ApplyURL
 	if !strings.HasSuffix(host(target), "greenhouse.io") {
-		// A company careers page with ?gh_jid=: the form is in an iframe.
+		// A company careers page with ?gh_jid=: the form is in an iframe,
+		// or the site draws its own form. Without the iframe, the form
+		// hosted by Greenhouse for the same job takes the application.
 		src, err := embedSource(ctx, page, target, "#grnhse_iframe, iframe[src*='greenhouse.io']")
 		if err != nil {
-			return Result{Adapter: g.Name(), URL: target, Status: StatusFailed}, err
+			hosted, ok := greenhouseHostedForm(target, greenhouseBoardOnPage(page))
+			if !ok {
+				return Result{Adapter: g.Name(), URL: target, Status: StatusFailed}, err
+			}
+			src = hosted
 		}
 		target = src
 	}
 	return c.run(ctx, page, in, target)
+}
+
+// greenhouseHostedForm returns the form Greenhouse hosts for the job of a
+// careers page with ?gh_jid=. Without the board name, boards.greenhouse.io
+// redirects the bare token to the right board.
+func greenhouseHostedForm(careersURL, board string) (string, bool) {
+	u, err := url.Parse(careersURL)
+	if err != nil {
+		return "", false
+	}
+	jid := u.Query().Get("gh_jid")
+	if !ghJID.MatchString(jid) {
+		return "", false
+	}
+	q := url.Values{"token": {jid}}
+	if ghBoard.MatchString(board) {
+		q.Set("for", board)
+		return "https://job-boards.greenhouse.io/embed/job_app?" + q.Encode(), true
+	}
+	return "https://boards.greenhouse.io/embed/job_app?" + q.Encode(), true
+}
+
+var (
+	ghJID   = regexp.MustCompile(`^[0-9]{4,15}$`)
+	ghBoard = regexp.MustCompile(`^[A-Za-z0-9_-]{2,60}$`)
+	// ghFor and ghBoardPath find the board name in a Greenhouse link on a
+	// careers page: .../embed/job_board/js?for=acme or
+	// job-boards.greenhouse.io/acme/jobs/1.
+	ghFor       = regexp.MustCompile(`greenhouse\.io/.*[?&]for=([A-Za-z0-9_-]{2,60})`)
+	ghBoardPath = regexp.MustCompile(`greenhouse\.io/([A-Za-z0-9_-]{2,60})/jobs/`)
+)
+
+// greenhouseBoardIn returns the board name the Greenhouse links of a careers
+// page (separated by spaces) reference, or "".
+func greenhouseBoardIn(links string) string {
+	for _, l := range strings.Fields(links) {
+		if m := ghFor.FindStringSubmatch(l); m != nil {
+			return m[1]
+		}
+		if m := ghBoardPath.FindStringSubmatch(l); m != nil && m[1] != "embed" {
+			return m[1]
+		}
+	}
+	return ""
+}
+
+func greenhouseBoardOnPage(page *rod.Page) string {
+	res, err := page.Timeout(5 * time.Second).Eval(`() => Array.from(document.querySelectorAll("script[src], iframe[src], a[href]"))
+		.map(e => e.src || e.href || "").filter(s => s.includes("greenhouse.io")).join(" ")`)
+	if err != nil {
+		return ""
+	}
+	return greenhouseBoardIn(res.Value.Str())
 }
 
 // Lever fills jobs.lever.co/<company>/<id>/apply.

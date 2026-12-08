@@ -290,3 +290,26 @@ func TestAdapterMatch(t *testing.T) {
 		t.Errorf("withSuffix twice = %s", got)
 	}
 }
+
+func TestGreenhouseHostedForm(t *testing.T) {
+	for _, c := range []struct{ page, links, want string }{
+		{"https://careers.example.com/jobs?gh_jid=8325794", "",
+			"https://boards.greenhouse.io/embed/job_app?token=8325794"},
+		{"https://www.example.com/careers/positions/8368072?gh_jid=8368072&gh_src=abc",
+			"https://boards.greenhouse.io/embed/job_board/js?for=acme&v=2 https://example.com/",
+			"https://job-boards.greenhouse.io/embed/job_app?for=acme&token=8368072"},
+		{"https://www.example.com/careers/jobs/e_board/4732902006?gh_jid=4732902006",
+			"https://cdn.example.com/x.js https://job-boards.greenhouse.io/acme-co/jobs/4732902006",
+			"https://job-boards.greenhouse.io/embed/job_app?for=acme-co&token=4732902006"},
+	} {
+		got, ok := greenhouseHostedForm(c.page, greenhouseBoardIn(c.links))
+		if !ok || got != c.want {
+			t.Errorf("%s: %q %v, want %q", c.page, got, ok, c.want)
+		}
+	}
+	for _, bad := range []string{"https://example.com/jobs", "https://example.com/jobs?gh_jid=abc", "::"} {
+		if got, ok := greenhouseHostedForm(bad, ""); ok {
+			t.Errorf("%s: %q, want none", bad, got)
+		}
+	}
+}
