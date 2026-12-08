@@ -48,6 +48,10 @@ type Site struct {
 	// the dry run stops and before the submit: a site whose submit opens a
 	// second step (inhire.app's questions) walks it and reports handled.
 	Questionnaire func(ctx context.Context, page *rod.Page, c common, in Input, res Result) (Result, bool, error)
+	// BeforeStep answers, before the fields of each step, the controls the
+	// form engine does not see as questions (inhire.app's checkbox groups
+	// and the list pickers of a later tab).
+	BeforeStep func(ctx context.Context, fl *filler, s Site) error
 }
 
 // Dropdown is a list picker built from divs (react-dropdown-select): a box
@@ -84,8 +88,8 @@ var Sites = []Site{
 		Spec: FormSpec{
 			Root: "form:has(#email)",
 			// The list pickers hold hidden inputs of their own; Dropdowns
-			// fill them.
-			Ignore:   []string{"[aria-hidden='true']", "[data-jp-done]", "[aria-label='Dropdown select']"},
+			// fill them. BeforeStep answers the checkbox groups.
+			Ignore:   []string{"[aria-hidden='true']", "[data-jp-done]", "[aria-label='Dropdown select']", "[data-component-name='FieldCheckboxGroup']"},
 			Box:      "form div[display='flex'], form > div",
 			BoxLabel: "label, span",
 			Submit:   "form:has(#email) button[type='submit']",
@@ -100,6 +104,7 @@ var Sites = []Site{
 			{Box: "#districtBr", Ask: "Cidade"},
 		},
 		Questionnaire: inhireQuestionnaire,
+		BeforeStep:    inhireStep,
 		// A posting taken off the careers page opens the 404 page even
 		// when the public API still lists it as published.
 		Closed: regexp.MustCompile(`(?i)link que voc[eê] acessou n[aã]o [eé] v[aá]lido|vaga (foi )?(encerrada|expirada|finalizada)`),
@@ -256,6 +261,11 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 	}
 
 	for step := 0; ; step++ {
+		if s.BeforeStep != nil {
+			if err := s.BeforeStep(ctx, newFiller(page, in, &res), s); err != nil {
+				return res, fmt.Errorf("step %d: %w", step+1, err)
+			}
+		}
 		st := spec
 		st.AllowEmpty = step > 0
 		if err := FillForm(ctx, page, st, in, &res); err != nil {
@@ -372,8 +382,8 @@ func (fl *filler) dropdown(ctx context.Context, d Dropdown) error {
 	if r, err := fl.page.Timeout(3*time.Second).Eval(`(id) => {
 		const l = document.querySelector('label[for="' + CSS.escape(id) + '"]');
 		return l ? l.innerText.replace(/\s+/g, ' ').trim() : '';
-	}`, strings.TrimPrefix(d.Box, "#")); err == nil && r.Value.Str() != "" {
-		label = r.Value.Str()
+	}`, boxID(d.Box)); err == nil && r.Value.Str() != "" {
+		label = strings.TrimSpace(strings.TrimSuffix(r.Value.Str(), "*"))
 	}
 	ask := d.Ask
 	if ask == "" {
@@ -383,12 +393,12 @@ func (fl *filler) dropdown(ctx context.Context, d Dropdown) error {
 	if err != nil {
 		return err
 	}
-	if !ok || a.Value == "" {
-		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: label, Kind: answer.KindSelect, Required: true})
-		return nil
-	}
+	// No answer from the question alone: the options may hold one (the
+	// "prefer not to say" of a demographic question).
+	byOptions := !ok || a.Value == ""
+	var opts []string
 	unanswered := func(note string) error {
-		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: label, Kind: answer.KindSelect, Required: true, Note: note})
+		fl.out.Unanswered = append(fl.out.Unanswered, Question{Label: label, Kind: answer.KindSelect, Required: true, Options: opts, Note: note})
 		fl.closeMenus()
 		return nil
 	}
@@ -403,27 +413,49 @@ func (fl *filler) dropdown(ctx context.Context, d Dropdown) error {
 	if err := opener.CancelTimeout().Timeout(5*time.Second).Click(proto.InputMouseButtonLeft, 1); err != nil {
 		return unanswered("open the list: " + err.Error())
 	}
-	search, err := fl.page.Timeout(5 * time.Second).Element(d.Box + ` input[type="text"]`)
-	if err != nil {
-		return unanswered("no search box in the list")
+	readOptions := func() error {
+		opts = nil
+		for try := 0; try < 10 && len(opts) == 0; try++ {
+			if err := guard.Sleep(ctx, 500*time.Millisecond); err != nil {
+				return err
+			}
+			if r, err := fl.page.Timeout(3*time.Second).Eval(dropdownOptionsJS, d.Box); err == nil {
+				_ = json.Unmarshal([]byte(r.Value.JSON("", "")), &opts)
+			}
+		}
+		return nil
 	}
-	query := strings.TrimSpace(strings.Split(a.Value, ",")[0])
-	_ = search.Focus()
-	for _, r := range query {
-		if err := fl.page.InsertText(string(r)); err != nil {
+	if byOptions {
+		if err := readOptions(); err != nil {
 			return err
 		}
-		if err := fl.pacer.Keystroke(ctx); err != nil {
+		if len(opts) == 0 {
+			return unanswered("")
+		}
+		a, ok, err = fl.res.Resolve(ctx, answer.Field{Label: ask, Kind: answer.KindSelect, Required: true, Options: opts})
+		if err != nil {
 			return err
+		}
+		if !ok || a.Value == "" {
+			return unanswered("")
 		}
 	}
-	var opts []string
-	for try := 0; try < 10 && len(opts) == 0; try++ {
-		if err := guard.Sleep(ctx, 500*time.Millisecond); err != nil {
-			return err
+	// A short list (Sim / Não) has no search box: its options are there.
+	if search, err := fl.page.Timeout(3 * time.Second).Element(d.Box + ` input[type="text"]`); err == nil && !byOptions {
+		query := strings.TrimSpace(strings.Split(a.Value, ",")[0])
+		_ = search.Focus()
+		for _, r := range query {
+			if err := fl.page.InsertText(string(r)); err != nil {
+				return err
+			}
+			if err := fl.pacer.Keystroke(ctx); err != nil {
+				return err
+			}
 		}
-		if r, err := fl.page.Timeout(3*time.Second).Eval(dropdownOptionsJS, d.Box); err == nil {
-			_ = json.Unmarshal([]byte(r.Value.JSON("", "")), &opts)
+	}
+	if !byOptions {
+		if err := readOptions(); err != nil {
+			return err
 		}
 	}
 	i := pickSuggestion(a.Value, dropdownTexts(opts))

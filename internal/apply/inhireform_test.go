@@ -1,6 +1,8 @@
 package apply
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/victorcamposr/jobpilot/internal/apply/answer"
@@ -32,5 +34,49 @@ func TestInhireBlockField(t *testing.T) {
 		if f.Label != c.label || f.Required != c.required || (!c.err && f.Kind != c.kind) {
 			t.Errorf("%q: got %q %v %q, want %q %v %q", c.b.Label, f.Label, f.Required, f.Kind, c.label, c.required, c.kind)
 		}
+	}
+}
+
+func TestInhireStep(t *testing.T) {
+	b, base := startBrowser(t)
+	p, a := examples(t)
+	page := open(t, b, base+"/inhire-diversity.html")
+	var res Result
+	fl := newFiller(page, Input{Profile: p, Answers: a, DryRun: true}, &res)
+	site := Sites[1]
+	if site.Name != "inhire" {
+		t.Fatalf("Sites[1] = %s", site.Name)
+	}
+	if err := inhireStep(context.Background(), fl, site); err != nil {
+		t.Fatal(err)
+	}
+	got := res.FilledMap()
+	if got["Você pertence a um dos grupos abaixo?"] != "Prefiro não responder" {
+		t.Errorf("group: %+v", res.Filled)
+	}
+	if got["Qual é a sua identidade de gênero?"] != "Prefiro não responder" {
+		t.Errorf("gender picker: %+v / %+v", res.Filled, res.Unanswered)
+	}
+	r, err := page.Eval(`() => [document.getElementById('g3').checked, document.getElementById('g1').checked, document.getElementById('h1').checked,
+		document.querySelector('[name="questionsDiversity.gender"]').value]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := r.Value.Arr(); !v[0].Bool() || v[1].Bool() || v[2].Bool() || v[3].Str() != "Prefiro não responder" {
+		t.Errorf("page state %v", r.Value)
+	}
+	// The example answers say nothing about PcD: the question stays open,
+	// with its options for answers.yaml.
+	var pcd *Question
+	for i, q := range res.Unanswered {
+		if strings.HasPrefix(q.Label, "Deseja se candidatar") {
+			pcd = &res.Unanswered[i]
+		}
+	}
+	if pcd == nil || len(pcd.Options) != 2 || len(res.Unanswered) != 1 {
+		t.Errorf("unanswered: %+v", res.Unanswered)
+	}
+	if boxID("#country") != "country" || boxID(`[id="a.b"]`) != "a.b" || boxID(".x") != "" {
+		t.Error("boxID")
 	}
 }

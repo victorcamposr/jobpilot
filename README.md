@@ -265,7 +265,9 @@ a single number, a longer custom answer is skipped for the next one that fits. W
 question, the first whose answer fits the field (one of its options, its length) wins.
 
 List pickers built from divs (inhire.app's country and city) are opened, searched and picked in order, since the
-city list appears only once the country is chosen. A phone input that keeps the country code (`+55`) gets the number
+city list appears only once the country is chosen. inhire.app's "2. Diversidade" tab gets the same treatment on each
+step: its checkbox group ("Você pertence a um dos grupos abaixo?") and its list pickers (PcD, gender, race) are answered
+from `answers.yaml` (`pcd`) or with the "Prefiro não responder" option, never with a guess. A phone input that keeps the country code (`+55`) gets the number
 without it, and a field that formats what you type (a phone mask, a money mask showing `R$ 9.000,00`) counts as filled
 when it holds the same digits. A form whose submit button stays disabled after filling is `needs_input`.
 

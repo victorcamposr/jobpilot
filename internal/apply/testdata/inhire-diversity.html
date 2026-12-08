@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>inhire diversity tab</title></head>
+<body>
+<!-- The shape of inhire.app's "2. Diversidade" tab: a checkbox group whose
+     boxes are labelled by their group only, and a list picker without a
+     search box. -->
+<form>
+  <input id="email" value="ana@example.com">
+  <div data-component-name="FieldCheckboxGroup">
+    <label data-component-name="Label">Você pertence a um dos grupos abaixo?<span>*</span></label>
+    <div>
+      <input name="questionsDiversity.diversityGroup" type="hidden" value="">
+      <div data-component-name="Group">
+        <label data-component-name="Checkbox" for="g1"><input id="g1" type="checkbox"><span><span data-component-name="Text">Mulher</span><span>Identifica-se com o gênero feminino.</span></span></label>
+        <label data-component-name="Checkbox" for="g2"><input id="g2" type="checkbox"><span><span data-component-name="Text">Não pertenço a nenhum dos grupos</span></span></label>
+        <label data-component-name="Checkbox" for="g3"><input id="g3" type="checkbox"><span><span data-component-name="Text">Prefiro não responder</span></span></label>
+      </div>
+    </div>
+  </div>
+  <div data-component-name="FieldCheckboxGroup" style="display:none">
+    <label data-component-name="Label">Grupo escondido<span>*</span></label>
+    <label data-component-name="Checkbox" for="h1"><input id="h1" type="checkbox"><span data-component-name="Text">Prefiro não responder</span></label>
+  </div>
+  <div>
+    <label for="questionsDiversity.peopleWithDisability">Deseja se candidatar para a vaga como pessoa com deficiência?<span>*</span></label>
+    <div data-component-name="Dropdown" id="questionsDiversity.peopleWithDisability">
+      <div aria-label="Dropdown select" tabindex="0" onclick="open1()">Selecione uma das opções
+        <input name="questionsDiversity.peopleWithDisability" tabindex="-1" value="" style="opacity:0;width:0;position:absolute">
+      </div>
+      <div id="list1"></div>
+    </div>
+  </div>
+  <div>
+    <label for="questionsDiversity.gender">Qual é a sua identidade de gênero?<span>*</span></label>
+    <div data-component-name="Dropdown" id="questionsDiversity.gender">
+      <div aria-label="Dropdown select" tabindex="0" onclick="open2()">Selecione
+        <input name="questionsDiversity.gender" tabindex="-1" value="" style="opacity:0;width:0;position:absolute">
+      </div>
+      <div id="list2"></div>
+    </div>
+  </div>
+</form>
+<script>
+function list(id, box, opts) {
+  const l = document.getElementById(id);
+  l.innerHTML = '';
+  for (const o of opts) {
+    const d = document.createElement('div');
+    d.setAttribute('role', 'option');
+    d.textContent = o;
+    d.onclick = () => { document.querySelector('[name="' + box + '"]').value = o; l.innerHTML = ''; };
+    l.appendChild(d);
+  }
+}
+function open1() { list('list1', 'questionsDiversity.peopleWithDisability', ['Sim', 'Não']); }
+function open2() { list('list2', 'questionsDiversity.gender', ['Mulher cisgênero', 'Homem cisgênero', 'Prefiro não responder']); }
+</script>
+</body>
+</html>
