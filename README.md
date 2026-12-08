@@ -269,7 +269,9 @@ city list appears only once the country is chosen. inhire.app's "2. Diversidade"
 step: its checkbox group ("Você pertence a um dos grupos abaixo?") and its list pickers (PcD, gender, race) are answered
 from `answers.yaml` (`pcd`) or with the "Prefiro não responder" option, never with a guess. A phone input that keeps the country code (`+55`) gets the number
 without it, and a field that formats what you type (a phone mask, a money mask showing `R$ 9.000,00`) counts as filled
-when it holds the same digits. A form whose submit button stays disabled after filling is `needs_input`.
+when it holds the same digits. A form whose submit button stays disabled after filling is `needs_input`. A location search box that finds nothing for
+the city (Ashby's Location lists countries) is given the city with the country, then the country alone, and takes only
+a result that is that place.
 
 Some inhire.app jobs add a questionnaire: "Continuar inscrição" then only keeps the form and opens the questions in an
 iframe (one per screen, after "Iniciar"), and the application is sent with the answers when the last one is confirmed.

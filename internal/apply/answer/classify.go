@@ -67,6 +67,12 @@ func IsMotivation(label string) bool {
 	return motivationQ.MatchString(Fold(label))
 }
 
+// IsLocation reports whether a question asks where the candidate lives.
+func IsLocation(label string) bool {
+	q := questionText(Fold(label))
+	return locationQ.MatchString(q) && !countryQ.MatchString(q)
+}
+
 // pickAccept returns the option that accepts (yes, I agree), or -1.
 func pickAccept(options []string) int {
 	for i, o := range options {

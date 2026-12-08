@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"testing"
 	"time"
+
+	"github.com/victorcamposr/jobpilot/internal/apply/answer"
 )
 
 func TestJobbolTarget(t *testing.T) {
@@ -121,5 +123,37 @@ func TestConfirmed(t *testing.T) {
 		if got := confirmed(text); got != want {
 			t.Errorf("confirmed(%q) = %v", text, got)
 		}
+	}
+}
+
+func TestLocationQueries(t *testing.T) {
+	qs := locationQueries("São Paulo", "Brazil")
+	if len(qs) != 3 || qs[1].text != "São Paulo, Brazil" || qs[2].text != "Brazil" {
+		t.Fatalf("queries: %+v", qs)
+	}
+	islands := []string{"Isle of Man", "Christmas Island", "Saint Pierre and Miquelon", "Sao Tome and Principe"}
+	for i, q := range qs {
+		if got := q.pick(islands); got >= 0 {
+			t.Errorf("query %d picked %q", i, islands[got])
+		}
+	}
+	if got := qs[0].pick([]string{"São Paulo, State of São Paulo, Brazil"}); got != 0 {
+		t.Errorf("city: %d", got)
+	}
+	if got := qs[1].pick([]string{"Brazil", "Sao Paulo, Brazil"}); got != 1 {
+		t.Errorf("city with country: %d", got)
+	}
+	// The country alone takes only the country itself.
+	if got := qs[2].pick([]string{"Brazilian Antarctica", "Brazil"}); got != 1 {
+		t.Errorf("country: %d", got)
+	}
+	if qs := locationQueries("Brazil", "Brazil"); len(qs) != 1 {
+		t.Errorf("country answer: %d queries", len(qs))
+	}
+	if qs := locationQueries("Remote", ""); len(qs) != 1 {
+		t.Errorf("no country: %d queries", len(qs))
+	}
+	if !answer.IsLocation("Location*") || !answer.IsLocation("Where are you currently based?") || answer.IsLocation("Country") {
+		t.Error("IsLocation")
 	}
 }

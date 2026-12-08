@@ -649,24 +649,36 @@ func (fl *filler) combobox(ctx context.Context, f formField) error {
 	}
 	if len(opts) == 0 {
 		// Search box: type the answer and pick the first result that fits.
-		for _, r := range a.Value {
-			if err := fl.page.InsertText(string(r)); err != nil {
-				return err
+		// A place search that knows only countries (Ashby's Location) finds
+		// nothing for the city: the city with its country, then the country
+		// alone, are tried next.
+		var tried []string
+		for qi, q := range fl.searchQueries(ctx, f, a.Value) {
+			if qi > 0 {
+				if err := fl.clearText(el); err != nil {
+					return err
+				}
 			}
-			if err := fl.pacer.Keystroke(ctx); err != nil {
-				return err
+			for _, r := range q.text {
+				if err := fl.page.InsertText(string(r)); err != nil {
+					return err
+				}
+				if err := fl.pacer.Keystroke(ctx); err != nil {
+					return err
+				}
 			}
+			opts = fl.listOptions(4 * time.Second)
+			if i := q.pick(opts); i >= 0 {
+				a.Value = opts[i]
+				tried = nil
+				break
+			}
+			tried = append(tried, fmt.Sprintf("%q (%d options)", q.text, len(opts)))
 		}
-		opts = fl.listOptions(4 * time.Second)
-		i := answer.PickOption(a.Value, opts)
-		if i < 0 && len(opts) > 0 && strings.Contains(answer.Fold(opts[0]), answer.Fold(a.Value)) {
-			i = 0
-		}
-		if i < 0 {
+		if len(tried) > 0 {
 			_ = fl.page.Keyboard.Type(input.Escape)
-			return fmt.Errorf("no search result for %q (got %d options)", a.Value, len(opts))
+			return fmt.Errorf("no search result for %s", strings.Join(tried, ", "))
 		}
-		a.Value = opts[i]
 	}
 	if err := fl.clickListOption(a.Value); err != nil {
 		return err
@@ -751,4 +763,60 @@ func (fl *filler) clickListOptionIn(sel, text string) error {
 		return err
 	}
 	return nil
+}
+
+// searchQuery is one text typed into a search box and the rule that picks
+// a result for it.
+type searchQuery struct {
+	text string
+	pick func(opts []string) int
+}
+
+// searchQueries is what a search combobox is given for an answer: the
+// answer itself, and for a location the city with its country, then the
+// country alone (taken only when a result is that country).
+func (fl *filler) searchQueries(ctx context.Context, f formField, value string) []searchQuery {
+	country := ""
+	if answer.IsLocation(f.Label) {
+		if c, ok, err := fl.res.Resolve(ctx, answer.Field{Label: "Country", Kind: answer.KindText}); err == nil && ok {
+			country = c.Value
+		}
+	}
+	return locationQueries(value, country)
+}
+
+func locationQueries(value, country string) []searchQuery {
+	qs := []searchQuery{{text: value, pick: func(opts []string) int {
+		i := answer.PickOption(value, opts)
+		if i < 0 && len(opts) > 0 && strings.Contains(answer.Fold(opts[0]), answer.Fold(value)) {
+			i = 0
+		}
+		return i
+	}}}
+	if country == "" || answer.Fold(value) == answer.Fold(country) {
+		return qs
+	}
+	city := strings.TrimSpace(strings.Split(value, ",")[0])
+	withCountry := city + ", " + country
+	qs = append(qs, searchQuery{text: withCountry, pick: func(opts []string) int {
+		return pickSuggestion(withCountry, opts)
+	}}, searchQuery{text: country, pick: func(opts []string) int {
+		for i, o := range opts {
+			if answer.Fold(o) == answer.Fold(country) {
+				return i
+			}
+		}
+		return -1
+	}})
+	return qs
+}
+
+// clearText empties a text control the way a person does: select all,
+// delete.
+func (fl *filler) clearText(el *rod.Element) error {
+	_ = el.Focus()
+	if _, err := el.Eval(`function() { if (this.select) this.select(); }`); err != nil {
+		return err
+	}
+	return fl.page.Keyboard.Type(input.Backspace)
 }
