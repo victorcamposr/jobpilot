@@ -487,6 +487,9 @@ type Score struct {
 	ScoredAt time.Time
 }
 
+// NotAFitPrefix starts the note of a job skipped by hand (jobpilot skip).
+const NotAFitPrefix = "not a fit: "
+
 // SaveScore stores the score of a job and keeps its application status in
 // line: a job that passes the filter is "new", one that does not is
 // "skipped". Any other status was set by a later step and is left alone.
@@ -513,7 +516,8 @@ func (s *Store) SaveScore(ctx context.Context, sc Score) error {
 		want = StatusNew
 	}
 	var cur string
-	err = tx.QueryRowContext(ctx, `SELECT status FROM applications WHERE job_id = ?`, sc.JobID).Scan(&cur)
+	var note sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT status, note FROM applications WHERE job_id = ?`, sc.JobID).Scan(&cur, &note)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if _, err := tx.ExecContext(ctx, `INSERT INTO applications (job_id, status, updated_at) VALUES (?,?,?)`, sc.JobID, want, now); err != nil {
@@ -521,6 +525,8 @@ func (s *Store) SaveScore(ctx context.Context, sc Score) error {
 		}
 	case err != nil:
 		return err
+	case Status(cur) == StatusSkipped && strings.HasPrefix(note.String, NotAFitPrefix):
+		// Skipped by hand (jobpilot skip): a new score never brings it back.
 	case (Status(cur) == StatusNew || Status(cur) == StatusSkipped) && Status(cur) != want:
 		if _, err := tx.ExecContext(ctx, `UPDATE applications SET status = ?, updated_at = ? WHERE job_id = ?`, want, now, sc.JobID); err != nil {
 			return err

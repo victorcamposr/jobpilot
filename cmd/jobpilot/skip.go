@@ -41,7 +41,7 @@ func cmdSkip(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := e.store.SetStatus(ctx, id, store.StatusSkipped, "not a fit: "+strings.TrimSpace(*reason)); err != nil {
+	if err := e.store.SetStatus(ctx, id, store.StatusSkipped, store.NotAFitPrefix+strings.TrimSpace(*reason)); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "job %d (%s: %s) skipped: %s\n", id, job.Company, job.Title, strings.TrimSpace(*reason))

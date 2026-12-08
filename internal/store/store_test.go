@@ -175,6 +175,12 @@ func TestScoresAndStatus(t *testing.T) {
 	if rows, _ := s.List(ctx, ListFilter{Status: StatusNew}); len(rows) != 1 || rows[0].ID != other {
 		t.Fatalf("skipped -> new: %+v", rows)
 	}
+	// A job skipped by hand stays skipped whatever the new score says.
+	must(s.SetStatus(ctx, other, StatusSkipped, NotAFitPrefix+"wrong stack"))
+	must(s.SaveScore(ctx, Score{JobID: other, Passed: true, Score: 10}))
+	if rows, _ := s.List(ctx, ListFilter{All: true, Status: StatusSkipped}); len(rows) != 1 || rows[0].ID != other {
+		t.Fatalf("hand skip lost on rescore: %+v", rows)
+	}
 
 	sc, err := s.GetScore(ctx, other)
 	if err != nil || !sc.Passed || sc.Score != 10 {
