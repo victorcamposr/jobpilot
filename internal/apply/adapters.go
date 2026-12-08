@@ -275,7 +275,8 @@ func (c common) run(ctx context.Context, page *rod.Page, in Input, target string
 	if err := navigate(ctx, page, target); err != nil {
 		return res, err
 	}
-	if _, err := page.Context(ctx).Timeout(25 * time.Second).Element(c.ready); err != nil {
+	rendering := time.Now()
+	if _, err := page.Context(ctx).Timeout(in.renderTimeout()).Element(c.ready); err != nil {
 		if ch, _ := checkChallenge(page, true); ch != nil {
 			return c.challenged(page, in, res, ch)
 		}
@@ -283,6 +284,7 @@ func (c common) run(ctx context.Context, page *rod.Page, in Input, target string
 		res.Screenshot = in.Screenshot
 		return res, formMissing(ctx, page, target, c.closed, err)
 	}
+	res.RenderS = time.Since(rendering).Round(100 * time.Millisecond).Seconds()
 	_ = page.Timeout(10*time.Second).WaitDOMStable(time.Second, 0)
 	if ch, err := checkChallenge(page, true); err == nil && ch != nil {
 		return c.challenged(page, in, res, ch)

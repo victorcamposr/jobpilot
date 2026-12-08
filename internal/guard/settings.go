@@ -40,6 +40,9 @@ type Settings struct {
 	Live       map[string]bool `yaml:"live"`
 	Pacing     Pacing          `yaml:"pacing"`
 	PauseHours int             `yaml:"pause_hours"`
+	// RenderTimeoutS is how long an apply page may take to show its form
+	// once loaded before the attempt is given up.
+	RenderTimeoutS int `yaml:"render_timeout_s"`
 	// ResumeDefaultPDF and ResumeDefaultDOCX are used when the job has no
 	// tailored resume in out/<job-id>/.
 	ResumeDefaultPDF  string `yaml:"resume_default_pdf"`
@@ -49,7 +52,7 @@ type Settings struct {
 // settingsKeys are the top-level keys of settings.yaml that belong to the
 // apply engine.
 var settingsKeys = map[string]bool{"daily_caps": true, "live": true, "pacing": true, "pause_hours": true,
-	"resume_default_pdf": true, "resume_default_docx": true}
+	"render_timeout_s": true, "resume_default_pdf": true, "resume_default_docx": true}
 
 // DefaultCap applies to platforms without their own cap.
 const DefaultCap = 20
@@ -65,9 +68,16 @@ func Defaults() Settings {
 			BetweenFieldsMS:      Range{400, 1500},
 			BetweenApplicationsS: Range{45, 120},
 		},
-		PauseHours: 72,
+		PauseHours:     72,
+		RenderTimeoutS: DefaultRenderTimeoutS,
 	}
 }
+
+// DefaultRenderTimeoutS is render_timeout_s when settings.yaml has none.
+const DefaultRenderTimeoutS = 15
+
+// RenderTimeout is how long a loaded apply page may take to show its form.
+func (s Settings) RenderTimeout() time.Duration { return time.Duration(s.RenderTimeoutS) * time.Second }
 
 // Cap returns the daily cap of a platform.
 func (s Settings) Cap(platform string) int {
@@ -104,6 +114,9 @@ func (s Settings) Validate() error {
 	check("between_applications_s", s.Pacing.BetweenApplicationsS)
 	if s.PauseHours <= 0 {
 		errs = append(errs, errors.New("pause_hours must be positive"))
+	}
+	if s.RenderTimeoutS < 1 || s.RenderTimeoutS > 120 {
+		errs = append(errs, errors.New("render_timeout_s must be 1-120"))
 	}
 	return errors.Join(errs...)
 }

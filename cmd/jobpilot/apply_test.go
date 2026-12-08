@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/victorcamposr/jobpilot/internal/apply"
 	"github.com/victorcamposr/jobpilot/internal/guard"
+	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
 func TestApplyAndBrowserErrors(t *testing.T) {
@@ -78,5 +81,33 @@ func TestClassify(t *testing.T) {
 	blocked := guard.Snapshot{URL: "https://www.catho.com.br/area-candidato/", Title: "403 Forbidden", Text: "403 Forbidden"}
 	if got, _ := classify(sites[4], blocked); got != sessionChallenge {
 		t.Errorf("catho 403: %s, want %s", got, sessionChallenge)
+	}
+}
+
+func TestApplyClosedBeforeBrowser(t *testing.T) {
+	setup(t)
+	runOut(t, "rescore")
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbPath(os.Getenv("JOBPILOT_HOME")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const gone = "https://job-boards.greenhouse.io/acme/jobs/1234567"
+	err = st.SetApplyURL(ctx, 1, gone)
+	st.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := postingClosed
+	defer func() { postingClosed = old }()
+	postingClosed = func(_ context.Context, u string) (bool, bool) { return u == gone, true }
+
+	// The API answers before any browser starts.
+	err = run(ctx, []string{"apply", "1", "--dry-run", "--no-wait"}, &bytes.Buffer{})
+	if !errors.Is(err, apply.ErrClosed) {
+		t.Fatalf("apply: %v, want ErrClosed", err)
+	}
+	if out := runOut(t, "list", "--status", "skipped"); !strings.Contains(out, "Desenvolvedor Go Pleno") {
+		t.Fatalf("not skipped: %s", out)
 	}
 }

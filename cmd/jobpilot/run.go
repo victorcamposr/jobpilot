@@ -183,6 +183,9 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			if row.result == "" && errors.Is(err, apply.ErrClosed) {
+				row.result = "skipped: closed posting"
+			}
 			if row.result == "" {
 				row.result = "error: " + cut(err.Error(), 60)
 			}

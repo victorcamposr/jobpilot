@@ -69,6 +69,16 @@ type Input struct {
 	// with the browser); nil: the adapter does not sign in.
 	SignIn func(ctx context.Context, page *rod.Page) error
 	Now    func() time.Time
+	// RenderTimeout is how long the loaded page may take to show the form
+	// (0: 15 seconds).
+	RenderTimeout time.Duration
+}
+
+func (in Input) renderTimeout() time.Duration {
+	if in.RenderTimeout > 0 {
+		return in.RenderTimeout
+	}
+	return 15 * time.Second
 }
 
 // Filled is a field the engine answered.
@@ -99,6 +109,8 @@ type Result struct {
 	Screenshot   string               `json:"screenshot,omitempty"`
 	Challenge    *guard.Challenge     `json:"challenge,omitempty"`
 	Note         string               `json:"note,omitempty"`
+	// RenderS is how many seconds the loaded page took to show the form.
+	RenderS float64 `json:"render_s,omitempty"`
 }
 
 // FilledMap returns the filled fields as label -> value.

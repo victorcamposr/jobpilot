@@ -45,6 +45,10 @@ pacing:
 # activity" page or a login wall is paused this long.
 pause_hours: 72
 
+# Seconds a loaded apply page may take to show its form before the attempt
+# is given up (1-120). The run log prints how long each form took.
+render_timeout_s: 15
+
 # Resume used when out/<job-id>/ has no tailored one. Relative paths are
 # resolved against this file's folder.
 resume_default_pdf: resume.pdf

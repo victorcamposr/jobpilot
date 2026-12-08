@@ -50,6 +50,13 @@ func formMissing(ctx context.Context, page *rod.Page, target string, closedText 
 	return fmt.Errorf("form did not render on %s (closed posting?): %w", target, err)
 }
 
+// PostingClosed asks the board's public API, before any browser, whether
+// a Greenhouse or Ashby posting is gone. known is false for other URLs or
+// when the API did not answer.
+func PostingClosed(ctx context.Context, rawURL string) (closed, known bool) {
+	return postingClosed(ctx, rawURL)
+}
+
 // postingClosed asks the public job board API whether the posting behind a
 // Greenhouse or Ashby URL is gone. known is false when the URL is of
 // neither or the API did not answer.

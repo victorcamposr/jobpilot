@@ -112,6 +112,9 @@ type applier struct {
 	employer *source.EmployerFinder
 }
 
+// postingClosed is apply.PostingClosed (a variable for the tests).
+var postingClosed = apply.PostingClosed
+
 // errNoAdapter is returned for a job whose apply page no adapter handles.
 var errNoAdapter = errors.New("needs_adapter")
 
@@ -318,6 +321,11 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	if err := ap.guard.Allow(ctx, platform); err != nil {
 		return nil, err
 	}
+	if closed, _ := postingClosed(ctx, job.ApplyURL); closed {
+		// Gone from the board's API: no browser, no wait, never again.
+		_ = e.store.SetStatus(context.WithoutCancel(ctx), id, store.StatusSkipped, store.NotAFitPrefix+"closed posting")
+		return nil, fmt.Errorf("job %d: %w: the board's public API no longer lists %s", id, apply.ErrClosed, job.ApplyURL)
+	}
 	if !ap.o.NoWait {
 		if last, err := e.store.LastApplyRun(ctx); err == nil && !last.IsZero() {
 			if wait := ap.pacer.ApplicationDelay() - time.Since(last); wait > 0 {
@@ -338,6 +346,7 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 			Location: job.Location, Description: job.Description, Salary: job.Salary, Contract: job.Contract}},
 		Profile: ap.p, Answers: ap.a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover, ResumeDefault: ap.settings.ResumeDefaultPDF,
 		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: ap.pacer,
+		RenderTimeout: ap.settings.RenderTimeout(),
 	}
 	if ap.llm != nil {
 		in.Fallback = ap.llm
@@ -403,6 +412,9 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 
 func printResult(out io.Writer, r apply.Result) {
 	fmt.Fprintf(out, "\nstatus: %s\nform:   %s\n", r.Status, r.URL)
+	if r.RenderS > 0 {
+		fmt.Fprintf(out, "form shown %.1fs after the page loaded\n", r.RenderS)
+	}
 	if r.Challenge != nil {
 		fmt.Fprintf(out, "challenge: %s (%s)\n", r.Challenge.Kind, r.Challenge.Reason)
 	}

@@ -59,8 +59,16 @@ func TestLoadSettings(t *testing.T) {
 		t.Fatal("min > max accepted")
 	}
 	os.WriteFile(p, []byte(""), 0o600)
-	if _, err := LoadSettings(p); err != nil {
-		t.Fatalf("empty file: %v", err)
+	if s, err := LoadSettings(p); err != nil || s.RenderTimeout() != 15*time.Second {
+		t.Fatalf("empty file: %v, render timeout %s", err, s.RenderTimeout())
+	}
+	os.WriteFile(p, []byte("render_timeout_s: 8\n"), 0o600)
+	if s, err := LoadSettings(p); err != nil || s.RenderTimeout() != 8*time.Second {
+		t.Fatalf("render_timeout_s: %v, %s", err, s.RenderTimeout())
+	}
+	os.WriteFile(p, []byte("render_timeout_s: 0\n"), 0o600)
+	if _, err := LoadSettings(p); err == nil {
+		t.Fatal("render_timeout_s 0 accepted")
 	}
 }
 
