@@ -391,6 +391,10 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	case apply.StatusAlreadyApplied:
 		_ = e.store.SetStatus(ctx, id, store.StatusApplied, platform+": applied before")
 	}
+	if errors.Is(applyErr, apply.ErrClosed) {
+		// The board says the posting is gone: never try it again.
+		_ = e.store.SetStatus(context.WithoutCancel(ctx), id, store.StatusSkipped, store.NotAFitPrefix+"closed posting")
+	}
 	if applyErr != nil && !errors.Is(applyErr, apply.ErrChallenge) {
 		return &res, applyErr
 	}

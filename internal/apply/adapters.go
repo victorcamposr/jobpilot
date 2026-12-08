@@ -25,6 +25,8 @@ type common struct {
 	ready string
 	// blocked reports a page, after submit, that needs the owner.
 	blocked func(text string) (string, bool)
+	// closed matches the text of a page that says the posting is gone.
+	closed *regexp.Regexp
 }
 
 var (
@@ -279,7 +281,7 @@ func (c common) run(ctx context.Context, page *rod.Page, in Input, target string
 		}
 		_ = saveScreenshot(page, in.Screenshot)
 		res.Screenshot = in.Screenshot
-		return res, fmt.Errorf("form did not render on %s (closed posting?): %w", target, err)
+		return res, formMissing(ctx, page, target, c.closed, err)
 	}
 	_ = page.Timeout(10*time.Second).WaitDOMStable(time.Second, 0)
 	if ch, err := checkChallenge(page, true); err == nil && ch != nil {

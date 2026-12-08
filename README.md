@@ -285,6 +285,9 @@ title, tailors each and applies, and prints a table with the job, score, channel
 forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
 A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
 `jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.
+A posting that is gone is skipped the same way, with the note `not a fit: closed posting`: Greenhouse and Ashby
+postings are checked on the board's public API (`boards-api.greenhouse.io`, Ashby's `posting-api/job-board`), an
+inhire.app page by its own "link is not valid" page.
 
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. The daily
 cap of a platform counts the live attempts that worked on its form: a submission, or a run that filled fields and

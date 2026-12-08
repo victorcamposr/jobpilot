@@ -37,6 +37,9 @@ type Site struct {
 	// Blocked reports a page state that needs the owner after submit
 	// (an account that already exists).
 	Blocked func(text string) (string, bool)
+	// Closed matches the text of a page that says the posting is gone
+	// (checked when the form does not render).
+	Closed *regexp.Regexp
 	// Dropdowns are list pickers that are not a <select>, filled in this
 	// order before the first step (a later one may appear only once the
 	// one before it is picked).
@@ -97,6 +100,9 @@ var Sites = []Site{
 			{Box: "#districtBr", Ask: "Cidade"},
 		},
 		Questionnaire: inhireQuestionnaire,
+		// A posting taken off the careers page opens the 404 page even
+		// when the public API still lists it as published.
+		Closed: regexp.MustCompile(`(?i)link que voc[eê] acessou n[aã]o [eé] v[aá]lido|vaga (foi )?(encerrada|expirada|finalizada)`),
 	},
 	{
 		Name:  "jobbol",
@@ -218,7 +224,7 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 	if spec.Submit == "" {
 		spec.Submit = "[data-jp-submit]"
 	}
-	c := common{name: s.Name, spec: spec, ready: s.Ready, blocked: s.Blocked}
+	c := common{name: s.Name, spec: spec, ready: s.Ready, blocked: s.Blocked, closed: s.Closed}
 	res := Result{Adapter: s.Name, URL: target, Status: StatusFailed}
 	if err := navigate(ctx, page, target); err != nil {
 		return res, err
@@ -229,7 +235,7 @@ func (g Generic) Apply(ctx context.Context, page *rod.Page, in Input) (Result, e
 		}
 		_ = saveScreenshot(page, in.Screenshot)
 		res.Screenshot = in.Screenshot
-		return res, fmt.Errorf("form did not render on %s (closed posting?): %w", target, err)
+		return res, formMissing(ctx, page, target, c.closed, err)
 	}
 	_ = page.Timeout(10*time.Second).WaitDOMStable(time.Second, 0)
 	if ch, err := checkChallenge(page, false); err == nil && ch != nil {
