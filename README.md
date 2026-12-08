@@ -1,7 +1,5 @@
 # jobpilot
 
-[![ci](https://github.com/victorcamposr/jobpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/victorcamposr/jobpilot/actions/workflows/ci.yml)
-
 A personal job-search pipeline in Go. It finds remote Go jobs on public job boards and applicant tracking systems,
 filters and scores them against a profile of verified facts, tells you which skills the jobs ask for that you
 do not have yet, renders a resume tailored to each job from those facts only, applies through a real browser, and
