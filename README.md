@@ -99,8 +99,9 @@ and a hash of the normalized company and title merges the same opening posted on
 
 ## Matching
 
-- **Filter.** Remote only. Brazil-friendly unless `international: true` in `answers.yaml`: Brazil, Latin America,
-  "anywhere" and companies from `companies.yaml` pass; a location limited to other countries, or a description
+- **Filter.** Remote only. Brazil-friendly unless `international: true` in `answers.yaml`: Brazil, Latin America as
+  a whole, "anywhere" and companies from `companies.yaml` pass; a location limited to other countries (one Latin
+  American country such as Mexico or Chile included, in the location or the title), or a description
   that says "US only" or asks for US work authorization, fails. Go must be asked for: "Golang", or a capitalized
   "Go" next to tech words, after "with" or "em", or on a skills list. "Go-to-market" and "go above and beyond" do
   not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or

@@ -171,17 +171,18 @@ const (
 
 var (
 	brazilRe = regexp.MustCompile(`(?i)\b(brazil|brasil|br|s[ãa]o paulo|rio de janeiro|belo horizonte|curitiba|porto alegre|florian[óo]polis|recife|campinas|bras[íi]lia|salvador|fortaleza|goi[âa]nia|manaus|bel[ée]m|vit[óo]ria)\b`)
-	latamRe  = regexp.MustCompile(`(?i)\b(latam|lat ?am|latin america|am[ée]rica latina|south america|am[ée]rica do sul|sudam[ée]rica|americas|the americas|argentina|mexico|m[ée]xico|mx|colombia|chile|cl|peru|per[úu]|pe|uruguay|uruguai|uy|paraguay|paraguai|py|bolivia|ecuador|equador|costa rica|panama|guatemala|buenos aires|mexico city|cdmx|bogot[áa]|medell[íi]n|santiago|montevideo|lima|quito)\b`)
-	anyRe    = regexp.MustCompile(`(?i)\b(anywhere|worldwide|global|globally|world ?wide|any ?where in the world|todo o mundo|qualquer lugar)\b`)
-	neutRe   = regexp.MustCompile(`(?i)^\s*(remote|remoto|remota|fully remote|100% ?remot[oe]|home[- ]office|hybrid|h[íi]brido|on[- ]?site|presencial|\+ ?\d+ cidades|\+ ?\d+ (more|locations)|multiple locations|v[áa]rias cidades)?\s*$`)
+	// A Latin America-wide hint: the job takes candidates from the whole region.
+	latamRe = regexp.MustCompile(`(?i)\b(latam|lat ?am|latin america|am[ée]rica latina|south america|am[ée]rica do sul|sudam[ée]rica|americas|the americas)\b`)
+	// One Latin American country or city other than Brazil: the job takes
+	// residents of that country only, so it counts as foreign.
+	latamPlaceRe = regexp.MustCompile(`(?i)\b(argentina|mexico|m[ée]xico|colombia|col[ôo]mbia|chile|peru|per[úu]|uruguay|uruguai|paraguay|paraguai|bolivia|bol[íi]via|ecuador|equador|costa rica|panama|panam[áa]|guatemala|buenos aires|mexico city|cdmx|bogot[áa]|medell[íi]n|santiago|montevideo|lima|quito)\b`)
+	anyRe        = regexp.MustCompile(`(?i)\b(anywhere|worldwide|global|globally|world ?wide|any ?where in the world|todo o mundo|qualquer lugar)\b`)
+	neutRe       = regexp.MustCompile(`(?i)^\s*(remote|remoto|remota|fully remote|100% ?remot[oe]|home[- ]office|hybrid|h[íi]brido|on[- ]?site|presencial|\+ ?\d+ cidades|\+ ?\d+ (more|locations)|multiple locations|v[áa]rias cidades)?\s*$`)
 
 	// Phrases that limit a job with no location hint to a foreign country.
 	restrictedRe = regexp.MustCompile(`(?i)(\b(us|u\.s\.|usa|united states|uk|eu|europe|european union|canada|north america)[- ](only|based)\b|\bonly (open to|accepting) (candidates|applicants) (in|from|based in) (the )?(us|u\.s\.|usa|united states|uk|europe|eu|canada)\b|\bmust (be|reside|live) (located |based )?in (the )?(us|u\.s\.|usa|united states|uk|united kingdom|europe|eu|canada)\b|\b(authorized|eligible|authorised) to work in the (us|u\.s\.|united states|uk|united kingdom|eu)\b|\bwithin the (us|u\.s\.|united states|eu|european union)\b|\bus citizens?\b|\bsecurity clearance\b)`)
 	friendlyRe   = regexp.MustCompile(`(?i)\b(brazil|brasil|latam|latin america|am[ée]rica latina|south america|work from anywhere|anywhere in the world|worldwide)\b`)
 )
-
-// ISO codes of Latin American countries, as Lever sends them.
-var latamCodes = set("AR", "BO", "CL", "CO", "CR", "EC", "GT", "MX", "PA", "PE", "PY", "UY", "BR")
 
 func classify(hint string) region {
 	h := strings.TrimSpace(hint)
@@ -199,21 +200,19 @@ func classify(hint string) region {
 }
 
 // regionOK keeps jobs a candidate in Brazil can take. International
-// candidates skip the check. A job with no location at all passes with a note
-// unless its description limits it to the US, the UK or Europe.
+// candidates skip the check. A Latin America-wide job passes; a job for one
+// other Latin American country (title or location) does not, since those hire
+// residents only. A job with no location at all passes with a note unless its
+// description limits it to the US, the UK or Europe.
 func regionOK(j source.Job, international bool) (ok bool, reason, note string) {
 	if international {
 		return true, "", ""
 	}
+	if friendlyRe.MatchString(j.Title) {
+		return true, "", ""
+	}
 	var foreign []string
-	latamCode := false
 	for _, h := range j.Countries {
-		if latamCodes[strings.TrimSpace(h)] {
-			// "AR" or "CO" may also be a US state ("Denver, CO"): it only
-			// counts when no other hint is foreign.
-			latamCode = true
-			continue
-		}
 		switch classify(h) {
 		case regionBrazil, regionLatAm, regionAnywhere:
 			return true, "", ""
@@ -221,11 +220,11 @@ func regionOK(j source.Job, international bool) (ok bool, reason, note string) {
 			foreign = append(foreign, h)
 		}
 	}
-	if latamCode && len(foreign) == 0 {
-		return true, "", ""
-	}
 	if len(foreign) > 0 {
 		return false, "region: " + strings.Join(foreign, ", "), ""
+	}
+	if m := latamPlaceRe.FindString(j.Title); m != "" {
+		return false, "region: \"" + m + "\" in the title", ""
 	}
 	if j.LocalCompany {
 		return true, "", ""
