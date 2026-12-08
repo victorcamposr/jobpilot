@@ -93,6 +93,8 @@ run:
   # other; among its pending jobs the one with Go in the title stays, else
   # the best score, and the others are skipped for good.
   per_company: 1
+  # Jobs tailored at the same time, ahead of the one being applied to.
+  tailor_workers: 3
 
 # jobpilot report: the day's Markdown report in out/report-YYYY-MM-DD.md.
 report:

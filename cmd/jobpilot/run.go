@@ -154,21 +154,32 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	bin, binErr := findBrowser()
+	// The next jobs are tailored while one is applied to.
+	pool := startTailors(ctx, len(picked), rs.TailorWorkers, func(ctx context.Context, i int) (string, error) {
+		if tailored(e.dir, picked[i].id) {
+			return "", nil
+		}
+		return tailorJob(ctx, e, picked[i].id, opts, model, bin, binErr)
+	})
+	defer pool.stop()
 	var rows []runRow
-	for _, row := range picked {
+	for i, row := range picked {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if !tailored(e.dir, row.id) {
-			line, err := tailorJob(ctx, e, row.id, opts, model, bin, binErr)
-			if err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				fmt.Fprintf(out, "job %d: tailoring failed (%v); applying with the default resume\n", row.id, err)
-			} else {
-				fmt.Fprintln(out, line)
+		started := time.Now()
+		t, err := pool.wait(ctx, i)
+		if err != nil {
+			return err
+		}
+		switch {
+		case t.err != nil:
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
+			fmt.Fprintf(out, "job %d: tailoring failed (%v); applying with the default resume\n", row.id, t.err)
+		case t.line != "":
+			fmt.Fprintln(out, t.line)
 		}
 		res, err := ap.Apply(ctx, row.id)
 		if res != nil {
@@ -191,6 +202,7 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 			}
 			fmt.Fprintf(out, "job %d: %v\n", row.id, err)
 		}
+		fmt.Fprintf(out, "job %d: done in %s\n", row.id, time.Since(started).Round(time.Second))
 		rows = append(rows, row)
 	}
 	fmt.Fprintln(out)

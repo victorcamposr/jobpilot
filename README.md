@@ -287,6 +287,8 @@ them: write the answer, move the entry to `custom` in `answers.yaml`, and the ne
 `min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, tailors each and
 applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
 forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
+The applications go one by one in score order while `tailor_workers` (3 by default) tailor the next jobs, at most
+that many ahead, so the LLM call of the next resume runs during the current form.
 Applying to many jobs of one company looks bad, so `run` applies to `per_company` jobs of a company (1 by default, 0
 for no limit): a company already applied to gets no other, and among its pending jobs the one with Go in the title
 stays, else the best score; the others are skipped with the note `not a fit: one job per company: kept #<id>`.
