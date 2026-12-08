@@ -123,8 +123,12 @@
         t = p ? txt(p) : (el.value && el.value !== 'on' ? el.value : '');
       }
       if (!t) {
-        // A lone box: the text next to it.
-        for (let s = (opt.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling)); s && !t; s = s.nextElementSibling) t = txt(s);
+        // The text next to the box, beside the input or beside one of its
+        // wrappers: a radio without a role="radio" box is an input with an
+        // empty <label for> in one div and its text in the next one.
+        for (let e = opt, up = 0; e && !t && up < 2 && !e.matches('fieldset, [role="radiogroup"]'); e = e.parentElement, up++) {
+          for (let s = e.nextElementSibling; s && !t; s = s.nextElementSibling) t = txt(s);
+        }
       }
       g.options.push(t);
       if (!label && opt !== el && opt.getAttribute('aria-label') && opt.getAttribute('aria-label') !== t) label = opt.getAttribute('aria-label');

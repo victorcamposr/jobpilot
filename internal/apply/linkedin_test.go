@@ -288,3 +288,23 @@ func TestEasyApplyMaxLen(t *testing.T) {
 		t.Fatalf("%d fields with a limit, want 1", n)
 	}
 }
+
+// TestEasyApplyRadioText reads the option text of a radio whose <label for>
+// is empty and whose text sits in the next div (the options came out as
+// ["", ""] and every yes/no question stayed unanswered).
+func TestEasyApplyRadioText(t *testing.T) {
+	b, base := startBrowser(t)
+	page := open(t, b, base+"/linkedin-easyapply-radio.html")
+	fields, err := Discover(page, FormSpec{Script: linkedinJS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fields) != 2 {
+		t.Fatalf("%d fields: %+v", len(fields), fields)
+	}
+	for _, f := range fields {
+		if f.Kind != answer.KindRadio || !f.Required || strings.Join(f.Options, "|") != "Yes|No" || !strings.HasSuffix(f.Label, "?") {
+			t.Errorf("%s %q required=%v options=%q", f.Kind, f.Label, f.Required, f.Options)
+		}
+	}
+}

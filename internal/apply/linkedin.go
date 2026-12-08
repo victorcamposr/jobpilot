@@ -731,7 +731,10 @@ func saveDialogHTML(page *rod.Page, path string) {
 		return
 	}
 	r, err := page.Timeout(5 * time.Second).Eval(`() => {
-		const d = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]')).find((x) => x.querySelector('[data-view-name="unified-apply"]'));
+		// The same dialog linkedin.js reads.
+		const d = Array.from(document.querySelectorAll('dialog[open], [role="dialog"]'))
+			.find((x) => x.querySelector('[data-view-name="unified-apply"], [data-sdui-screen*="easyapply" i]')) ||
+			document.querySelector('.jobs-easy-apply-modal');
 		return d ? d.outerHTML : '';
 	}`)
 	if err != nil || r.Value.String() == "" {
