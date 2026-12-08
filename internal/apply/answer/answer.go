@@ -309,7 +309,6 @@ var (
 	cpfQ        = regexp.MustCompile(`\bcpf\b|cadastro de pessoa fisica`)
 	digitsOnlyQ = regexp.MustCompile(`(somente|apenas|so) (os )?numeros|only (numbers|digits)|sem (pontos|pontuacao|tracos)|without (dots|dashes|punctuation)`)
 	whyQ        = regexp.MustCompile(`^(why|por que|porque|o que te|what (excites|motivates|interests|attracts))`)
-	uppercaseUF = regexp.MustCompile(`\b[A-Z]{2}\b`)
 )
 
 func (r *Resolver) identity(f Field, q string, l Lang) (Answer, bool) {
@@ -816,7 +815,7 @@ func (r *Resolver) authorization(f Field, q string, l Lang) (Answer, bool) {
 	brazil := brazilPlace.MatchString(q)
 	foreign := foreignPlace.MatchString(strings.ReplaceAll(q, "united states of america", "united states")) && !brazil
 	if !brazil && !foreign && roleCountryQ.MatchString(q) {
-		brazil, foreign = r.jobPlace()
+		_, foreign = r.jobPlace()
 	}
 	switch {
 	case sponsorQ.MatchString(q) && (strings.Contains(q, "require") || strings.Contains(q, "need") || strings.Contains(q, "precis") || strings.Contains(q, "necessit")):

@@ -129,7 +129,6 @@ func ExternalTarget(href string) string {
 
 var (
 	easyApplyRe  = regexp.MustCompile(`(?i)(candidatura simplificada|easy apply|solicitud sencilla)`)
-	externalRe   = regexp.MustCompile(`(?i)(site da empresa|company website|company site|sitio web de la empresa|candidatar-se|^apply$|^apply\b)`)
 	remoteRe     = regexp.MustCompile(`(?i)^(remot[oa]|remote|en remoto)$|\((remot[oa]|remote)\)`)
 	hybridRe     = regexp.MustCompile(`(?i)^(h[íi]brid[oa]|hybrid)$|\((h[íi]brid[oa]|hybrid)\)`)
 	onSiteRe     = regexp.MustCompile(`(?i)^(presencial|on-?site|in-?person)$|\((presencial|on-?site)\)`)

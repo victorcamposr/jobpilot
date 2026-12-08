@@ -43,9 +43,9 @@ func (m *Mailbox) now() time.Time {
 
 // Errors of the mailbox.
 var (
-	ErrMailSignedOut = errors.New("Outlook web is not signed in (run jobpilot login outlook)")
+	ErrMailSignedOut = errors.New("the Outlook web mailbox is not signed in (run jobpilot login outlook)")
 	ErrNoMail        = errors.New("no verification e-mail arrived")
-	ErrWrongMailbox  = errors.New("Outlook web is signed in to another account")
+	ErrWrongMailbox  = errors.New("the Outlook web mailbox is signed in to another account")
 )
 
 var outlookIn = regexp.MustCompile(`outlook\.live\.com/mail`)

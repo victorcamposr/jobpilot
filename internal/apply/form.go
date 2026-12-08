@@ -243,8 +243,6 @@ func (fl *filler) afterKeptCode(id, value string) string {
 	return strings.TrimSpace(strings.TrimPrefix(v, "+"+m[1]))
 }
 
-var errNoAnswer = errors.New("no answer")
-
 func (fl *filler) fill(ctx context.Context, f formField) error {
 	if f.Kind == answer.KindCombobox {
 		return fl.combobox(ctx, f)

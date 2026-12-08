@@ -169,7 +169,7 @@ func Import(o ImportOptions) ([]string, error) {
 
 	var copied []string
 	if err := copyFile(filepath.Join(src, "Local State"), filepath.Join(o.DstDir, "Local State")); err != nil {
-		return nil, fmt.Errorf("Local State: %w", err)
+		return nil, fmt.Errorf("copy Local State: %w", err)
 	}
 	copied = append(copied, "Local State")
 	for _, part := range profileParts {
