@@ -68,7 +68,7 @@ func TestApplyRuns(t *testing.T) {
 		t.Fatalf("lever runs = %d", n)
 	}
 	last, err := s.LastApplyRun(ctx)
-	if err != nil || !last.Equal(day.Add(2*time.Hour)) {
-		t.Fatalf("last = %v, %v", last, err)
+	if err != nil || !last.At.Equal(day.Add(2*time.Hour)) || last.Platform != "greenhouse" || last.Company != "Acme" {
+		t.Fatalf("last = %+v, %v", last, err)
 	}
 }

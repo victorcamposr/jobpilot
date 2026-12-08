@@ -119,11 +119,22 @@ func (s *Store) CappedRunsSince(ctx context.Context, platform string, since time
 	return n, err
 }
 
-// LastApplyRun returns the time of the latest attempt on any platform.
-func (s *Store) LastApplyRun(ctx context.Context) (time.Time, error) {
+// LastApply is the latest attempt on any platform.
+type LastApply struct {
+	At       time.Time // zero when there was none
+	Platform string
+	Company  string // company of the job
+}
+
+// LastApplyRun returns the latest attempt on any platform.
+func (s *Store) LastApplyRun(ctx context.Context) (LastApply, error) {
+	var last LastApply
 	var at sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT max(at) FROM apply_runs`).Scan(&at); err != nil {
-		return time.Time{}, err
+	err := s.db.QueryRowContext(ctx, `SELECT r.at, r.platform, coalesce(j.company, '') FROM apply_runs r
+		LEFT JOIN jobs j ON j.id = r.job_id ORDER BY r.at DESC, r.id DESC LIMIT 1`).Scan(&at, &last.Platform, &last.Company)
+	if errors.Is(err, sql.ErrNoRows) {
+		return last, nil
 	}
-	return parseTS(at), nil
+	last.At = parseTS(at)
+	return last, err
 }

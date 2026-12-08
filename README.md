@@ -303,6 +303,8 @@ An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--
 cap of a platform counts the live attempts that worked on its form: a submission, or a run that filled fields and
 then stopped (a question without an answer). Dry runs, pages where the form never rendered and postings without a
 form do not count. A captcha, checkpoint, block page or login wall pauses the platform for `pause_hours`.
+`pacing.between_applications_s` spaces two applications on one account (LinkedIn, Gupy) or on one company's board;
+the careers sites of two companies never see each other, so the next one starts at once (`--no-wait` skips every pause).
 
 `jobpilot run` takes `run.lock` in the data dir (a second run started while one is going on stops with an error) and
 appends everything it prints to `logs/run-YYYY-MM-DD.log`.

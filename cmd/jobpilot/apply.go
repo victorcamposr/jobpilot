@@ -112,6 +112,20 @@ type applier struct {
 	employer *source.EmployerFinder
 }
 
+// accountPlatforms apply with the owner's account: every application there
+// is seen together, so they keep the pause between applications.
+var accountPlatforms = map[string]bool{"linkedin": true, "gupy": true}
+
+// samePace reports whether the pause between applications holds from the
+// last attempt to the next: the same platform with an account, or the same
+// company's board. Careers sites of two companies never see each other.
+func samePace(last store.LastApply, platform, company string) bool {
+	if last.Platform != platform {
+		return false
+	}
+	return accountPlatforms[platform] || store.CompanyKey(last.Company) == store.CompanyKey(company)
+}
+
 // postingClosed is apply.PostingClosed (a variable for the tests).
 var postingClosed = apply.PostingClosed
 
@@ -327,9 +341,9 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 		return nil, fmt.Errorf("job %d: %w: the board's public API no longer lists %s", id, apply.ErrClosed, job.ApplyURL)
 	}
 	if !ap.o.NoWait {
-		if last, err := e.store.LastApplyRun(ctx); err == nil && !last.IsZero() {
-			if wait := ap.pacer.ApplicationDelay() - time.Since(last); wait > 0 {
-				fmt.Fprintf(out, "waiting %s since the last application\n", wait.Round(time.Second))
+		if last, err := e.store.LastApplyRun(ctx); err == nil && !last.At.IsZero() && samePace(last, platform, job.Company) {
+			if wait := ap.pacer.ApplicationDelay() - time.Since(last.At); wait > 0 {
+				fmt.Fprintf(out, "waiting %s since the last application on %s\n", wait.Round(time.Second), platform)
 				if err := guard.Sleep(ctx, wait); err != nil {
 					return nil, err
 				}

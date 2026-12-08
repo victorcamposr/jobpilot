@@ -111,3 +111,22 @@ func TestApplyClosedBeforeBrowser(t *testing.T) {
 		t.Fatalf("not skipped: %s", out)
 	}
 }
+
+func TestSamePace(t *testing.T) {
+	for _, c := range []struct {
+		lastPlatform, lastCompany, platform, company string
+		want                                         bool
+	}{
+		{"linkedin", "Acme", "linkedin", "Initech", true},      // one account
+		{"gupy", "Acme", "gupy", "Initech", true},              // one account
+		{"greenhouse", "Acme", "greenhouse", "Initech", false}, // two companies' boards
+		{"greenhouse", "CI&T", "greenhouse", "Ciandt", true},   // the same board
+		{"ashby", "Acme", "greenhouse", "Acme", false},         // two sites
+		{"linkedin", "Acme", "gupy", "Acme", false},
+	} {
+		last := store.LastApply{Platform: c.lastPlatform, Company: c.lastCompany}
+		if got := samePace(last, c.platform, c.company); got != c.want {
+			t.Errorf("%s/%s then %s/%s: pause %v, want %v", c.lastPlatform, c.lastCompany, c.platform, c.company, got, c.want)
+		}
+	}
+}

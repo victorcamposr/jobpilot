@@ -39,6 +39,8 @@ live:
 pacing:
   keystroke_ms: {min: 40, max: 140}
   between_fields_ms: {min: 400, max: 1500}
+  # Only between two applications on one account (linkedin, gupy) or on one
+  # company's board; careers sites of two companies follow each other.
   between_applications_s: {min: 45, max: 120}
 
 # A platform that shows a captcha, a checkpoint, a block page, an "unusual
