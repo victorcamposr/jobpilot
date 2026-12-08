@@ -231,6 +231,12 @@ func buildReport(ctx context.Context, st *store.Store, from, now time.Time, rs r
 		b.WriteString("\n")
 	}
 
+	mail, err := inboxSection(ctx, st, from, from.AddDate(0, 0, 1), l)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(mail)
+
 	fmt.Fprintf(&b, "## %s\n\n", tr(l, "Blocked"))
 	pending, err := st.Pending(ctx, store.StatusNeedsInput, store.StatusNeedsOwner)
 	if err != nil {

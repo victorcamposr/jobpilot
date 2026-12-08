@@ -301,6 +301,29 @@ form do not count. A captcha, checkpoint, block page or login wall pauses the pl
 `jobpilot run` takes `run.lock` in the data dir (a second run started while one is going on stops with an error) and
 appends everything it prints to `logs/run-YYYY-MM-DD.log`.
 
+## Company replies
+
+```sh
+jobpilot inbox             # the last 3 days
+jobpilot inbox --days 7 --visible
+```
+
+reads Outlook web in the jobpilot browser (signed in with `jobpilot login outlook`): the inbox (both tabs when the
+Focused inbox is on) and junk. Messages that look like a reply about an application (a hiring platform sender, a
+company you applied to, or an application word in the subject; job alerts are left out) are opened, linked to the
+application by the sender's domain or name, the subject and the job title, and classified as a confirmation, a
+rejection or a next step (form, test, schedule, document, other). Regular expressions in Portuguese and English decide
+first; the LLM sees only the subject and text of the messages they cannot decide (`--no-llm` turns it off).
+
+- a rejection keeps the application `applied`, with a "rejected by email" note;
+- a next step moves it to `needs_owner`, with what is asked, the link and the deadline in the note;
+- a confirmation settles an attempt whose outcome was unknown (`needs_owner` or `failed`) as `applied`.
+
+Each message is stored once (table `inbox_messages`), so a second run changes nothing. The run writes
+`out/inbox-YYYY-MM-DD.md` (next steps first, then rejections and confirmations, with the count per kind) and the daily
+report quotes it. It only reads: it never answers an e-mail nor opens a link. Opening a message in Outlook marks it
+read, so an unread message is marked unread again right after; the report says how many could not be.
+
 ## Daily report
 
 ```sh
@@ -314,6 +337,7 @@ writes `out/report-YYYY-MM-DD.md` in the data dir:
 - the other attempts of the day (dry runs, failures), one line per job and result;
 - what is blocked: jobs waiting for an answer (`needs_input`, with the required questions), jobs waiting for you
   (`needs_owner`, with what to do), and paused platforms with the date they come back;
+- the company e-mails read that day (`jobpilot inbox`), with the next steps spelled out;
 - the top study gaps (`gaps` in the `report:` block, 10 by default) and the totals since the first job.
 
 The report is written in English, or in Portuguese with `report: {lang: pt}` in `settings.yaml`.
@@ -326,7 +350,7 @@ jobpilot schedule status    # state, next and last run, last result
 jobpilot schedule remove
 ```
 
-The task runs `jobpilot scheduled` (a run, then the report, both into the day's log) every day at the times in
+The task runs `jobpilot scheduled` (a run, the inbox, then the report, all into the day's log) every day at the times in
 `schedule.times` (`09:30` and `15:30` by default, local time). It runs only while you are logged on, with your own
 session and no stored password, through `conhost --headless` so no console window shows, and a start while the
 previous one still runs is skipped. A run missed while the computer was off starts when it is back. `install` takes
@@ -339,7 +363,7 @@ and passes `JOBPILOT_HOME` along when it is set. On other systems, call `jobpilo
 cmd/jobpilot/       CLI
 internal/profile/   profile.yaml and answers.yaml: schema, loader, validation
 internal/source/    Source interface, HTTP client, one file per board
-internal/store/     SQLite schema and migrations: jobs, scores, applications, events, source_calls, pauses, apply runs
+internal/store/     SQLite schema and migrations: jobs, scores, applications, events, source_calls, pauses, apply runs, inbox
 internal/match/     filter, Go detection, score, gaps, tech dictionary
 internal/llm/       Provider interface, Claude Code CLI provider, fake for tests
 internal/resume/    tailoring, fact validator, HTML/PDF/DOCX rendering, ATS lint, report
@@ -348,6 +372,7 @@ internal/guard/     settings.yaml, daily caps, pacing, challenge detection, plat
 internal/browser/   Edge/Chrome launcher (go-rod, off-screen window), session import, one-browser lock
 internal/secret/    site sign-ins: Windows Credential Manager, environment fallback, password generator
 internal/login/     sign-in engine, one file per site, verification codes read from Outlook web
+internal/inbox/     company replies read from Outlook web: link to the application, classify, move the status
 internal/apply/     form engine, Greenhouse/Lever/Ashby/Gupy/LinkedIn adapters, generic careers pages (generic.go); apply/answer maps questions to answers,
                     apply/llmanswer writes open text answers from the facts
 examples/           fake profile, answers, settings and a starter company list

@@ -95,6 +95,11 @@ func cmdScheduled(ctx context.Context, args []string, _ io.Writer) error {
 	if runErr != nil {
 		fmt.Fprintf(logFile, "run failed: %v\n", runErr)
 	}
+	// The replies of companies, read after the run so the report has them;
+	// a failure here (Outlook signed out) never fails the run.
+	if err := cmdInbox(ctx, nil, logFile); err != nil {
+		fmt.Fprintf(logFile, "inbox failed: %v\n", err)
+	}
 	if err := cmdReport(ctx, nil, logFile); err != nil {
 		fmt.Fprintf(logFile, "report failed: %v\n", err)
 		return errors.Join(runErr, err)
@@ -188,7 +193,7 @@ func scheduleInstall(ctx context.Context, args []string, out io.Writer) error {
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("schtasks /Create: %v: %s", err, strings.TrimSpace(string(b)))
 	}
-	fmt.Fprintf(out, "task %s installed: jobpilot run, then jobpilot report, every day at %s (only while you are logged on, no window)\n",
+	fmt.Fprintf(out, "task %s installed: jobpilot run, inbox, then report, every day at %s (only while you are logged on, no window)\n",
 		taskName, strings.Join(ss.Times, " and "))
 	fmt.Fprintf(out, "log: %s\n", filepath.Join(dir, "logs", "run-<date>.log"))
 	return nil
@@ -238,7 +243,7 @@ func taskXML(t taskSpec) (string, error) {
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>jobpilot: fetch, apply to the best jobs, then write the day's report</Description>
+    <Description>jobpilot: fetch, apply to the best jobs, read company replies, then write the day's report</Description>
     <URI>\` + taskName + `</URI>
   </RegistrationInfo>
   <Triggers>

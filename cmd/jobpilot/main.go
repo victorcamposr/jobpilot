@@ -59,7 +59,9 @@ Usage:
   jobpilot unpause <platform>                       lift a pause after you solved what stopped the platform
   jobpilot skip <id> --reason text                  mark a job as not a fit; run never tries it again
   jobpilot report [--date YYYY-MM-DD]               the day's report in out/report-<date>.md (report: lang in settings.yaml)
-  jobpilot schedule install|remove|status           run, then report, at the schedule: times (Windows Task Scheduler)
+  jobpilot inbox [--days N] [--visible] [--no-llm]  read company replies in Outlook web, link them to applications,
+                                                    flag next steps; writes out/inbox-<date>.md (read only)
+  jobpilot schedule install|remove|status           run, inbox, then report, at the schedule: times (Windows Task Scheduler)
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
 `
@@ -113,6 +115,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return cmdSkip(ctx, rest, out)
 	case "report":
 		return cmdReport(ctx, rest, out)
+	case "inbox":
+		return cmdInbox(ctx, rest, out)
 	case "schedule":
 		return cmdSchedule(ctx, rest, out)
 	case "scheduled":

@@ -180,6 +180,9 @@ var migrations = []string{
 	DROP TABLE applications;
 	ALTER TABLE applications_v3 RENAME TO applications;
 	CREATE INDEX applications_status ON applications(status);`,
+
+	// 4: e-mails about applications (inbox.go).
+	inboxMigration,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
