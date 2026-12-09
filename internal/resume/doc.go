@@ -209,11 +209,17 @@ func dropLast(bs []Bullet) []Bullet {
 }
 
 // Contact returns the contact items in display order, empty ones dropped.
+// Each one but the location carries its label in text ("Telefone: ...",
+// "E-mail: ..."), so a reader and an ATS parser both tell them apart.
 func (d *Doc) Contact() []string {
+	l := labels[d.Lang]
 	var out []string
-	for _, s := range []string{d.Location, d.Email, d.Phone, d.LinkedIn, d.GitHub} {
-		if strings.TrimSpace(s) != "" {
-			out = append(out, s)
+	for _, c := range [][2]string{{"", d.Location}, {l.phone, d.Phone}, {l.email, d.Email}, {"LinkedIn", d.LinkedIn}, {"GitHub", d.GitHub}} {
+		if v := strings.TrimSpace(c[1]); v != "" {
+			if c[0] != "" {
+				v = c[0] + ": " + v
+			}
+			out = append(out, v)
 		}
 	}
 	return out
@@ -258,18 +264,19 @@ func Month(ym string) string {
 type labelSet struct {
 	summary, skills, experience, projects, education, languages string
 	studying, present, dateSep, resume                          string
+	phone, email                                                string
 }
 
 var labels = map[Lang]labelSet{
 	PT: {
 		summary: "Resumo Profissional", skills: "Competências Técnicas", experience: "Experiência Profissional",
 		projects: "Projetos", education: "Formação Acadêmica", languages: "Idiomas", studying: "Em estudo",
-		present: "atual", dateSep: " a ", resume: "Currículo",
+		present: "atual", dateSep: " a ", resume: "Currículo", phone: "Telefone", email: "E-mail",
 	},
 	EN: {
 		summary: "Professional Summary", skills: "Technical Skills", experience: "Professional Experience",
 		projects: "Projects", education: "Education", languages: "Languages", studying: "Currently learning",
-		present: "present", dateSep: " - ", resume: "Resume",
+		present: "present", dateSep: " - ", resume: "Resume", phone: "Phone", email: "Email",
 	},
 }
 
