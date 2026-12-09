@@ -157,6 +157,21 @@ func TestAnswersValidate(t *testing.T) {
 	}
 }
 
+func TestFactPin(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile.yaml")
+	data := "name: Test\nexperience:\n  - {id: acme, company: Acme, title: Dev, start: \"2022-01\", facts: [{id: cron, text: Merged 40 cron jobs into 6., pin: true}, {id: other, text: Other.}]}\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := LoadProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := p.Facts(); !f[0].Pin || f[1].Pin {
+		t.Fatalf("pin not read: %+v", f)
+	}
+}
+
 func TestUnknownFieldIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "answers.yaml")

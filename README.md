@@ -137,9 +137,19 @@ below stays inside what the profile supports:
   and nothing above it, then up to three other technologies you have that the job asks for. Only a language your
   profile lists as used (not `studying`) leads; when the job names neither, Go leads if you have it, else Node.js.
   An LLM headline that leaves out a lead language is refused and the deterministic one stays.
+- **Pinned facts.** A fact with `pin: true` in `profile.yaml` is on every resume, whatever technologies the job
+  names: use it for impact that carries no skill ("Merged 40 cron jobs into 6 keeping the same throughput").
+  It takes its role's bullet budget first (all pinned facts stay, even past the budget), keeps its place in the
+  relevance order, still goes through the validator, and is the last bullet the one-page fit cuts. A pinned project
+  fact is kept whenever its project is shown.
 - **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
-  and personal projects, followed by your most relevant summary facts. A summary sentence that repeats a bullet
-  (60% of its words in one bullet) is dropped. Every bullet opens with a capital and ends with a period.
+  and personal projects, then your achievement, then your most relevant summary facts. The achievement is the first
+  pinned fact with a digit of the most recent role (or of the next one when that role has none); the LLM rephrases it
+  like any other sentence and the validator checks its numbers against the fact, and when no sentence restates it
+  with its number the fact's own text goes in. The summary names only that one pinned fact with a number: a sentence
+  that repeats a number of another pinned fact is refused. A summary sentence that repeats a bullet (60% of its words
+  in one bullet) is dropped, except the achievement, which keeps its bullet too. Every bullet opens with a capital
+  and ends with a period.
 - **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts

@@ -98,6 +98,11 @@ type Fact struct {
 	ID     string   `yaml:"id"`
 	Text   string   `yaml:"text"`
 	Skills []string `yaml:"skills"`
+	// Pin keeps the fact on every resume, whatever the job asks: a strong
+	// achievement that names no technology the job lists ("merged 40
+	// cron jobs into 6"). The first pinned fact with a number of the most
+	// recent role also goes into the summary.
+	Pin bool `yaml:"pin"`
 }
 
 type Experience struct {

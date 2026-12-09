@@ -3,6 +3,7 @@ package resume
 import (
 	"context"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,6 +50,9 @@ type tailor struct {
 	terms   map[string]map[string]bool
 	lang    Lang
 	leads   []profile.Skill // languages the headline leads with (leadLanguages)
+	// ach is the pinned fact the summary names after its opening sentence
+	// (achievementFact); ach.ID is empty when there is none.
+	ach profile.Fact
 }
 
 // Tailor builds a resume for one job from the profile. It never fails on the
@@ -64,6 +68,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	res := match.New(p, nil).Evaluate(job)
 	t.leads = leadLanguages(p, job)
 	t.val.leads = t.leads
+	t.ach, _ = achievementFact(p)
 
 	doc := &Doc{
 		Lang: opts.Lang, Name: p.Name, Location: p.Location, Email: p.Email,
@@ -149,6 +154,8 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	}
 	t.dedupeSummary(doc)
 	t.ensureSummaryTerms(doc)
+	t.placeAchievement(doc)
+	t.markPins(doc)
 	doc.plainDoc()
 	if doc.Lang != profileLang {
 		kept := foreign(doc)
@@ -241,30 +248,142 @@ func (t *tailor) rankFacts() {
 	}
 }
 
-// pick returns up to max facts in relevance order; facts that match nothing
-// are kept only to reach minBullets.
+// pick returns up to max facts in relevance order. Pinned facts always go
+// in and use the budget first (all of them, even past max); facts that
+// match nothing are kept only to reach minBullets.
 func (t *tailor) pick(facts []profile.Fact, max int) []profile.Fact {
 	sorted := make([]profile.Fact, len(facts))
 	copy(sorted, facts)
 	sort.SliceStable(sorted, func(a, b int) bool { return t.rank[sorted[a].ID] < t.rank[sorted[b].ID] })
 	var out []profile.Fact
 	for _, f := range sorted {
-		if len(out) >= max {
-			break
-		}
-		if t.score[f.ID] > 0 || len(out) < minBullets {
+		if f.Pin {
 			out = append(out, f)
 		}
 	}
+	for _, f := range sorted {
+		if len(out) >= max {
+			break
+		}
+		if !f.Pin && (t.score[f.ID] > 0 || len(out) < minBullets) {
+			out = append(out, f)
+		}
+	}
+	sort.SliceStable(out, func(a, b int) bool { return t.rank[out[a].ID] < t.rank[out[b].ID] })
 	return out
 }
 
 func originals(facts []profile.Fact) []Bullet {
 	out := make([]Bullet, len(facts))
 	for i, f := range facts {
-		out[i] = Bullet{Text: f.Text, FactIDs: []string{f.ID}, Original: true}
+		out[i] = Bullet{Text: f.Text, FactIDs: []string{f.ID}, Original: true, pinned: f.Pin}
 	}
 	return out
+}
+
+// achievementFact is the pinned fact the summary names: the first pinned
+// fact with a digit of the most recent role, else of the next most recent
+// one. Project facts never qualify: the summary would have to call them a
+// personal project.
+func achievementFact(p *profile.Profile) (profile.Fact, bool) {
+	roles := append([]profile.Experience(nil), p.Experience...)
+	sort.SliceStable(roles, func(a, b int) bool {
+		ea, eb := roles[a].End == "", roles[b].End == ""
+		if ea != eb {
+			return ea
+		}
+		return roles[a].Start > roles[b].Start
+	})
+	for _, e := range roles {
+		for _, f := range e.Facts {
+			if f.Pin && strings.ContainsAny(f.Text, "0123456789") {
+				return f, true
+			}
+		}
+	}
+	return profile.Fact{}, false
+}
+
+// isAchievement reports whether a summary sentence restates the pinned
+// achievement: it cites the fact and keeps one of its numbers.
+func (t *tailor) isAchievement(b Bullet) bool {
+	if b.achievement {
+		return true
+	}
+	if t == nil || t.ach.ID == "" || !slices.Contains(b.FactIDs, t.ach.ID) {
+		return false
+	}
+	have := numbers(t.ach.Text)
+	for _, n := range numberList(b.Text) {
+		if have[n] {
+			return true
+		}
+	}
+	return false
+}
+
+// secondAchievement returns the id of a pinned fact other than the
+// achievement whose number a summary sentence repeats, or "": the summary
+// names one numbered achievement at most.
+func (t *tailor) secondAchievement(b Bullet) string {
+	nums := numberList(b.Text)
+	for _, id := range b.FactIDs {
+		f := t.fact(id)
+		if !f.Pin || f.ID == t.ach.ID {
+			continue
+		}
+		have := numbers(f.Text)
+		for _, n := range nums {
+			if have[n] {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
+// placeAchievement puts the achievement sentence right after the opening
+// sentence of the summary, adding the fact's own text when no sentence
+// restates it.
+func (t *tailor) placeAchievement(doc *Doc) {
+	if t.ach.ID == "" {
+		return
+	}
+	idx := -1
+	for i, b := range doc.Summary {
+		if t.isAchievement(b) {
+			idx = i
+			break
+		}
+	}
+	var a Bullet
+	if idx < 0 {
+		a = Bullet{Text: t.ach.Text, FactIDs: []string{t.ach.ID}, Original: true}
+		doc.Notes = append(doc.Notes, "summary names the pinned achievement with its fact text: "+t.ach.ID)
+	} else {
+		a = doc.Summary[idx]
+		doc.Summary = append(doc.Summary[:idx:idx], doc.Summary[idx+1:]...)
+	}
+	a.achievement = true
+	at := min(1, len(doc.Summary))
+	doc.Summary = slices.Insert(doc.Summary, at, a)
+}
+
+// markPins flags the bullets of pinned facts, so the page fit cuts them
+// last.
+func (t *tailor) markPins(doc *Doc) {
+	for _, list := range [][]Entry{doc.Experience, doc.Projects} {
+		for i := range list {
+			for j := range list[i].Bullets {
+				b := &list[i].Bullets[j]
+				for _, id := range b.FactIDs {
+					if t.fact(id).Pin {
+						b.pinned = true
+					}
+				}
+			}
+		}
+	}
 }
 
 // jobForm is the job's spelling of a skill, or "" when the job does not
@@ -418,8 +537,9 @@ func (t *tailor) build(doc *Doc) {
 	}
 	t.addBackingFacts(doc)
 
-	// Summary: one sentence naming the main required terms, then the most
-	// relevant summary facts.
+	// Summary: one sentence naming the main required terms, the pinned
+	// achievement, then the most relevant summary facts (never another
+	// pinned fact with a number).
 	ids := p.Summary
 	if len(ids) == 0 {
 		for _, f := range p.Facts() {
@@ -428,7 +548,7 @@ func (t *tailor) build(doc *Doc) {
 	}
 	var sum []profile.Fact
 	for _, id := range ids {
-		if f, ok := byID[id]; ok {
+		if f, ok := byID[id]; ok && f.ID != t.ach.ID && !(f.Pin && strings.ContainsAny(f.Text, "0123456789")) {
 			sum = append(sum, f)
 		}
 	}
@@ -438,6 +558,9 @@ func (t *tailor) build(doc *Doc) {
 	}
 	if b, ok := t.skillsSentence(doc); ok {
 		doc.Summary = append(doc.Summary, b)
+	}
+	if t.ach.ID != "" {
+		doc.Summary = append(doc.Summary, Bullet{Text: t.ach.Text, FactIDs: []string{t.ach.ID}, Original: true, achievement: true})
 	}
 	doc.Summary = append(doc.Summary, originals(sum)...)
 
@@ -698,7 +821,9 @@ func repeats(sentence, other string) bool {
 
 // dedupeSummary drops the summary sentences that repeat a bullet of the
 // resume: the reader sees the same line twice and the summary says nothing
-// new. The skills sentence stays.
+// new. The skills sentence stays, and so does the pinned achievement: its
+// bullet stays too, the one repeat on purpose, since recruiters and ATS
+// rankers read the summary first and the achievement is the impact.
 func (t *tailor) dedupeSummary(doc *Doc) {
 	var bullets []string
 	for _, e := range append(append([]Entry(nil), doc.Experience...), doc.Projects...) {
@@ -715,7 +840,7 @@ func (t *tailor) dedupeSummary(doc *Doc) {
 				break
 			}
 		}
-		if dup && !s.skillsLine {
+		if dup && !s.skillsLine && !t.isAchievement(s) {
 			doc.Notes = append(doc.Notes, "summary sentence dropped, it repeats a bullet: "+s.Text)
 			continue
 		}

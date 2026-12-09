@@ -44,6 +44,13 @@ type Bullet struct {
 	Original bool `json:"original,omitempty"`
 	// skillsLine marks the summary sentence that names the job's terms.
 	skillsLine bool
+	// pinned marks a bullet that restates a pinned fact: the page fit cuts
+	// it last.
+	pinned bool
+	// achievement marks the summary sentence that restates the pinned
+	// achievement (see tailor.achievement); it stays even though its
+	// bullet says the same.
+	achievement bool
 }
 
 // Entry is a role or a project.
@@ -155,7 +162,7 @@ func (d *Doc) trimSkills() bool {
 // false once only the job's skills are left. Level 2 keeps fewer bullets (3
 // for the current role, 1 for older roles, 3 per project, 2 projects),
 // level 3 keeps 2 bullets for the current role and per project, and 1
-// project.
+// project. Bullets of pinned facts are cut last.
 func (d *Doc) Shrink(level int) bool {
 	changed := false
 	switch level {
@@ -167,8 +174,8 @@ func (d *Doc) Shrink(level int) bool {
 			cur, proj, projs = 2, 2, 1
 		}
 		cut := func(e *Entry, n int) {
-			if len(e.Bullets) > n {
-				e.Bullets, changed = e.Bullets[:n], true
+			for len(e.Bullets) > n {
+				e.Bullets, changed = dropLast(e.Bullets), true
 			}
 		}
 		for i := range d.Experience {
@@ -186,6 +193,19 @@ func (d *Doc) Shrink(level int) bool {
 		}
 	}
 	return changed
+}
+
+// dropLast removes the last bullet that is not pinned, or the last one when
+// all are pinned.
+func dropLast(bs []Bullet) []Bullet {
+	i := len(bs) - 1
+	for j := len(bs) - 1; j >= 0; j-- {
+		if !bs[j].pinned {
+			i = j
+			break
+		}
+	}
+	return append(bs[:i:i], bs[i+1:]...)
 }
 
 // Contact returns the contact items in display order, empty ones dropped.

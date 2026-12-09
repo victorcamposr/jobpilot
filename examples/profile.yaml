@@ -8,6 +8,14 @@
 # English resumes. Skills may set label_pt and label_en: a concept skill
 # reads in the resume's language ("Mensageria" / "Message queues"), a
 # technology name (Go, Docker) needs no label. Labels also count as aliases.
+#
+# Pinned facts: a fact with `pin: true` is on every resume even when it names
+# no technology the job asks for; put it on your strongest achievements. The
+# first pinned fact with a number of your most recent role also goes into the
+# summary. Example:
+#   - id: acme-cron
+#     text: Merged 40 cron jobs into 6 keeping the same throughput.
+#     pin: true
 name: Ana Example
 headline: Backend Engineer (Go)
 location: Belo Horizonte, Brazil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,8 +20,8 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 3. Rephrase each fact to echo the job's wording where the fact supports it. Keep every number exactly as in the fact. Keep technology names as written; you may use another name only if it is an alias listed in the skills.
 4. Write in LANGUAGE. Translate faithfully; never translate technology names. A skill with a "label" is a concept: write it with that label, in LANGUAGE.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
-6. One bullet per fact, in the order given; two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
-7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company.
+6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
+7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned".
 8. "headline" is one line phrased like the job title: back-end, every language in lead_languages (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three other technologies the candidate used. suggested_headline is a safe answer.
 9. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
 10. Applicant tracking systems match words. Where a fact backs a job term, write it the way the job does (job_terms.job_spelling) if that spelling is the skill's name or one of its aliases; otherwise keep the profile's name. Spell an acronym out once with the acronym in parentheses only when the skills list that long form as its name or alias: "Amazon Web Services (AWS)", "Dead Letter Queue (DLQ)"; otherwise keep the acronym alone.
@@ -32,6 +33,8 @@ type llmFact struct {
 	ID     string   `json:"id"`
 	Text   string   `json:"text"`
 	Skills []string `json:"skills,omitempty"`
+	// Pinned marks a key achievement the candidate wants on every resume.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 type llmEntry struct {
@@ -61,11 +64,14 @@ type llmRequest struct {
 	SuggestedHeadline string       `json:"suggested_headline"`
 	// LeadLanguages are the languages the job asks for that the
 	// candidate has used (Go, Node.js or both), as the job spells them.
-	LeadLanguages []string   `json:"lead_languages,omitempty"`
-	CurrentTitle  string     `json:"current_title"`
-	SummaryFacts  []string   `json:"summary_fact_ids"`
-	Skills        []llmSkill `json:"skills"`
-	Entries       []llmEntry `json:"entries"`
+	LeadLanguages []string `json:"lead_languages,omitempty"`
+	CurrentTitle  string   `json:"current_title"`
+	SummaryFacts  []string `json:"summary_fact_ids"`
+	// SummaryAchievement is the pinned fact the summary's second sentence
+	// restates (achievementFact).
+	SummaryAchievement *llmFact   `json:"summary_achievement,omitempty"`
+	Skills             []llmSkill `json:"skills"`
+	Entries            []llmEntry `json:"entries"`
 }
 
 type llmJobTerm struct {
@@ -134,6 +140,9 @@ func (t *tailor) request(doc *Doc) llmRequest {
 			}
 		}
 	}
+	if t.ach.ID != "" {
+		req.SummaryAchievement = &llmFact{ID: t.ach.ID, Text: t.ach.Text, Pinned: true}
+	}
 	for _, s := range t.p.Skills {
 		ls := llmSkill{Name: s.Name, Aliases: s.Terms()[1:], Evidence: string(s.Evidence)}
 		if l := s.Label(string(doc.Lang)); l != s.Name {
@@ -150,7 +159,7 @@ func (t *tailor) request(doc *Doc) llmRequest {
 		for _, b := range e.Bullets {
 			for _, id := range b.FactIDs {
 				f := facts[id]
-				le.Facts = append(le.Facts, llmFact{ID: f.ID, Text: f.Text, Skills: f.Skills})
+				le.Facts = append(le.Facts, llmFact{ID: f.ID, Text: f.Text, Skills: f.Skills, Pinned: f.Pin})
 			}
 		}
 		req.Entries = append(req.Entries, le)
@@ -245,7 +254,19 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 			reject("summary", b.Text, b.FactIDs, reason)
 			continue
 		}
+		if id := t.secondAchievement(b); id != "" {
+			reject("summary", b.Text, b.FactIDs, fmt.Sprintf("repeats a number of pinned fact %q; the summary names one pinned achievement", id))
+			continue
+		}
 		summary = append(summary, Bullet{Text: b.Text, FactIDs: b.FactIDs})
+	}
+	// The achievement sentence goes second and survives the cap.
+	for i, b := range summary {
+		if t.isAchievement(b) {
+			b.achievement = true
+			summary = slices.Insert(append(summary[:i:i], summary[i+1:]...), min(1, len(summary)-1), b)
+			break
+		}
 	}
 	if len(summary) > maxSummary {
 		summary = summary[:maxSummary]
