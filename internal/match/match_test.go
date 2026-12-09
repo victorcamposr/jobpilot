@@ -311,6 +311,13 @@ func TestTechTerms(t *testing.T) {
 		{"Kubernetes", "k8s clusters", true},
 		{"SQS", "filas com SQS e SNS", true},
 		{"Event-driven", "arquitetura orientada a eventos", true},
+		{"Unit testing", "Criar e evoluir testes automatizados", true},
+		{"Integration testing", "Criar e evoluir testes automatizados", true},
+		{"Integration testing", "write automated tests", true},
+		{"Unit testing", "a unit of testing time", false},
+		{"Code review", "Participar de code reviews e discussões técnicas", true},
+		{"Code review", "faz revisão de código", true},
+		{"Code review", "code reviewer", false},
 	}
 	byName := map[string]Tech{}
 	for _, d := range TechDict {

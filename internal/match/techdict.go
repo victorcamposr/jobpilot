@@ -3,6 +3,7 @@ package match
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Tech is a technology the matcher looks for in job postings. Any term found
@@ -93,6 +94,17 @@ var TechDict = []Tech{
 	{Name: "TDD", Aliases: []string{"test-driven development", "test driven development"}},
 	{Name: "SOLID", CaseSensitive: true},
 	{Name: "Concurrency", Aliases: []string{"concorrência", "goroutines"}},
+
+	// Quality practices. A job that asks for automated tests asks for both
+	// kinds of test, so the generic wording names both.
+	{Name: "Unit testing", Aliases: []string{"unit test", "unit testing", "testes unitários", "teste unitário", "testes de unidade",
+		"pruebas unitarias", "automated test", "automated testing", "test automation", "testes automatizados", "teste automatizado",
+		"testes automáticos", "pruebas automatizadas"}},
+	{Name: "Integration testing", Aliases: []string{"integration test", "testes de integração", "teste de integração",
+		"pruebas de integración", "Testcontainers", "automated test", "automated testing", "test automation", "testes automatizados",
+		"teste automatizado", "testes automáticos", "pruebas automatizadas"}},
+	{Name: "Code review", Aliases: []string{"code reviews", "revisão de código", "revisões de código", "revisar código",
+		"revisión de código"}},
 }
 
 // term matches one technology in text.
@@ -125,10 +137,25 @@ func newTerm(name string, aliases []string, caseSensitive bool) term {
 		pat := regexp.QuoteMeta(a)
 		pat = strings.ReplaceAll(pat, `\ `, `[\s-]+`)
 		pat = strings.ReplaceAll(pat, " ", `[\s-]+`)
+		if flags != "" && pluralizable(a) {
+			pat += "s?" // "code reviews", "webhooks"
+		}
 		re := regexp.MustCompile(flags + `(?:^|[^` + wordChar + `])(` + pat + `)(?:$|[^` + wordChar + `])`)
 		t.res = append(t.res, re)
 	}
 	return t
+}
+
+// pluralizable reports whether a case-insensitive alias also matches with a
+// plural "s": four letters or more, ending in a lower-case letter other
+// than "s" ("code review", "webhook"; not "SQL", "Redis").
+func pluralizable(a string) bool {
+	r := []rune(a)
+	if len(r) < 4 {
+		return false
+	}
+	last := r[len(r)-1]
+	return unicode.IsLower(last) && last != 's'
 }
 
 func (t term) in(text string) bool {
