@@ -30,6 +30,7 @@ const (
 	minBullets        = 2 // kept even when no fact matches the job
 	maxProjects       = 3
 	maxSummary        = 3 // sentences written by the model
+	maxSummaryWords   = 70
 	maxSummaryFacts   = 2 // fact sentences in the deterministic summary
 	summaryTerms      = 5 // required terms the summary names, at most
 	// minBackedPct is the share of the fact-backed required terms the
@@ -165,6 +166,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	t.dedupeSummary(doc)
 	t.ensureSummaryTerms(doc)
 	t.placeAchievement(doc)
+	t.capSummary(doc)
 	t.markPins(doc)
 	if dropped := doc.pruneSkills(); len(dropped) > 0 {
 		doc.Notes = append(doc.Notes, "skills left out, no printed bullet backs them: "+strings.Join(dropped, ", "))
@@ -1012,4 +1014,28 @@ func (t *tailor) projectRelevance(pr profile.Project) (leads int, score float64)
 		}
 	}
 	return leads, score
+}
+
+// capSummary keeps the summary within maxSummaryWords: it drops sentences
+// from the end, never the opening one nor the achievement.
+func (t *tailor) capSummary(doc *Doc) {
+	count := func() int {
+		n := 0
+		for _, b := range doc.Summary {
+			n += len(strings.Fields(b.Text))
+		}
+		return n
+	}
+	for count() > maxSummaryWords {
+		i := len(doc.Summary) - 1
+		for i > 0 && t.isAchievement(doc.Summary[i]) {
+			i--
+		}
+		if i <= 0 {
+			doc.Notes = append(doc.Notes, "summary has "+strconv.Itoa(count())+" words, above "+strconv.Itoa(maxSummaryWords)+", with nothing left to drop")
+			return
+		}
+		doc.Notes = append(doc.Notes, "summary sentence dropped to stay within "+strconv.Itoa(maxSummaryWords)+" words: "+doc.Summary[i].Text)
+		doc.Summary = append(doc.Summary[:i:i], doc.Summary[i+1:]...)
+	}
 }

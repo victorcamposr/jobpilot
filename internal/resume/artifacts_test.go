@@ -114,3 +114,36 @@ func TestBulletsKeepTheVerb(t *testing.T) {
 		}
 	}
 }
+
+// The summary stays within 70 words: sentences go from the end, never the
+// opening one nor the achievement.
+func TestSummaryWordCap(t *testing.T) {
+	long := strings.Repeat("word ", 40)
+	tl := &tailor{ach: profile.Fact{ID: "cron", Text: "Merged 40 cron jobs into 6."}}
+	d := &Doc{Summary: []Bullet{
+		{Text: "Opening " + long},
+		{Text: "Merged 40 cron jobs into 6.", FactIDs: []string{"cron"}, achievement: true},
+		{Text: "Third " + long},
+		{Text: "Fourth " + long},
+	}}
+	tl.capSummary(d)
+	n := 0
+	for _, b := range d.Summary {
+		n += len(strings.Fields(b.Text))
+	}
+	if n > maxSummaryWords || len(d.Summary) != 2 || !d.Summary[1].achievement || !strings.HasPrefix(d.Summary[0].Text, "Opening") {
+		t.Errorf("summary of %d words: %+v", n, d.Summary)
+	}
+
+	var system string
+	_, err := Tailor(context.Background(), exampleJob, exampleProfile(t), Options{LLM: &llm.Fake{Func: func(s, _ string) (string, error) {
+		system = s
+		return `{}`, nil
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(system, "at most 70 words") {
+		t.Error("the prompt does not cap the summary")
+	}
+}

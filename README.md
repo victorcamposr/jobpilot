@@ -151,7 +151,8 @@ below stays inside what the profile supports:
   its number, one more request asks for that sentence alone; when that fails too, the fact's own text goes in, turned
   out of the first person ("Consolidei" becomes "Consolidou", a leading "I" is dropped), or stays out of the summary
   (only its bullet) when first-person words remain. The summary is impersonal: a model sentence in the first person
-  is refused. The summary names only that one pinned fact with a number: a sentence
+  is refused. It stays within 70 words: past that, sentences go from the end, never the opening one nor the
+  achievement. The summary names only that one pinned fact with a number: a sentence
   that repeats a number of another pinned fact is refused. A summary sentence that repeats a bullet (60% of its words
   in one bullet) is dropped, except the achievement, which keeps its bullet too. Every bullet opens with a capital
   and ends with a period. Bullets open with an action verb, in Portuguese in the first person as facts are written
