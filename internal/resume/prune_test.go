@@ -8,6 +8,8 @@ import (
 )
 
 // skillsBacked fails when a listed skill has no printed bullet behind it.
+// The studying skills at the end of a group (SkillGroup.Learning) are the
+// exception: no bullet ever backs them.
 func skillsBacked(t *testing.T, d *Doc, when string) {
 	t.Helper()
 	printed := map[string]bool{}
@@ -23,6 +25,9 @@ func skillsBacked(t *testing.T, d *Doc, when string) {
 			t.Fatalf("%s: group %q lost its backing", when, g.Label)
 		}
 		for i, s := range g.Skills {
+			if i >= len(g.Skills)-g.Learning {
+				continue
+			}
 			if !slices.ContainsFunc(g.backing[i], func(id string) bool { return printed[id] }) {
 				t.Errorf("%s: %s is listed but no printed bullet backs it", when, s)
 			}

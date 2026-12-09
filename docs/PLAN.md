@@ -10,8 +10,8 @@ submit the application through a real browser.
    with ids. The tailoring step may select, reorder and rephrase facts and pick
    which keywords to surface; it may never add a claim. A validator rejects any
    bullet that does not cite a fact id and any skill that is not in the profile.
-   Skills the candidate is still learning go to a `Studying` line, never to
-   experience.
+   Skills the candidate is still learning that the job asks for are listed in
+   the skills section only, never in the summary or a bullet.
 2. **Data stays out of Git.** Everything personal lives in the data dir
    (`JOBPILOT_HOME`, default `~/.jobpilot`): profile, answers, SQLite database,
    browser profile, generated PDFs, screenshots. The repo ships only

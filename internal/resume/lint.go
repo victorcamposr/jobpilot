@@ -209,6 +209,23 @@ func Lint(d *Doc, p *profile.Profile, format, text string, pages int) LintResult
 	}
 
 	vocab := match.NewVocab(p)
+	// Studying skills belong only in the skills section.
+	var prose strings.Builder
+	prose.WriteString(d.Headline + "\n")
+	for _, e := range append(append([]Entry(nil), d.Experience...), d.Projects...) {
+		prose.WriteString(e.Line + "\n")
+	}
+	for _, b := range d.allBullets() {
+		prose.WriteString(b.Text + "\n")
+	}
+	for _, s := range p.Skills {
+		if s.Evidence != profile.EvidenceStudying {
+			continue
+		}
+		if vt, ok := vocab.ForSkill(s.Name); ok && vt.InProse(prose.String()) {
+			r.Problems = append(r.Problems, "studying skill outside the skills section: "+s.Name)
+		}
+	}
 	for _, term := range d.JobTerms {
 		vt, ok := vocab.Term(term)
 		// A studying skill is a gap even when the text happens to name it.

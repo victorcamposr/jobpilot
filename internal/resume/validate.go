@@ -119,7 +119,9 @@ func (v *Validator) Check(text string, factIDs []string, scope Scope) string {
 	}
 
 	for _, t := range v.vocab.FindProse(text) {
-		if scope.Summary && v.studying[t.Name] {
+		// Studying skills print only in the skills section: in the summary
+		// or in a bullet they read as experience.
+		if (scope.Summary || scope.Entry != "") && v.studying[t.Name] {
 			return fmt.Sprintf("claims %s, a skill still being studied, as experience", t.Name)
 		}
 		if form := unbackedForm(t, text, cited); form != "" {

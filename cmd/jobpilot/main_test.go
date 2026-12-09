@@ -145,7 +145,7 @@ func TestTailor(t *testing.T) {
 		}
 	}
 	report, _ := os.ReadFile(filepath.Join(dir, "report.md"))
-	for _, want := range []string{"names Kafka", "pdf: pass", "docx: pass", "Gaps (the profile lacks them): Terraform"} {
+	for _, want := range []string{"claims Kafka, a skill still being studied", "pdf: pass", "docx: pass", "Gaps (the profile lacks them): Terraform"} {
 		if !strings.Contains(string(report), want) {
 			t.Errorf("report lacks %q:\n%s", want, report)
 		}

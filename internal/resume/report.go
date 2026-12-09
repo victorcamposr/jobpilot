@@ -49,7 +49,7 @@ func Report(d *Doc, in ReportInput) string {
 		w("- Job terms: %s\n", list(d.JobTerms))
 	}
 	w("- Gaps (the profile lacks them): %s\n", list(d.Gaps))
-	w("- Studying, left off the resume (gaps): %s\n", list(d.Studying))
+	w("- Studying (listed in skills, no bullet backs it): %s\n", list(d.Studying))
 
 	c := d.Coverage()
 	w("\n## ATS self-score\n\n")
@@ -65,7 +65,7 @@ func Report(d *Doc, in ReportInput) string {
 	w("- Coverable but named nowhere: %s\n", list(c.Missing))
 	w("- Overall coverage of coverable terms: %d%%\n", c.TotalPct())
 	w("- Gaps (required, not in the profile): %s\n", list(c.Gaps))
-	w("- Studying (required, left off the resume, gaps): %s\n", list(c.Studying))
+	w("- Studying (required, listed in skills, no bullet backs it): %s\n", list(c.Studying))
 
 	w("\n## Validator\n\n")
 	if d.Mode != "llm" {

@@ -124,14 +124,24 @@ func TestTailorDeterministic(t *testing.T) {
 		t.Errorf("lang %s mode %s", d.Lang, d.Mode)
 	}
 	if len(d.Studying) != 1 || d.Studying[0] != "Kafka" {
-		t.Errorf("studying line %v, want only Kafka (AWS is not asked)", d.Studying)
+		t.Errorf("studying %v, want only Kafka (AWS is not asked)", d.Studying)
 	}
+	kafka := 0
 	for _, g := range d.Skills {
-		for _, s := range g.Skills {
-			if s == "Kafka" || s == "AWS" {
-				t.Errorf("studying skill %s listed as a skill", s)
+		for i, s := range g.Skills {
+			switch s {
+			case "AWS":
+				t.Errorf("studying skill AWS listed though the job does not ask for it")
+			case "Kafka":
+				kafka++
+				if i != len(g.Skills)-1 || g.Learning != 1 {
+					t.Errorf("Kafka not at the end of its group: %+v", g)
+				}
 			}
 		}
+	}
+	if kafka != 1 {
+		t.Errorf("Kafka listed %d times in the skills, want 1", kafka)
 	}
 	for _, b := range d.allBullets() {
 		if len(b.FactIDs) == 0 || !b.Original {

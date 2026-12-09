@@ -161,8 +161,10 @@ below stays inside what the profile supports:
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts
   list first. A skill is listed only while a printed bullet (of the experience or of a shown project) restates a
-  fact that lists or names it, counted again after the one-page fit cuts bullets or projects. `studying` skills the job asks for stay off the resume (a "currently learning" line reads as a
-  keyword to an ATS); report.md lists them as gaps, and the ATS lint never counts them as present. Recruiters' boolean
+  fact that lists or names it, counted again after the one-page fit cuts bullets or projects. `studying` skills the job asks for (the
+  first five, in job order) are listed at the end of their category's line with no label, so an ATS finds the word;
+  they never reach the headline, the summary or a bullet (the validator refuses them there and the lint flags them),
+  report.md lists them as studying with no bullet behind them, and the ATS lint never counts them as covered. Recruiters' boolean
   search in Greenhouse or Lever is literal, so Go reads "Go (Golang)", or "Golang (Go)" when the job writes Golang,
   and Node.js reads "Node.js (NodeJS)" when the job writes NodeJS; the headline and the bullets keep one spelling.
 - **Language.** A skill may carry `label_pt` and `label_en` (they also count as aliases): a concept reads in the
@@ -188,7 +190,7 @@ below stays inside what the profile supports:
   valid fact or a fact of another role, names a technology or a number its facts do not have (spelling included:
   a fact about Kubernetes does not back "EKS"), uses a seniority or
   credential word they do not back (senior, lead, specialist, certified, expert), claims a `studying` skill in
-  the summary, or restates a project fact in the summary without saying it was a personal project. `report.md` lists every refusal.
+  the summary or a bullet, or restates a project fact in the summary without saying it was a personal project. `report.md` lists every refusal.
 - **Outputs.** `First-Last-CV-company` as HTML (one column, MM/YYYY dates next to each role, contact in the body as
   plain text, no tables, icons or images), PDF printed by headless Chrome or Edge (`JOBPILOT_BROWSER` to pick one)
   with your name as Title and Author metadata, and a plain DOCX for the ATSs that parse Word better. Typographic

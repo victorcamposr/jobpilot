@@ -74,6 +74,10 @@ type SkillGroup struct {
 	// Matched is how many of the first Skills the job names; the rest can
 	// go when the resume must shrink to one page.
 	Matched int
+	// Learning is how many of the last Skills are studying skills the job
+	// asks for (see Doc.Studying): no bullet backs them, and neither the
+	// page fit nor pruneSkills takes them off.
+	Learning int
 	// backing[i] lists the facts that back Skills[i] (they list the skill
 	// or name it); nil for a group built by hand. See pruneSkills.
 	backing [][]string
@@ -105,9 +109,11 @@ type Doc struct {
 
 	Summary []Bullet
 	Skills  []SkillGroup
-	// Studying lists the studying skills the job asks for. They stay off
-	// the resume (a "currently learning" line reads as a keyword to an ATS
-	// and inflates the match); report.md lists them as gaps.
+	// Studying lists the studying skills the job asks for, in job order
+	// and at most maxStudying. They print at the end of their category's
+	// skill group with no label, so an ATS finds the word; never in the
+	// headline, the summary or a bullet (validator and lint refuse them
+	// there). report.md lists them as listed in skills with no bullet.
 	Studying   []string
 	Experience []Entry
 	Projects   []Entry
@@ -135,6 +141,9 @@ type Doc struct {
 // the page, used to guess where a line wraps.
 const skillLineChars = 110
 
+// maxStudying caps how many studying skills the skills section lists.
+const maxStudying = 5
+
 func (g SkillGroup) lines() int {
 	n := len([]rune(g.Label + ": " + strings.Join(g.Skills, ", ")))
 	return (n + skillLineChars - 1) / skillLineChars
@@ -147,16 +156,22 @@ func (g SkillGroup) lines() int {
 func (d *Doc) trimSkills() bool {
 	for i := len(d.Skills) - 1; i >= 0; i-- {
 		g := &d.Skills[i]
-		if g.Matched == 0 {
+		if g.Matched == 0 && g.Learning == 0 {
 			d.Skills = append(d.Skills[:i], d.Skills[i+1:]...)
 			return true
 		}
+		// The droppable skills sit between the matched ones and the
+		// studying ones at the end.
 		before := g.lines()
-		if before < 2 || len(g.Skills) == g.Matched {
+		if before < 2 || len(g.Skills)-g.Learning == g.Matched {
 			continue
 		}
-		for len(g.Skills) > g.Matched && g.lines() == before {
-			g.Skills = g.Skills[:len(g.Skills)-1]
+		for len(g.Skills)-g.Learning > g.Matched && g.lines() == before {
+			k := len(g.Skills) - g.Learning - 1
+			g.Skills = slices.Delete(g.Skills, k, k+1)
+			if g.backing != nil {
+				g.backing = slices.Delete(g.backing, k, k+1)
+			}
 		}
 		return true
 	}
@@ -225,10 +240,11 @@ func (d *Doc) pruneSkills() []string {
 			groups = append(groups, g)
 			continue
 		}
-		ng := SkillGroup{Label: g.Label}
+		ng := SkillGroup{Label: g.Label, Learning: g.Learning}
 		for i, s := range g.Skills {
 			ids := g.backing[i]
-			if !slices.ContainsFunc(ids, func(id string) bool { return printed[id] }) {
+			learning := i >= len(g.Skills)-g.Learning
+			if !learning && !slices.ContainsFunc(ids, func(id string) bool { return printed[id] }) {
 				dropped = append(dropped, s)
 				continue
 			}

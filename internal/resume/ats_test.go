@@ -143,6 +143,11 @@ func TestCoverageAndSummary(t *testing.T) {
 	if strings.Contains(d.Summary[0].Text, "Kafka") {
 		t.Errorf("studying skill in the summary: %s", d.Summary[0].Text)
 	}
+	// Kafka is listed in skills, but it stays out of the coverable terms
+	// and so out of InSkills.
+	if slices.Contains(c.InSkills, "Kafka") || slices.Contains(c.Coverable, "Kafka") {
+		t.Errorf("studying Kafka counted as coverage: %v %v", c.InSkills, c.Coverable)
+	}
 }
 
 func TestShrink(t *testing.T) {
@@ -156,7 +161,7 @@ func TestShrink(t *testing.T) {
 		t.Fatal("level 1 changed nothing")
 	}
 	for _, g := range d.Skills {
-		if g.Matched == 0 || (g.lines() > 1 && g.Matched != len(g.Skills)) {
+		if (g.Matched == 0 && g.Learning == 0) || (g.lines() > 1 && g.Matched+g.Learning != len(g.Skills)) {
 			t.Errorf("group left that could lose a line: %+v", g)
 		}
 	}

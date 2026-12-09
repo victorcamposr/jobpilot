@@ -453,9 +453,10 @@ func (t *tailor) build(doc *Doc) {
 	// then the other work and project skills, work first and the ones more
 	// facts list first. The page fit trims the tail (Doc.Shrink).
 	type group struct {
-		label  string
-		skills []profile.Skill
-		weight float64
+		label    string
+		skills   []profile.Skill
+		learning []profile.Skill // studying skills the job asks for, in job order
+		weight   float64
 	}
 	var groups []*group
 	byLabel := map[string]*group{}
@@ -470,13 +471,19 @@ func (t *tailor) build(doc *Doc) {
 		}
 		return 0
 	}
+	// Studying skills enter only when the job names them, the first
+	// maxStudying in job order, at the end of their category's group.
+	var learning []profile.Skill
 	for _, s := range p.Skills {
-		if s.Evidence == profile.EvidenceStudying {
-			if jobPos(s) > 0 {
-				doc.Studying = append(doc.Studying, spellBoth(s, t.display(s), jobText))
-			}
-			continue
+		if s.Evidence == profile.EvidenceStudying && jobPos(s) > 0 {
+			learning = append(learning, s)
 		}
+	}
+	sort.SliceStable(learning, func(a, b int) bool { return jobPos(learning[a]) < jobPos(learning[b]) })
+	if len(learning) > maxStudying {
+		learning = learning[:maxStudying]
+	}
+	groupOf := func(s profile.Skill) *group {
 		label := categoryLabel(s.Category, doc.Lang)
 		g, ok := byLabel[label]
 		if !ok {
@@ -484,10 +491,21 @@ func (t *tailor) build(doc *Doc) {
 			byLabel[label] = g
 			groups = append(groups, g)
 		}
+		return g
+	}
+	for _, s := range p.Skills {
+		if s.Evidence == profile.EvidenceStudying {
+			continue
+		}
+		g := groupOf(s)
 		g.skills = append(g.skills, s)
 		if vt, ok := t.vocab.ForSkill(s.Name); ok {
 			g.weight += t.weights[vt.Name]
 		}
+	}
+	for _, s := range learning {
+		g := groupOf(s)
+		g.learning = append(g.learning, s)
 	}
 	sort.SliceStable(groups, func(a, b int) bool { return groups[a].weight > groups[b].weight })
 	evRank := map[profile.Evidence]int{profile.EvidenceWork: 0, profile.EvidenceProject: 1}
@@ -531,6 +549,13 @@ func (t *tailor) build(doc *Doc) {
 			if jobPos(s) > 0 {
 				sg.Matched++
 			}
+		}
+		for _, s := range g.learning {
+			name := spellBoth(s, t.display(s), jobText)
+			sg.Skills = append(sg.Skills, name)
+			sg.backing = append(sg.backing, nil)
+			sg.Learning++
+			doc.Studying = append(doc.Studying, name)
 		}
 		doc.Skills = append(doc.Skills, sg)
 	}
