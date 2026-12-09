@@ -169,7 +169,8 @@ below stays inside what the profile supports:
   `status_en`, a language's `name_en` and `level_en`, a role's `title_en` and a project's `name_en` are used on English resumes. Every
   list item opens with a capital.
 - **Experience and projects**: every role with its best facts, plus the projects that match, plus one fact for each
-  required term the chosen facts would otherwise miss.
+  required term the chosen facts would otherwise miss. Projects that use the language the job leads with come first,
+  then the ones whose facts and stack name more of the job's terms (each term once); profile order breaks ties.
 - **Headings** are the standard ones: Resumo Profissional, Competências Técnicas, Experiência Profissional, Projetos,
   Formação Acadêmica, Idiomas; Professional Summary, Technical Skills, Professional Experience, Projects, Education,
   Languages.

@@ -552,17 +552,21 @@ func (t *tailor) build(doc *Doc) {
 	// Projects: the ones that match the job, best first, at least one.
 	type proj struct {
 		pr    profile.Project
+		leads int
 		score float64
 	}
 	var projs []proj
 	for _, pr := range p.Projects {
-		s := 0.0
-		for _, f := range pr.Facts {
-			s += t.score[f.ID]
-		}
-		projs = append(projs, proj{pr, s})
+		x := proj{pr: pr}
+		x.leads, x.score = t.projectRelevance(pr)
+		projs = append(projs, x)
 	}
-	sort.SliceStable(projs, func(a, b int) bool { return projs[a].score > projs[b].score })
+	sort.SliceStable(projs, func(a, b int) bool {
+		if projs[a].leads != projs[b].leads {
+			return projs[a].leads > projs[b].leads
+		}
+		return projs[a].score > projs[b].score
+	})
 	for i, x := range projs {
 		if i >= maxProjects || (i > 0 && x.score == 0) {
 			break
@@ -982,4 +986,30 @@ func (t *tailor) headlineName(s profile.Skill) string {
 		}
 	}
 	return t.display(s)
+}
+
+// projectRelevance ranks a project for this job: how many of the job's lead
+// languages it used (leadLanguages), then the summed weight of the distinct
+// job terms its facts and stack name. Each term counts once, so a project
+// with many facts on one skill does not outrank one that uses the language
+// the job asks for; the profile order only breaks ties.
+func (t *tailor) projectRelevance(pr profile.Project) (leads int, score float64) {
+	terms := map[string]bool{}
+	for _, f := range pr.Facts {
+		for n := range t.factTerms(f) {
+			terms[n] = true
+		}
+	}
+	for _, vt := range t.vocab.FindProse(strings.Join(pr.Stack, ", ")) {
+		terms[vt.Name] = true
+	}
+	for n := range terms {
+		score += t.weights[n]
+	}
+	for _, l := range t.leads {
+		if vt, ok := t.vocab.ForSkill(l.Name); ok && terms[vt.Name] {
+			leads++
+		}
+	}
+	return leads, score
 }
