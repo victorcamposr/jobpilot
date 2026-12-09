@@ -152,6 +152,16 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 			}
 		}
 	}
+	if doc.Mode == "llm" && t.ach.ID != "" && !t.hasAchievement(doc) {
+		// The rewrite left the achievement out: ask for that sentence
+		// alone before falling back to the fact text.
+		if err := t.askAchievement(ctx, doc, opts.LLM); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			doc.Notes = append(doc.Notes, "LLM request for the achievement sentence failed: "+err.Error())
+		}
+	}
 	t.dedupeSummary(doc)
 	t.ensureSummaryTerms(doc)
 	t.placeAchievement(doc)
@@ -344,7 +354,8 @@ func (t *tailor) secondAchievement(b Bullet) string {
 
 // placeAchievement puts the achievement sentence right after the opening
 // sentence of the summary, adding the fact's own text when no sentence
-// restates it.
+// restates it. That text goes in without the first person (impersonal); when
+// it cannot, the summary leaves the achievement to its bullet.
 func (t *tailor) placeAchievement(doc *Doc) {
 	if t.ach.ID == "" {
 		return
@@ -358,8 +369,17 @@ func (t *tailor) placeAchievement(doc *Doc) {
 	}
 	var a Bullet
 	if idx < 0 {
-		a = Bullet{Text: t.ach.Text, FactIDs: []string{t.ach.ID}, Original: true}
-		doc.Notes = append(doc.Notes, "summary names the pinned achievement with its fact text: "+t.ach.ID)
+		text, ok := impersonal(t.ach.Text)
+		if !ok {
+			doc.Notes = append(doc.Notes, "summary leaves out the pinned achievement "+t.ach.ID+": its fact text is in the first person and no rule rewrites it; its bullet keeps it")
+			return
+		}
+		a = Bullet{Text: text, FactIDs: []string{t.ach.ID}, Original: true}
+		note := "summary names the pinned achievement with its fact text: " + t.ach.ID
+		if text != strings.TrimSpace(t.ach.Text) {
+			note += " (rewritten without the first person: " + text + ")"
+		}
+		doc.Notes = append(doc.Notes, note)
 	} else {
 		a = doc.Summary[idx]
 		doc.Summary = append(doc.Summary[:idx:idx], doc.Summary[idx+1:]...)

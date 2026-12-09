@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/victorcamposr/jobpilot/internal/llm"
@@ -21,7 +22,7 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 4. Write in LANGUAGE. Translate faithfully; never translate technology names. A skill with a "label" is a concept: write it with that label, in LANGUAGE.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
 6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
-7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned".
+7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned". All summary sentences share one voice and none is in the first person, even when the fact is: in Portuguese the third person or impersonal ("Consolidou", "Desenvolve", never "Consolidei", "Desenvolvo"), in English the resume style without "I" or "my" ("Merged", never "I merged").
 8. "headline" is one line phrased like the job title: back-end, every language in lead_languages (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three other technologies the candidate used. suggested_headline is a safe answer.
 9. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
 10. Applicant tracking systems match words. Where a fact backs a job term, write it the way the job does (job_terms.job_spelling) if that spelling is the skill's name or one of its aliases; otherwise keep the profile's name. Spell an acronym out once with the acronym in parentheses only when the skills list that long form as its name or alias: "Amazon Web Services (AWS)", "Dead Letter Queue (DLQ)"; otherwise keep the acronym alone.
@@ -207,6 +208,12 @@ func (t *tailor) rewrite(ctx context.Context, doc *Doc, p llm.Provider, focus []
 			"Name each one in the bullet of a fact that states it, still following every rule:\n" + strings.Join(lines, "\n")
 	}
 
+	if t.ach.ID != "" {
+		prompt += "\n\nThe summary must have a sentence that cites fact " + strconv.Quote(t.ach.ID) +
+			" and restates it as an achievement with its numbers (" + strings.Join(numberList(t.ach.Text), ", ") +
+			"), in the same voice as the other summary sentences."
+	}
+
 	var reply llmReply
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -252,6 +259,10 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 		b.Text = strings.TrimSpace(b.Text)
 		if reason := t.val.Check(b.Text, b.FactIDs, Scope{Summary: true}); reason != "" {
 			reject("summary", b.Text, b.FactIDs, reason)
+			continue
+		}
+		if firstPerson(b.Text) {
+			reject("summary", b.Text, b.FactIDs, "written in the first person; the summary is impersonal")
 			continue
 		}
 		if id := t.secondAchievement(b); id != "" {
@@ -354,4 +365,85 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 		sort.SliceStable(out, func(a, b int) bool { return first(out[a]) < first(out[b]) })
 		e.Bullets = out
 	}
+}
+
+// achievementPrompt asks for the one summary sentence that restates the
+// pinned achievement, when the full rewrite left it out.
+const achievementPrompt = `You write one sentence of a resume summary. You get, as JSON, the job, one fact of the candidate with its id, and the summary sentences already written. Rules:
+1. Restate that fact as an achievement in one sentence of at most 35 words. Keep every number exactly as in the fact. Say only what the fact says: never add a technology, tool, number, metric, seniority word or credential.
+2. Write in LANGUAGE, in the voice of the other summary sentences and never in the first person, even when the fact is: VOICE
+3. Keep technology names as written. Plain characters only: no em dashes, curly quotes, emoji, arrows or symbols.
+Answer with JSON only, no prose, in this shape:
+{"text": "...", "fact_ids": ["FACT"]}`
+
+type achievementRequest struct {
+	Language string   `json:"language"`
+	Job      llmJob   `json:"job"`
+	Fact     llmFact  `json:"fact"`
+	Numbers  []string `json:"numbers_to_keep"`
+	Summary  []string `json:"summary_sentences"`
+}
+
+// hasAchievement reports whether a summary sentence restates the pinned
+// achievement.
+func (t *tailor) hasAchievement(doc *Doc) bool {
+	for _, b := range doc.Summary {
+		if t.isAchievement(b) {
+			return true
+		}
+	}
+	return false
+}
+
+// askAchievement makes one request for the achievement sentence alone and
+// adds it to the summary when the validator accepts it. A refused answer is
+// a rejection; placeAchievement then falls back to the fact text.
+func (t *tailor) askAchievement(ctx context.Context, doc *Doc, p llm.Provider) error {
+	lang, voice := "Portuguese (Brazil)", `third person or impersonal ("Consolidou", "Desenvolve", "Automatizou", never "Consolidei", "Desenvolvo", "Automatizei").`
+	if doc.Lang == EN {
+		lang, voice = "English", `resume style without "I" or "my", starting with the verb ("Merged", never "I merged").`
+	}
+	req := achievementRequest{
+		Language: lang,
+		Job:      llmJob{Title: t.job.Title, Company: t.job.Company},
+		Fact:     llmFact{ID: t.ach.ID, Text: t.ach.Text, Skills: t.ach.Skills, Pinned: true},
+		Numbers:  numberList(t.ach.Text),
+	}
+	for _, b := range doc.Summary {
+		req.Summary = append(req.Summary, b.Text)
+	}
+	payload, err := json.MarshalIndent(req, "", " ")
+	if err != nil {
+		return err
+	}
+	system := strings.NewReplacer("LANGUAGE", lang, "VOICE", voice, "FACT", t.ach.ID).Replace(achievementPrompt)
+	out, err := p.Complete(ctx, system, "Write the achievement sentence. Input:\n"+string(payload))
+	if err != nil {
+		return err
+	}
+	var b Bullet
+	raw, err := llm.ExtractJSON(out)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &b)
+	}
+	if err != nil {
+		return fmt.Errorf("unusable answer: %w", err)
+	}
+	b.Text = strings.TrimSpace(b.Text)
+	reason := t.val.Check(b.Text, b.FactIDs, Scope{Summary: true})
+	switch {
+	case reason != "":
+	case firstPerson(b.Text):
+		reason = "written in the first person; the summary is impersonal"
+	case t.secondAchievement(b) != "":
+		reason = fmt.Sprintf("repeats a number of pinned fact %q; the summary names one pinned achievement", t.secondAchievement(b))
+	case !t.isAchievement(b):
+		reason = fmt.Sprintf("does not restate pinned fact %q with its number", t.ach.ID)
+	}
+	if reason != "" {
+		doc.Rejections = append(doc.Rejections, Rejection{Where: "summary achievement", Text: b.Text, FactIDs: b.FactIDs, Reason: reason})
+		return nil
+	}
+	doc.Summary = append(doc.Summary, Bullet{Text: b.Text, FactIDs: b.FactIDs, achievement: true})
+	return nil
 }

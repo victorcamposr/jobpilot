@@ -145,8 +145,11 @@ below stays inside what the profile supports:
 - **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
   and personal projects, then your achievement, then your most relevant summary facts. The achievement is the first
   pinned fact with a digit of the most recent role (or of the next one when that role has none); the LLM rephrases it
-  like any other sentence and the validator checks its numbers against the fact, and when no sentence restates it
-  with its number the fact's own text goes in. The summary names only that one pinned fact with a number: a sentence
+  like any other sentence and the validator checks its numbers against the fact. When no sentence restates it with
+  its number, one more request asks for that sentence alone; when that fails too, the fact's own text goes in, turned
+  out of the first person ("Consolidei" becomes "Consolidou", a leading "I" is dropped), or stays out of the summary
+  (only its bullet) when first-person words remain. The summary is impersonal: a model sentence in the first person
+  is refused. The summary names only that one pinned fact with a number: a sentence
   that repeats a number of another pinned fact is refused. A summary sentence that repeats a bullet (60% of its words
   in one bullet) is dropped, except the achievement, which keeps its bullet too. Every bullet opens with a capital
   and ends with a period.
