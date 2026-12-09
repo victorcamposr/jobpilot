@@ -88,6 +88,21 @@ type SkillGroup struct {
 	spare        []string
 	spareBacking [][]string
 	filled       []string
+	// core marks a core category (see coreCategoryRank): the page fit
+	// trims its tail but never drops the whole line.
+	core bool
+}
+
+// coreCategoryRank orders the categories every resume shows first, job or
+// not: the languages, then APIs and integration. 0 for the others.
+func coreCategoryRank(cat string) int {
+	switch strings.ToLower(strings.TrimSpace(cat)) {
+	case "language", "languages":
+		return 1
+	case "api", "apis":
+		return 2
+	}
+	return 0
 }
 
 // minGroupSkills is the fewest skills a line of the skills section lists:
@@ -173,7 +188,7 @@ func (g SkillGroup) lines() int {
 func (d *Doc) trimSkills() bool {
 	for i := len(d.Skills) - 1; i >= 0; i-- {
 		g := &d.Skills[i]
-		if g.Matched == 0 && g.Learning == 0 {
+		if g.Matched == 0 && g.Learning == 0 && !g.core {
 			d.Skills = append(d.Skills[:i], d.Skills[i+1:]...)
 			return true
 		}
@@ -262,7 +277,7 @@ func (d *Doc) pruneSkills() []string {
 			groups = append(groups, g)
 			continue
 		}
-		ng := SkillGroup{Label: g.Label, Learning: g.Learning}
+		ng := SkillGroup{Label: g.Label, Learning: g.Learning, core: g.core}
 		var learning []string
 		for i, s := range g.Skills {
 			ids := g.backing[i]

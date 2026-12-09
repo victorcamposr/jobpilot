@@ -479,6 +479,7 @@ func (t *tailor) build(doc *Doc) {
 		skills   []profile.Skill
 		learning []profile.Skill // studying skills the job asks for, in job order
 		weight   float64
+		core     int // coreCategoryRank: 0 for the others
 	}
 	var groups []*group
 	byLabel := map[string]*group{}
@@ -509,7 +510,7 @@ func (t *tailor) build(doc *Doc) {
 		label := categoryLabel(s.Category, doc.Lang)
 		g, ok := byLabel[label]
 		if !ok {
-			g = &group{label: label}
+			g = &group{label: label, core: coreCategoryRank(s.Category)}
 			byLabel[label] = g
 			groups = append(groups, g)
 		}
@@ -529,7 +530,18 @@ func (t *tailor) build(doc *Doc) {
 		g := groupOf(s)
 		g.learning = append(g.learning, s)
 	}
-	sort.SliceStable(groups, func(a, b int) bool { return groups[a].weight > groups[b].weight })
+	// The core categories (languages, then APIs) lead whatever the job
+	// stresses: a back-end resume that opens with "Quality" reads wrong.
+	sort.SliceStable(groups, func(a, b int) bool {
+		ca, cb := groups[a].core, groups[b].core
+		if (ca > 0) != (cb > 0) {
+			return ca > 0
+		}
+		if ca > 0 {
+			return ca < cb
+		}
+		return groups[a].weight > groups[b].weight
+	})
 	evRank := map[profile.Evidence]int{profile.EvidenceWork: 0, profile.EvidenceProject: 1}
 	for _, g := range groups {
 		count := map[string]int{}
@@ -550,7 +562,7 @@ func (t *tailor) build(doc *Doc) {
 			}
 			return count[sa.Name] > count[sb.Name]
 		})
-		sg := SkillGroup{Label: g.label, backing: [][]string{}}
+		sg := SkillGroup{Label: g.label, backing: [][]string{}, core: g.core > 0}
 		for _, s := range g.skills {
 			var ids []string
 			if vt, ok := t.vocab.ForSkill(s.Name); ok {
