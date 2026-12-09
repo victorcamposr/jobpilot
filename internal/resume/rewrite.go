@@ -22,7 +22,7 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 3. Rephrase each fact to echo the job's wording where the fact supports it. Keep every number exactly as in the fact. Keep technology names as written; you may use another name only if it is an alias listed in the skills.
 4. Write in LANGUAGE. Translate faithfully; never translate technology names. A skill with a "label" is a concept: write it with that label, in LANGUAGE.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
-6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
+6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns. Every bullet opens with an action verb, never with the noun made from it: in Portuguese the first person singular, as the facts are written ("Consolidei", "Desenvolvo", "Automatizei", never "Consolidação de", "Desenvolvimento de"); in English the verb alone ("Merged", "Build", never "Migration of", "Development of").
 7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned". All summary sentences share one voice and none is in the first person, even when the fact is: in Portuguese the third person or impersonal ("Consolidou", "Desenvolve", never "Consolidei", "Desenvolvo"), in English the resume style without "I" or "my" ("Merged", never "I merged").
 8. "headline" is one line phrased like the job title: back-end, every language in lead_languages (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three other technologies that a fact lists in its "skills", each by its short name (the acronym alone: "AWS", never "Amazon Web Services (AWS)"). suggested_headline is a safe answer.
 9. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
@@ -331,6 +331,9 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 			if reason == "" && t.cutShort(b.Text, b.FactIDs) {
 				reason = cutShortReason
 			}
+			if reason == "" && t.nominalized(b.Text, b.FactIDs) {
+				reason = "opens with a noun instead of an action verb; the fact text stays"
+			}
 			if reason == "" {
 				fresh := false
 				for _, id := range b.FactIDs {
@@ -485,4 +488,29 @@ func (t *tailor) cutShort(text string, ids []string) bool {
 		facts = append(facts, t.fact(id).Text)
 	}
 	return truncated(text, facts)
+}
+
+// nominalized reports whether a bullet opens with a noun made from a verb
+// ("Consolidação de", "Migration of") while its first cited fact opens
+// with the verb: bullets keep the action verb.
+func (t *tailor) nominalized(text string, ids []string) bool {
+	if len(ids) == 0 || !nounOpening(text) {
+		return false
+	}
+	return !nounOpening(t.fact(ids[0]).Text)
+}
+
+// nounOpening reports whether a text opens with a word ending like a noun
+// made from a verb.
+func nounOpening(s string) bool {
+	w := plainWords(s)
+	if len(w) == 0 {
+		return false
+	}
+	for _, suf := range []string{"cao", "coes", "mento", "mentos", "tion", "tions"} {
+		if len(w[0]) > len(suf)+2 && strings.HasSuffix(w[0], suf) {
+			return true
+		}
+	}
+	return false
 }

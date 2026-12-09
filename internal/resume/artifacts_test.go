@@ -86,3 +86,31 @@ func TestRewriteArtifacts(t *testing.T) {
 		t.Errorf("no cut-short rejection: %+v", d.Rejections)
 	}
 }
+
+// Bullets keep the action verb of the fact: a nominalized rewrite is
+// refused and the prompt asks for the verb.
+func TestBulletsKeepTheVerb(t *testing.T) {
+	if !nounOpening("Consolidação de 110 bots em 9.") || !nounOpening("Migration of the build to GitHub Actions.") ||
+		nounOpening("Consolidei 110 bots em 9.") || nounOpening("Moved the build to GitHub Actions.") {
+		t.Error("nounOpening")
+	}
+	p := exampleProfile(t)
+	reply := `{"entries": [{"id": "acme", "bullets": [
+		{"text": "Migration of the build and deploy of 12 services to GitHub Actions.", "fact_ids": ["acme-ci"]}]}]}`
+	var system string
+	d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: EN, LLM: &llm.Fake{Func: func(s, _ string) (string, error) {
+		system = s
+		return reply, nil
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(system, "opens with an action verb") {
+		t.Error("the prompt does not ask for the action verb")
+	}
+	for _, b := range d.Experience[0].Bullets {
+		if strings.HasPrefix(b.Text, "Migration of") {
+			t.Errorf("nominalized bullet kept: %q", b.Text)
+		}
+	}
+}
