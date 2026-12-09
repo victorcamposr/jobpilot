@@ -12,6 +12,7 @@ import (
 type filterSettings struct {
 	Levels    []string `yaml:"levels"`
 	Languages []string `yaml:"languages"`
+	English   string   `yaml:"english"`
 }
 
 // readSettings reads the matcher keys of a settings file. A missing file
@@ -57,4 +58,18 @@ func LoadLanguages(path string) ([]Language, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return langs, nil
+}
+
+// LoadEnglish reads the english key of a settings file. A missing file or
+// key gives EnglishAny.
+func LoadEnglish(path string) (English, error) {
+	s, err := readSettings(path)
+	if err != nil {
+		return "", err
+	}
+	e, err := ParseEnglish(s.English)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	return e, nil
 }

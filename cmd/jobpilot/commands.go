@@ -57,6 +57,10 @@ func openEnv(ctx context.Context) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
+	english, err := match.LoadEnglish(settingsPath(dir))
+	if err != nil {
+		return nil, err
+	}
 	st, err := store.Open(ctx, dbPath(dir))
 	if err != nil {
 		return nil, err
@@ -64,6 +68,7 @@ func openEnv(ctx context.Context) (*env, error) {
 	m := match.New(p, a)
 	m.SetLevels(levels)
 	m.SetLanguages(langs)
+	m.SetEnglish(english)
 	return &env{dir: dir, store: st, matcher: m, profile: p, languages: langs}, nil
 }
 

@@ -1,4 +1,5 @@
-// Package match filters jobs (remote, region, language, level), scores them
+// Package match filters jobs (remote, region, language, level, English),
+// scores them
 // against the profile and lists the skills they ask for that the profile
 // lacks.
 package match
@@ -85,11 +86,12 @@ type Matcher struct {
 	vocab     *Vocab
 	levels    []Level
 	languages []Language
+	english   English
 }
 
 // New builds a matcher over the vocabulary of the profile (see NewVocab).
 func New(p *profile.Profile, a *profile.Answers) *Matcher {
-	return &Matcher{answers: a, vocab: NewVocab(p), levels: DefaultLevels, languages: DefaultLanguages}
+	return &Matcher{answers: a, vocab: NewVocab(p), levels: DefaultLevels, languages: DefaultLanguages, english: EnglishAny}
 }
 
 // SetLevels sets the job levels the filter accepts; empty restores
@@ -108,6 +110,16 @@ func (m *Matcher) SetLanguages(langs []Language) {
 		langs = DefaultLanguages
 	}
 	m.languages = append([]Language(nil), langs...)
+}
+
+// SetEnglish sets how much English the candidate works in; with
+// EnglishBasic a job that needs more fails (see AsksEnglish). Empty is
+// EnglishAny.
+func (m *Matcher) SetEnglish(e English) {
+	if e == "" {
+		e = EnglishAny
+	}
+	m.english = e
 }
 
 // Vocab returns the terms the matcher recognizes.
@@ -138,6 +150,12 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	}
 	if ok, reason := levelOK(j, m.levels); !ok {
 		fail(reason)
+	}
+	if m.english == EnglishBasic {
+		if asks, ev := AsksEnglish(j); asks {
+			fail("asks for English")
+			r.Notes = append(r.Notes, "English: "+ev)
+		}
 	}
 	if reservedRe.MatchString(j.Title) {
 		fail("reserved for people with disabilities")

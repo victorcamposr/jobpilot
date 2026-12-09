@@ -53,8 +53,8 @@ internal/notify/       daily report
 | inhire.app | `api.inhire.app/job-posts/public/pages` + one call per remote technical job | same |
 | Gupy career pages | `{co}.gupy.io` list + `/jobs/{id}` page per remote technical job | same |
 | Remotar | `api.remotar.com.br/jobs?search=` | employer link per posting |
-| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` | attribution |
-| backend-br/vagas | GitHub Issues API, labels `Go`, `Remoto` | token optional |
+| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` (`node.js` too with `languages: [.., node]`) | attribution |
+| backend-br/vagas | GitHub Issues API, label `Go` (and `Node.js` with `node`) | token optional |
 | Himalayas | `himalayas.app/jobs/api/search` | do not redistribute |
 | RemoteOK | `remoteok.com/api` | attribution |
 | We Work Remotely | RSS back-end category | attribution |
@@ -68,8 +68,10 @@ company + title, so the same job seen on two boards is one row.
 ## Matching
 
 - **Filter**: remote only (Brazil by default, `international: true` widens it),
-  Go present in title or requirements, level in `levels` of settings.yaml
-  (default mid and unspecified), never intern, staff or principal.
+  one of `languages` of settings.yaml present (Go by default, Node.js with
+  `node`), level in `levels` (default mid and unspecified), never intern,
+  staff or principal; with `english: basic`, no job written in English or
+  asking for fluent or spoken English.
 - **Score** (0-100): weighted keyword hits of the job against profile skills,
   where a skill used at work weighs more than a skill used in a project;
   required items weigh more than nice-to-have.

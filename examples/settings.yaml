@@ -18,6 +18,12 @@ levels: [mid, unspecified]
 # jobs too; LinkedIn and gupy.terms below are yours to extend.
 languages: [go]
 
+# English you can work in: any (default, no filter) or basic. With basic, a
+# job written in English or asking for fluent, advanced or spoken English
+# fails; "inglês técnico", English for reading and English as a nice-to-have
+# pass.
+english: any
+
 # Apply engine settings. Copy to JOBPILOT_HOME/settings.yaml; every key is
 # optional and falls back to the values below.
 

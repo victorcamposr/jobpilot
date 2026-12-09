@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/victorcamposr/jobpilot/internal/source"
 )
@@ -285,4 +286,124 @@ func noLanguageReason(langs []Language) string {
 		names[i] = l.Label()
 	}
 	return "no " + strings.Join(names, " or ")
+}
+
+// English is how much English the candidate can work in.
+type English string
+
+const (
+	EnglishAny   English = "any"   // no filter
+	EnglishBasic English = "basic" // jobs in English or asking for spoken English fail
+)
+
+// ParseEnglish reads the english key of settings.yaml. Empty gives
+// EnglishAny.
+func ParseEnglish(s string) (English, error) {
+	switch e := English(strings.ToLower(strings.TrimSpace(s))); e {
+	case "":
+		return EnglishAny, nil
+	case EnglishAny, EnglishBasic:
+		return e, nil
+	}
+	return "", fmt.Errorf("english: %q is not one of any, basic", s)
+}
+
+var (
+	// englishAskRe finds a requirement of spoken, fluent or advanced English,
+	// in Portuguese, Spanish and English: "inglês avançado", "inglês
+	// intermediário/avançado", "fluência em inglês", "inglês (B2)", "advanced
+	// English", "fluent in English", "English (C1)". "Inglês técnico" and a
+	// bare "inglês" do not match. Go's \b is ASCII-only, so no \b follows an
+	// accented letter.
+	englishAskRe = regexp.MustCompile(`(?i)` +
+		// PT/ES: inglês + level.
+		`ingl[êée]s\s*[(:,\-–]?\s*(?:n[íi]vel\s*)?(?:avan[çcz]ado|fluente|fluido|intermedi[áa]rio|intermedio|conversacional|proficiente|obrigat[óo]rio|(?:b2|c1|c2)\b)` +
+		// PT/ES: fluência em inglês, comunicação em inglês, reuniões em inglês.
+		`|(?:flu[êe]ncia|fluidez|profici[êe]ncia|conversa[çc][ãa]o|comunica[çc][ãa]o(?:\s+(?:oral|verbal|escrita|fluente))?|reuni[õo]es|entrevistas?)\s+(?:em|no|de|en)\s+ingl[êée]s` +
+		`|\bfal(?:ar|e|a)\s+ingl[êe]s|\b(?:bom|boa|[óo]timo|s[óo]lido)\s+(?:n[íi]vel\s+de\s+)?ingl[êe]s` +
+		`|\bnivel\s+(?:de\s+)?ingl[ée]s\s+(?:avanzado|alto|fluido)` +
+		// EN: advanced English, strong written and verbal English.
+		`|\b(?:advanced|fluent|fluency|proficient|business|professional|conversational|excellent|strong|good|upper[- ]intermediate)\s+(?:(?:level|command)\s+(?:of\s+)?)?(?:(?:written\s+and\s+(?:spoken|verbal)|(?:spoken|verbal)\s+and\s+written|spoken|verbal|written)\s+)?english\b` +
+		// EN: English (C1), English fluency, English is required.
+		`|\benglish\s*[(:,\-–]?\s*(?:level\s*)?(?:fluency|proficiency|fluent|advanced|(?:b2|c1|c2)\b)` +
+		`|\benglish\s+(?:is\s+)?(?:required|mandatory|a must)\b` +
+		// EN: fluent in English, communication skills in English.
+		`|\b(?:fluency|proficiency|fluent|communicate|communication(?:\s+skills)?)\s+in\s+english\b`)
+
+	// englishReadingRe, right after a match, makes it a reading requirement
+	// ("inglês intermediário para leitura de documentação"), which passes.
+	englishReadingRe = regexp.MustCompile(`(?i)^.{0,40}?(t[ée]cnico|leitura|lectura|reading|documenta)`)
+
+	// englishOptionalRe makes a sentence that asks for English a nice-to-have
+	// ("inglês avançado é um diferencial"), which passes.
+	englishOptionalRe = regexp.MustCompile(`(?i)diferencia|desej[áa]ve|deseable|\bplus\b|nice[- ]to[- ]have|\bbonus\b|\bb[ôo]nus\b|n[ãa]o (é )?obrigat[óo]rio|not required|\boptional\b|opcional|\bpreferred\b|preferencial|valorizad[oa]`)
+)
+
+// Common function words of English and of Portuguese or Spanish, to tell the
+// language a description is written in. Words both sides use ("a", "as",
+// "do", "no") are left out.
+var (
+	englishStopwords = set("the", "and", "of", "to", "you", "with", "for", "our", "we", "will", "are", "is", "in",
+		"on", "be", "your", "this", "that", "have", "an", "at", "or", "from", "by", "who", "what", "it", "their",
+		"they", "can", "about", "us", "all", "which")
+	romanceStopwords = set("de", "e", "o", "que", "para", "com", "em", "os", "da", "das", "dos", "uma", "um",
+		"você", "voce", "não", "nao", "na", "nas", "nos", "se", "por", "mais", "ao", "aos", "seu", "sua", "seus",
+		"suas", "é", "nossa", "nosso", "nossos", "ou", "pelo", "pela", "como", "el", "la", "los", "las", "y",
+		"en", "con", "del", "una", "es", "tu", "nuestro", "nuestra", "lo", "al", "más", "usted")
+)
+
+// writtenInEnglish reports whether a description is written in English: at
+// least 20 function words counted, 70% or more of them English. The title
+// is not read; many Brazilian jobs have an English title over a Portuguese
+// description, and a bilingual description passes.
+func writtenInEnglish(desc string) bool {
+	var en, ro int
+	for _, w := range strings.FieldsFunc(strings.ToLower(desc), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		switch {
+		case englishStopwords[w]:
+			en++
+		case romanceStopwords[w]:
+			ro++
+		}
+	}
+	return en+ro >= 20 && float64(en) >= 0.7*float64(en+ro)
+}
+
+// AsksEnglish reports whether a job needs more English than reading: its
+// description is written in English, or it asks for fluent, advanced or
+// spoken English outside a nice-to-have. The string shows why.
+func AsksEnglish(j source.Job) (bool, string) {
+	if writtenInEnglish(j.Description) {
+		return true, "description in English"
+	}
+	if ev := englishAsk(j.Title); ev != "" {
+		return true, "title: " + ev
+	}
+	for _, p := range splitSections(j.Description) {
+		if p.section == SectionNice {
+			continue
+		}
+		if ev := englishAsk(p.text); ev != "" {
+			return true, ev
+		}
+	}
+	return false, ""
+}
+
+// englishAsk returns the sentence of text that requires English, shortened,
+// or "".
+func englishAsk(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		for _, sent := range sentences(line) {
+			if englishOptionalRe.MatchString(sent) {
+				continue
+			}
+			for _, loc := range englishAskRe.FindAllStringIndex(sent, -1) {
+				if !englishReadingRe.MatchString(sent[loc[1]:]) {
+					return snippet(sent, loc[0])
+				}
+			}
+		}
+	}
+	return ""
 }
