@@ -202,7 +202,7 @@ below stays inside what the profile supports:
   with your name as Title and Author metadata, and a plain DOCX for the ATSs that parse Word better. Typographic
   characters (dashes, curly quotes, ligatures, bullet glyphs) become plain ones. When the PDF spills past one page,
   the command takes one skills line at a time off the least relevant categories (never a skill the job names),
-  then bullets, and prints again. The bullet cut first is the one whose job terms other printed bullets still cover,
+  then bullets (older roles and the second project before the current role), and prints again. The bullet cut first is the one whose job terms other printed bullets still cover,
   so a bullet that alone backs a term the job asks for (tests, code review) outlives one that repeats Go.
 - **ATS lint.** The PDF text (read back with [ledongthuc/pdf](https://github.com/ledongthuc/pdf)) and the DOCX text
   must contain your name, email, every heading in order, every title with its dates, and fit in two pages. A failed

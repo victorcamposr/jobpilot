@@ -217,20 +217,28 @@ func (d *Doc) trimSkills() bool {
 // Shrink makes the resume shorter by one step of a level and reports
 // whether it changed anything. Level 1 takes one line off the skills
 // section (see trimSkills); call it again while the page spills, it reports
-// false once only the job's skills are left. Level 2 keeps fewer bullets (3
-// for the current role, 1 for older roles, 3 per project, 2 projects),
-// level 3 keeps 2 bullets for the current role and per project, and 1
-// project. Bullets of pinned facts are cut last.
+// false once only the job's skills are left. Level 2 goes in steps too, the
+// current role last: 1 bullet for older roles, 3 per project and 2 projects;
+// then 1 bullet for the second project; then 3 for the current role. Level 3
+// keeps 2 bullets for the current role and for the one project left. Bullets
+// of pinned facts are cut last.
 func (d *Doc) Shrink(level int) bool {
-	changed := false
+	type limits struct{ current, past, first, second, projects int }
+	var steps []limits
 	switch level {
 	case 1:
-		changed = d.trimSkills()
-	case 2, 3:
-		cur, past, proj, projs := 3, 1, 3, 2
-		if level == 3 {
-			cur, proj, projs = 2, 2, 1
+		return d.trimSkills()
+	case 2:
+		steps = []limits{
+			{maxBulletsCurrent, 1, 3, 3, 2},
+			{maxBulletsCurrent, 1, 3, 1, 2},
+			{3, 1, 3, 1, 2},
 		}
+	case 3:
+		steps = []limits{{2, 1, 2, 1, 1}}
+	}
+	for _, l := range steps {
+		changed := false
 		cut := func(e *Entry, n int) {
 			for len(e.Bullets) > n {
 				e.Bullets, changed = d.dropLeast(e), true
@@ -238,22 +246,27 @@ func (d *Doc) Shrink(level int) bool {
 		}
 		for i := range d.Experience {
 			if i == 0 {
-				cut(&d.Experience[i], cur)
+				cut(&d.Experience[i], l.current)
 			} else {
-				cut(&d.Experience[i], past)
+				cut(&d.Experience[i], l.past)
 			}
 		}
 		for i := range d.Projects {
-			cut(&d.Projects[i], proj)
+			if i == 0 {
+				cut(&d.Projects[i], l.first)
+			} else {
+				cut(&d.Projects[i], l.second)
+			}
 		}
-		if len(d.Projects) > projs {
-			d.Projects, changed = d.Projects[:projs], true
+		if len(d.Projects) > l.projects {
+			d.Projects, changed = d.Projects[:l.projects], true
 		}
 		if changed {
 			d.pruneSkills()
+			return true
 		}
 	}
-	return changed
+	return false
 }
 
 // pruneSkills drops from the skills section every skill no printed bullet

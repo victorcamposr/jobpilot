@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,31 @@ func TestShrinkKeepsUniqueJobTerms(t *testing.T) {
 	got := factIDs(d.Projects[0].Bullets)
 	if !slices.Equal(got, []string{"tests", "events", "k8s"}) {
 		t.Errorf("after the cut %v, want the Kubernetes and test bullets kept", got)
+	}
+}
+
+// The page fit takes lines off the second project before it touches the
+// current role.
+func TestShrinkCutsCurrentRoleLast(t *testing.T) {
+	bullets := func(id string, n int) []Bullet {
+		var out []Bullet
+		for i := range n {
+			s := fmt.Sprintf("%s-%d", id, i)
+			out = append(out, Bullet{Text: s, FactIDs: []string{s}})
+		}
+		return out
+	}
+	d := &Doc{
+		Experience: []Entry{{Bullets: bullets("now", 4)}, {Bullets: bullets("before", 2)}},
+		Projects:   []Entry{{Bullets: bullets("first", 4)}, {Bullets: bullets("second", 3)}},
+	}
+	var got [][4]int
+	for d.Shrink(2) {
+		got = append(got, [4]int{len(d.Experience[0].Bullets), len(d.Experience[1].Bullets), len(d.Projects[0].Bullets), len(d.Projects[1].Bullets)})
+	}
+	want := [][4]int{{4, 1, 3, 3}, {4, 1, 3, 1}, {3, 1, 3, 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("steps %v, want %v", got, want)
 	}
 }
 
