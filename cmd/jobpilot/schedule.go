@@ -68,7 +68,8 @@ func openRunLog(dir string, day time.Time) (*os.File, error) {
 }
 
 // cmdScheduled is what the scheduled task runs: jobpilot run, then
-// jobpilot report, everything written to the day's run log.
+// jobpilot inbox --act and jobpilot report, everything written to the
+// day's run log.
 func cmdScheduled(ctx context.Context, args []string, _ io.Writer) error {
 	fs := newFlags("scheduled")
 	homeDir := fs.String("home", "", "data dir (JOBPILOT_HOME) for this run")
@@ -95,9 +96,10 @@ func cmdScheduled(ctx context.Context, args []string, _ io.Writer) error {
 	if runErr != nil {
 		fmt.Fprintf(logFile, "run failed: %v\n", runErr)
 	}
-	// The replies of companies, read after the run so the report has them;
-	// a failure here (Outlook signed out) never fails the run.
-	if err := cmdInbox(ctx, nil, logFile); err != nil {
+	// The replies of companies, read after the run so the report has them,
+	// with their confirmation links opened; a failure here (Outlook signed
+	// out) never fails the run.
+	if err := cmdInbox(ctx, []string{"--act"}, logFile); err != nil {
 		fmt.Fprintf(logFile, "inbox failed: %v\n", err)
 	}
 	if err := cmdReport(ctx, nil, logFile); err != nil {

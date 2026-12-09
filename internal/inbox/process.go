@@ -30,6 +30,7 @@ type Summary struct {
 	New      int // stored now
 	LLMCalls int
 	ByKind   map[string]int // of the new ones
+	ByAction map[string]int // of the new ones: confirm, owner, ignore
 	Changes  []string       // status changes, one line each
 }
 
@@ -42,7 +43,7 @@ func (p *Processor) logf(format string, args ...any) {
 // Process handles the messages oldest first, so a later e-mail of the same
 // process has the last word on the status.
 func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message) (Summary, error) {
-	sum := Summary{Read: len(msgs), ByKind: map[string]int{}}
+	sum := Summary{Read: len(msgs), ByKind: map[string]int{}, ByAction: map[string]int{}}
 	sorted := append([]Message(nil), msgs...)
 	sort.SliceStable(sorted, func(i, k int) bool { return sorted[i].At.Before(sorted[k].At) })
 	maxLLM := p.MaxLLM
@@ -91,6 +92,11 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 			Platform: match.Platform, Company: match.Company, Kind: v.Kind, Step: v.Step, Ask: v.Ask, Link: v.Link,
 			Deadline: v.Deadline, DecidedBy: v.By, Excerpt: cut(strings.Join(strings.Fields(m.Text), " "), 1500),
 		}
+		act := Decide(m, v, match)
+		rec.Action, rec.ActionReason = act.Kind, act.Reason
+		if act.Link != "" {
+			rec.Link = act.Link
+		}
 		if match.Job != nil {
 			rec.JobID = match.Job.JobID
 		}
@@ -102,7 +108,12 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 		}
 		sum.New++
 		sum.ByKind[v.Kind]++
-		if match.Job != nil {
+		if act.Kind != "" {
+			sum.ByAction[act.Kind]++
+		}
+		// A link jobpilot confirms itself and an ignored nudge leave the
+		// application where it is.
+		if match.Job != nil && act.Kind != ActConfirm && act.Kind != ActIgnore {
 			change, err := p.applyStatus(ctx, match.Job, m, v)
 			if err != nil {
 				return sum, err

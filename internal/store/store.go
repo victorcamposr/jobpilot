@@ -183,6 +183,9 @@ var migrations = []string{
 
 	// 4: e-mails about applications (inbox.go).
 	inboxMigration,
+
+	// 5: what jobpilot does about an e-mail, and what came of it (inbox.go).
+	inboxActionMigration,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

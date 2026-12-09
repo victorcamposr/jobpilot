@@ -299,10 +299,14 @@ var (
 		`alerta de vaga|newsletter|webinar|top jobs|vagas da semana|is hiring|esta contratando|estao contratando|` +
 		`people (also )?viewed|viewed your profile|visualizou (o )?seu perfil|apareceu em|appeared in|` +
 		`curso|course|desconto|discount|promo)`)
-	// accountMailRe marks account e-mails of the platforms: codes,
-	// address checks, passwords.
-	accountMailRe = re(`(security code|codigo de (seguranca|verificacao|acesso)|verification code|verify your (e-?mail|account)|` +
-		`confirm(e)? (your|seu|o seu) (e-?mail|endereco)|password|senha|sign[- ]in|login|two[- ]factor)`)
+	// accountMailRe marks account e-mails of the platforms: codes and
+	// passwords.
+	accountMailRe = re(`(security code|codigo de (seguranca|verificacao|acesso)|verification code|` +
+		`password|senha|sign[- ]in|login|two[- ]factor)`)
+	// addressCheckRe marks an address or account check, kept only from a
+	// hiring platform or about an application (inbox --act opens its link).
+	addressCheckRe = re(`(verify your (e-?mail|account)|confirm(e)? (your|seu|o seu) (e-?mail|endereco)|` +
+		`(ative|activate|activa) (sua |your |tu )?(conta|account|cuenta)|confirma tu correo)`)
 	// bulkSenderRe marks a mailbox that sends in bulk (no person writes
 	// from it).
 	bulkSenderRe = re(`^(no-?reply|do-?not-?reply|newsletters?|news|marketing|mkt|promo|ofertas|comunicados?|hello|info|notifications?)\b`)
@@ -321,6 +325,10 @@ func (l *Linker) Relevant(m Message) bool {
 	subject := fold(m.Subject)
 	if alertRe.MatchString(subject) || accountMailRe.MatchString(subject) {
 		return false
+	}
+	if addressCheckRe.MatchString(subject) {
+		p := PlatformOf(m.Address)
+		return (p != "" && p != "linkedin") || l.Link(m).Job != nil || jobMailRe.MatchString(subject)
 	}
 	switch p := PlatformOf(m.Address); p {
 	case "linkedin":

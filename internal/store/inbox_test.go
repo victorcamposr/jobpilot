@@ -90,3 +90,45 @@ func TestInboxMessages(t *testing.T) {
 		t.Fatalf("after delete: %+v", got)
 	}
 }
+
+func TestInboxActions(t *testing.T) {
+	ctx := context.Background()
+	s := open(t)
+	id, _, err := s.UpsertJob(ctx, job("gupy", "7", "Globex", "Go Developer", "https://globex.gupy.io/jobs/7"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	confirm := InboxMessage{JobID: id, Address: "no-reply@gupy.io", Subject: "Confirme seu e-mail", ReceivedAt: at,
+		Kind: MailNextStep, Step: "verify", Link: "https://login.gupy.io/confirm?t=1", Action: ActionConfirm, ActionReason: "e-mail confirmation"}
+	cid, _, err := s.SaveInboxMessage(ctx, confirm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := InboxMessage{Address: "talent@hooli.example", Subject: "Interview", ReceivedAt: at.Add(time.Minute),
+		Kind: MailNextStep, Step: "schedule", Action: ActionOwner, ActionReason: "interview to schedule"}
+	if _, _, err := s.SaveInboxMessage(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	todo, err := s.InboxToConfirm(ctx, at.Add(-time.Hour))
+	if err != nil || len(todo) != 1 || todo[0].ID != cid || todo[0].Action != ActionConfirm || todo[0].ActionReason != "e-mail confirmation" {
+		t.Fatalf("InboxToConfirm = %+v, %v", todo, err)
+	}
+	if err := s.SetInboxActed(ctx, cid, ActResultDone, "opened login.gupy.io", "out/inbox-actions/a.png"); err != nil {
+		t.Fatal(err)
+	}
+	if todo, _ := s.InboxToConfirm(ctx, at.Add(-time.Hour)); len(todo) != 0 {
+		t.Fatalf("acted on twice: %+v", todo)
+	}
+	acted, err := s.InboxActedBetween(ctx, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+	if err != nil || len(acted) != 1 || acted[0].ActionResult != ActResultDone || acted[0].ActionShot != "out/inbox-actions/a.png" || acted[0].ActedAt.IsZero() {
+		t.Fatalf("InboxActedBetween = %+v, %v", acted, err)
+	}
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM events WHERE job_id = ? AND kind = 'inbox_action' AND message LIKE 'done: opened%'`, id).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("events %d %v", n, err)
+	}
+	if err := s.SetInboxActed(ctx, 9999, ActResultDone, "", ""); err != ErrNotFound {
+		t.Fatalf("unknown id: %v", err)
+	}
+}

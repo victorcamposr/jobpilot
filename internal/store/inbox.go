@@ -35,6 +35,27 @@ const inboxMigration = `CREATE TABLE inbox_messages (
 	CREATE INDEX inbox_messages_received ON inbox_messages(received_at);
 	CREATE INDEX inbox_messages_job ON inbox_messages(job_id);`
 
+// inboxActionMigration (5) adds what jobpilot does about an e-mail
+// (confirm, owner, ignore) and, for the links it opens, what came of it.
+const inboxActionMigration = `ALTER TABLE inbox_messages ADD COLUMN action TEXT NOT NULL DEFAULT '';
+	ALTER TABLE inbox_messages ADD COLUMN action_reason TEXT NOT NULL DEFAULT '';
+	ALTER TABLE inbox_messages ADD COLUMN action_result TEXT NOT NULL DEFAULT '';
+	ALTER TABLE inbox_messages ADD COLUMN action_note TEXT NOT NULL DEFAULT '';
+	ALTER TABLE inbox_messages ADD COLUMN action_shot TEXT NOT NULL DEFAULT '';
+	ALTER TABLE inbox_messages ADD COLUMN acted_at TEXT;
+	CREATE INDEX inbox_messages_action ON inbox_messages(action, action_result);`
+
+// Actions on an e-mail, and the results of the confirm action.
+const (
+	ActionConfirm = "confirm" // a confirmation link jobpilot opens itself
+	ActionOwner   = "owner"   // only the owner can do it
+	ActionIgnore  = "ignore"  // not worth the owner's time
+
+	ActResultDone   = "done"   // the link was opened and nothing more is asked
+	ActResultOwner  = "owner"  // opened, but the page asks for more
+	ActResultFailed = "failed" // the page did not open
+)
+
 // Kinds of an e-mail about an application.
 const (
 	MailConfirmation = "confirmation"
@@ -63,6 +84,13 @@ type InboxMessage struct {
 	DecidedBy  string // rule or llm
 	Excerpt    string // start of the text, for a later look
 	SeenAt     time.Time
+
+	Action       string // Action* constant, empty when there is nothing to do
+	ActionReason string // why, in a few English words
+	ActionResult string // confirm only: ActResult*, empty until acted on
+	ActionNote   string // what happened on the page
+	ActionShot   string // screenshot of the page, relative to the data dir
+	ActedAt      time.Time
 
 	// Filled by the read queries.
 	Title string // job title, when linked
@@ -102,11 +130,11 @@ func (s *Store) SaveInboxMessage(ctx context.Context, m InboxMessage) (id int64,
 	}
 	res, err := s.db.ExecContext(ctx, `
 		INSERT INTO inbox_messages (msg_key, job_id, folder, sender, address, subject, received_at, platform, company,
-			kind, step, ask, link, deadline, decided_by, excerpt, seen_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			kind, step, ask, link, deadline, decided_by, excerpt, seen_at, action, action_reason)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT (msg_key) DO NOTHING`,
 		m.Key, job, m.Folder, m.Sender, m.Address, m.Subject, ts(m.ReceivedAt), m.Platform, m.Company,
-		m.Kind, m.Step, m.Ask, m.Link, m.Deadline, m.DecidedBy, m.Excerpt, ts(seen))
+		m.Kind, m.Step, m.Ask, m.Link, m.Deadline, m.DecidedBy, m.Excerpt, ts(seen), m.Action, m.ActionReason)
 	if err != nil {
 		return 0, false, err
 	}
@@ -119,7 +147,8 @@ func (s *Store) SaveInboxMessage(ctx context.Context, m InboxMessage) (id int64,
 }
 
 const inboxColumns = `m.id, m.msg_key, COALESCE(m.job_id, 0), m.folder, m.sender, m.address, m.subject, m.received_at,
-	m.platform, m.company, m.kind, m.step, m.ask, m.link, m.deadline, m.decided_by, m.excerpt, m.seen_at, COALESCE(j.title, '')`
+	m.platform, m.company, m.kind, m.step, m.ask, m.link, m.deadline, m.decided_by, m.excerpt, m.seen_at, COALESCE(j.title, ''),
+	m.action, m.action_reason, m.action_result, m.action_note, m.action_shot, m.acted_at`
 
 func (s *Store) inboxQuery(ctx context.Context, where string, args ...any) ([]InboxMessage, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+inboxColumns+` FROM inbox_messages m LEFT JOIN jobs j ON j.id = m.job_id
@@ -131,12 +160,13 @@ func (s *Store) inboxQuery(ctx context.Context, where string, args ...any) ([]In
 	var out []InboxMessage
 	for rows.Next() {
 		var m InboxMessage
-		var rec, seen sql.NullString
+		var rec, seen, acted sql.NullString
 		if err := rows.Scan(&m.ID, &m.Key, &m.JobID, &m.Folder, &m.Sender, &m.Address, &m.Subject, &rec,
-			&m.Platform, &m.Company, &m.Kind, &m.Step, &m.Ask, &m.Link, &m.Deadline, &m.DecidedBy, &m.Excerpt, &seen, &m.Title); err != nil {
+			&m.Platform, &m.Company, &m.Kind, &m.Step, &m.Ask, &m.Link, &m.Deadline, &m.DecidedBy, &m.Excerpt, &seen, &m.Title,
+			&m.Action, &m.ActionReason, &m.ActionResult, &m.ActionNote, &m.ActionShot, &acted); err != nil {
 			return nil, err
 		}
-		m.ReceivedAt, m.SeenAt = parseTS(rec), parseTS(seen)
+		m.ReceivedAt, m.SeenAt, m.ActedAt = parseTS(rec), parseTS(seen), parseTS(acted)
 		out = append(out, m)
 	}
 	return out, rows.Err()
@@ -151,6 +181,46 @@ func (s *Store) InboxReceivedSince(ctx context.Context, since time.Time) ([]Inbo
 // InboxSeenBetween lists the e-mails first read in [from, to), oldest first.
 func (s *Store) InboxSeenBetween(ctx context.Context, from, to time.Time) ([]InboxMessage, error) {
 	return s.inboxQuery(ctx, `m.seen_at >= ? AND m.seen_at < ?`, ts(from), ts(to))
+}
+
+// InboxActedBetween lists the e-mails jobpilot acted on in [from, to),
+// oldest first.
+func (s *Store) InboxActedBetween(ctx context.Context, from, to time.Time) ([]InboxMessage, error) {
+	return s.inboxQuery(ctx, `m.acted_at >= ? AND m.acted_at < ?`, ts(from), ts(to))
+}
+
+// InboxToConfirm lists the e-mails received at or after since whose
+// confirmation link was not opened yet, oldest first.
+func (s *Store) InboxToConfirm(ctx context.Context, since time.Time) ([]InboxMessage, error) {
+	return s.inboxQuery(ctx, `m.action = ? AND m.action_result = '' AND m.received_at >= ?`, ActionConfirm, ts(since))
+}
+
+// SetInboxActed records what came of the action on an e-mail and, when the
+// e-mail is linked to a job, adds an inbox_action event to the job.
+func (s *Store) SetInboxActed(ctx context.Context, id int64, result, note, shot string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := ts(s.now())
+	res, err := tx.ExecContext(ctx, `UPDATE inbox_messages SET action_result = ?, action_note = ?, action_shot = ?, acted_at = ? WHERE id = ?`,
+		result, note, shot, now, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	msg := result
+	if note != "" {
+		msg += ": " + note
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO events (job_id, kind, message, at)
+		SELECT job_id, 'inbox_action', ?, ? FROM inbox_messages WHERE id = ? AND job_id IS NOT NULL`, msg, now, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // AppliedJob is a job an e-mail may answer: one with an application row,

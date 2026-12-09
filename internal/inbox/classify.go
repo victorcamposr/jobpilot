@@ -1,7 +1,9 @@
 // Package inbox reads the replies of companies from the mailbox, links each
 // one to an application and tells what it says: a confirmation, a
-// rejection or a next step the owner has to take. It only reads: it never
-// answers an e-mail nor opens the links it finds.
+// rejection or a next step the owner has to take, and decides what to do
+// about it (Decide): open a confirmation link itself, leave it to the
+// owner, or ignore it. It never answers an e-mail, and the only links it
+// opens are the confirmation links of an Actor.
 package inbox
 
 import (
@@ -22,6 +24,7 @@ const (
 	StepTest     = "test"
 	StepSchedule = "schedule"
 	StepDocument = "document"
+	StepVerify   = "verify" // confirm an address, an account or an application by a link
 	StepOther    = "other"
 )
 
@@ -98,7 +101,7 @@ var (
 		`your application (to|for) .{1,80} (has been|was) (received|submitted|sent)|we got your application|application confirmation)`)
 
 	// nextStepRe marks a message that asks for an action now.
-	nextStepRe = re(`\b(proxima etapa|proximas etapas|proximo passo|proximos passos|next step|next steps|` +
+	nextStepRe = re(`\b(proxima etapa|proximas etapas|proximo passo|proximos passos|next step|next steps|siguiente paso|siguientes pasos|` +
 		`avancou para|avancar para a proxima|voce foi selecionad|you('ve| have) been selected|` +
 		`(gostariamos de (te )?convidar|convidamos voce|convidar voce|te convidar) (a|para) (uma|um|a|o|participar|realizar|fazer|agendar|seguir)|` +
 		`invite you to (a |an |the |our )?(interview|conversation|call|chat|next|technical|coding|test|assessment|complete|take|schedule|meet)|` +
@@ -107,10 +110,12 @@ var (
 	testRe = re(`\b(teste (tecnico|online|pratico|de (logica|perfil|ingles|conhecimento))|desafio (tecnico|pratico)|case (tecnico|pratico)|` +
 		`avaliacao (tecnica|online)|technical (test|assessment|challenge|exercise)|coding (challenge|test|assessment|exercise)|` +
 		`take[- ]home|online assessment|assessment|hackerrank|codility|codesignal|coderbyte|testgorilla|devskiller|` +
-		`qualified\.io|hackerearth|teste comportamental|teste de personalidade)`)
+		`qualified\.io|hackerearth|teste comportamental|teste de personalidade|prueba tecnica|` +
+		`fit cultural|cultural fit|culture fit|teste (de )?(perfil|cultural|disc)|personality (test|assessment)|mapeamento (de perfil|comportamental))`)
 	scheduleRe = re(`\b(agendar|agende|agendamento|marcar (uma|um|a) (conversa|entrevista|call|bate)|` +
 		`entrevista|interview|schedule|book (a|your) (time|slot|call|interview)|calendly|` +
-		`sua disponibilidade|your availability|horarios? disponiveis|bate[- ]papo|phone screen|screening call|chat with)`)
+		`sua disponibilidade|your availability|horarios? disponiveis|bate[- ]papo|phone screen|screening call|chat with|` +
+		`ligacao|telefonema|phone call|quick call|llamada)`)
 	formRe = re(`\b(formulario|questionario|preencha|preencher o|complete (the|your|this) (form|questionnaire|profile|application)|` +
 		`fill (out|in) (the|this|a)|questionnaire|typeform|google forms|forms\.gle|docs\.google\.com/forms|` +
 		`complete (seu|o) (cadastro|perfil))`)
@@ -131,6 +136,25 @@ var (
 	scheduleHostRe = re(`(calendly\.com|cal\.com|goodtime\.io|calendar\.app\.google|outlook\.office\.com/bookwithme|zcal\.co|savvycal|chilipiper|youcanbook\.me)`)
 	formHostRe     = re(`(typeform\.com|forms\.gle|docs\.google\.com/forms|form\.jotform|surveymonkey|tally\.so)`)
 
+	// salaryRe is a direct question about pay: the owner answers it.
+	salaryRe = re(`\b(pretensao salarial|expectativa salarial|expectativa de (remuneracao|salario)|salary expectations?|` +
+		`expected salary|compensation expectations?|desired salary|pretension salarial|expectativa de sueldo)`)
+
+	// verifyRe asks to confirm an address, an account or an application by
+	// a link (pt, en, es).
+	verifyRe = re(`\b((confirm(e|ar)|verifi(que|car)|valid(e|ar)) (o |seu |sua |o seu |a sua )?(endereco de )?e-?mail|` +
+		`(confirmacao|verificacao|validacao) (do |de )?(seu )?(endereco de )?e-?mail|` +
+		`(ative|ativar|ativacao d[ae]) (a |sua |a sua )?conta|confirm(e|ar) (a |sua |a sua )?(candidatura|inscricao)|` +
+		`(confirm|verify|validate) (your |the |this )?(e-?mail|email address|e-?mail address|account|application)|` +
+		`activate (your )?account|account activation|e-?mail (verification|confirmation)|verification (link|e-?mail)|` +
+		`(confirma|confirmar|verifica|verificar|valida|validar) (tu |su )?(correo|e-?mail|direccion de correo|cuenta|postulacion|candidatura)|` +
+		`activa(r)? (tu |su )?cuenta)`)
+	// verifyLinkRe marks the link (by its text or address) that confirms.
+	verifyLinkRe = re(`(confirm|verif|activat|ativa|activa|validat|valida)`)
+	// resetRe: a password reset or a sign-in code is no confirmation.
+	resetRe = re(`\b(redefin(ir|icao de|a) (sua )?senha|reset (your )?password|password reset|restablecer (tu )?contrasena|` +
+		`codigo de (verificacao|seguranca|acesso)|verification code|security code|one-time (code|password)|codigo de verificacion)`)
+
 	deadlineRe = re(`\b(prazo|ate (o dia |dia )?\d{1,2}(/\d{1,2})?|ate (amanha|segunda|terca|quarta|quinta|sexta|sabado|domingo)|` +
 		`em ate \d+ (dias|horas)|dentro de \d+ (dias|horas)|deadline|due (by|date|on)|within \d+ (days|hours)|` +
 		`by (monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|end of)|expires?|expira|valid (for|until))`)
@@ -148,7 +172,15 @@ func Classify(m Message) Verdict {
 		(softRejectionRe.MatchString(all) && applicationRe.MatchString(all) && step == "")
 	confirmed := confirmationRe.MatchString(all)
 
+	verify := !rejected && verifyLink(m.Links) != "" && verifyRe.MatchString(all) && !resetRe.MatchString(all) &&
+		!(stepStrong && (step == StepTest || step == StepSchedule))
+
 	switch {
+	case verify:
+		// Before the confirmation: "confirm your application" with a
+		// link to click is a step, not a receipt.
+		v.Kind, v.Step, v.Decided = KindNextStep, StepVerify, true
+		step = StepVerify
 	case rejected && step == "":
 		v.Kind, v.Decided = KindRejection, true
 		v.Ask = sentenceWith(m.Text, rejectionRe, softRejectionRe)
@@ -206,10 +238,27 @@ func stepOf(m Message, subject, body string) (step string, strong bool) {
 	switch {
 	case direct:
 		return StepOther, true
+	case salaryRe.MatchString(all):
+		return StepOther, true
 	case nextStepRe.MatchString(subject):
 		return StepOther, !conditional
 	}
 	return "", false
+}
+
+// verifyLink returns the first link whose text or address says it
+// confirms, or "".
+func verifyLink(links []Link) string {
+	for _, l := range links {
+		u, err := url.Parse(l.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || skipLinkRe.MatchString(l.URL) {
+			continue
+		}
+		if verifyLinkRe.MatchString(fold(l.Text)) || verifyLinkRe.MatchString(strings.ToLower(u.Host+u.Path)) {
+			return l.URL
+		}
+	}
+	return ""
 }
 
 func stepRe(step string) *regexp.Regexp {
@@ -222,6 +271,8 @@ func stepRe(step string) *regexp.Regexp {
 		return formRe
 	case StepDocument:
 		return documentRe
+	case StepVerify:
+		return verifyRe
 	}
 	return nextStepRe
 }
@@ -281,6 +332,11 @@ var (
 // link whose text says what to do, then the first link that is not a
 // footer link. Empty when there is none.
 func ActionLink(links []Link, step string) string {
+	if step == StepVerify {
+		if l := verifyLink(links); l != "" {
+			return l
+		}
+	}
 	var host *regexp.Regexp
 	switch step {
 	case StepTest:

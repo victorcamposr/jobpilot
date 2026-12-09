@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/victorcamposr/jobpilot/internal/browser"
@@ -39,6 +40,36 @@ func init() {
 		"Read in this day's runs: %s. Next steps:": "Lidas nas rodadas do dia: %s. Próximas etapas:",
 		"Read in this day's runs: %s.":             "Lidas nas rodadas do dia: %s.",
 		"Full list: `out/inbox-%s.md`.":            "Lista completa: `out/inbox-%s.md`.",
+		"No e-mail was answered. Confirmation links opened: %d (screenshots in `out/inbox-actions/`). Unread messages opened to be read were marked unread again: %d (left read: %d).": "Nenhum e-mail foi respondido. Links de confirmação abertos: %d (capturas em `out/inbox-actions/`). Mensagens não lidas que foram abertas voltaram para não lidas: %d (ficaram lidas: %d).",
+		"verify":                       "confirmação de e-mail",
+		"Needs you":                    "Precisa de você",
+		"Done by itself":               "Feito sozinho",
+		"Ignored (%d): %s.":            "Ignorados (%d): %s.",
+		"Nothing.":                     "Nada.",
+		"screenshot":                   "captura de tela",
+		"action: %s":                   "ação: %s",
+		"confirm the link yourself":    "confirmar o link você mesmo",
+		"the inbox ran without --act":  "o inbox rodou sem --act",
+		"to confirm (waits for --act)": "para confirmar (espera o --act)",
+		"confirmed by jobpilot":        "confirmado pelo jobpilot",
+		"left for you":                 "ficou com você",
+		"could not open":               "não abriu",
+		"ignored":                      "ignorado",
+		"for you":                      "com você",
+		inbox.ReasonGig:                "bico ou trabalho por hora",
+		inbox.ReasonMarketing:          "newsletter ou propaganda",
+		inbox.ReasonPush:               "lembrete genérico para completar o perfil",
+		inbox.ReasonConfirm:            "confirmação de e-mail",
+		inbox.ReasonUnknownLink:        "link de confirmação em site desconhecido",
+		inbox.ReasonAIInterview:        "entrevista com IA ou em vídeo: abrir o link pode iniciá-la",
+		inbox.ReasonInterview:          "entrevista ou ligação para agendar",
+		inbox.ReasonCultureTest:        "teste cultural ou de personalidade",
+		inbox.ReasonLogicTest:          "teste de lógica",
+		inbox.ReasonTechnicalTest:      "teste técnico",
+		inbox.ReasonSalary:             "pergunta sobre salário",
+		inbox.ReasonForm:               "formulário pedindo informações",
+		inbox.ReasonDocuments:          "documentos para enviar",
+		inbox.ReasonNextStep:           "próxima etapa",
 	} {
 		reportText["pt"][k] = v
 	}
@@ -48,6 +79,7 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 	fs := newFlags("inbox")
 	days := fs.Int("days", 3, "read the e-mails of the last N days")
 	noLLM := fs.Bool("no-llm", false, "rules only; undecided e-mails stay as the rules guessed")
+	act := fs.Bool("act", false, "open the confirmation links of hiring platforms (off the screen) and keep a screenshot")
 	mode := browserFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -58,6 +90,9 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 	m, err := mode()
 	if err != nil {
 		return err
+	}
+	if *act && m == browser.Visible {
+		return fmt.Errorf("--act opens links off the screen only; drop --visible")
 	}
 	e, err := openEnv(ctx)
 	if err != nil {
@@ -96,10 +131,13 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 		r.Account = c.User
 	}
 	msgs, st, err := r.Read(ctx)
-	b.Close()
 	if err != nil {
+		b.Close()
 		return fmt.Errorf("inbox: %w", err)
 	}
+	// The browser stays open for --act; closed once (Close releases the lock file).
+	closeBrowser := sync.OnceFunc(func() { b.Close() })
+	defer closeBrowser()
 	for _, f := range st.FolderFailures {
 		fmt.Fprintf(out, "warning: folder %s\n", f)
 	}
@@ -115,15 +153,29 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 		fmt.Fprintf(out, "new: %d next steps, %d rejections, %d confirmations, %d other\n",
 			sum.ByKind[inbox.KindNextStep], sum.ByKind[inbox.KindRejection], sum.ByKind[inbox.KindConfirmation], sum.ByKind[inbox.KindOther])
 	}
+	if sum.New > 0 {
+		fmt.Fprintf(out, "actions: %d to confirm, %d for you, %d ignored\n",
+			sum.ByAction[inbox.ActConfirm], sum.ByAction[inbox.ActOwner], sum.ByAction[inbox.ActIgnore])
+	}
 	for _, c := range sum.Changes {
 		fmt.Fprintln(out, "status:", c)
 	}
+	run := inboxRun{Days: *days, Since: since, Now: now, Folders: st.FoldersRead, Restored: st.Restored, LeftRead: st.RestoreFailed}
+	if *act {
+		a := &inbox.Actor{Browser: b, Store: e.store, Home: e.dir, Log: out}
+		as, err := a.Run(ctx, since)
+		if err != nil {
+			return fmt.Errorf("inbox --act: %w", err)
+		}
+		run.Acted, run.Opened = true, as.Done+as.Owner+as.Failed
+		fmt.Fprintf(out, "act: %d confirmed, %d left for you, %d failed, %d for the next run\n", as.Done, as.Owner, as.Failed, as.Left)
+	}
+	closeBrowser()
 	stored, err := e.store.InboxReceivedSince(ctx, since)
 	if err != nil {
 		return err
 	}
-	md := buildInboxReport(stored, inboxRun{Days: *days, Since: since, Now: now, Folders: st.FoldersRead,
-		Restored: st.Restored, LeftRead: st.RestoreFailed}, rs.Lang)
+	md := buildInboxReport(stored, run, rs.Lang)
 	outDir := filepath.Join(e.dir, "out")
 	if err := os.MkdirAll(outDir, 0o700); err != nil {
 		return err
@@ -144,6 +196,8 @@ type inboxRun struct {
 	Folders  []string
 	Restored int
 	LeftRead int
+	Acted    bool // --act
+	Opened   int  // confirmation links opened by --act
 }
 
 // buildInboxReport lists the stored e-mails of the window: next steps
@@ -160,7 +214,11 @@ func buildInboxReport(msgs []store.InboxMessage, run inboxRun, l string) string 
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n%s\n\n", trf(l, "Company e-mails, %s", run.Now.Format(dayFmt)), trf(l, "Generated at %s.", run.Now.Format(timeFmt)))
 	fmt.Fprintf(&b, "%s\n\n", trf(l, "Window: the last %d day(s), since %s. Folders read: %s.", run.Days, run.Since.Format(dayFmt), orDash(strings.Join(run.Folders, ", "))))
-	fmt.Fprintf(&b, "%s\n\n", trf(l, "Read only: no e-mail was answered and no link was opened. Unread messages opened to be read were marked unread again: %d (left read: %d).", run.Restored, run.LeftRead))
+	if run.Acted {
+		fmt.Fprintf(&b, "%s\n\n", trf(l, "No e-mail was answered. Confirmation links opened: %d (screenshots in `out/inbox-actions/`). Unread messages opened to be read were marked unread again: %d (left read: %d).", run.Opened, run.Restored, run.LeftRead))
+	} else {
+		fmt.Fprintf(&b, "%s\n\n", trf(l, "Read only: no e-mail was answered and no link was opened. Unread messages opened to be read were marked unread again: %d (left read: %d).", run.Restored, run.LeftRead))
+	}
 	fmt.Fprintf(&b, "## %s\n\n- %s\n\n", tr(l, "Count by kind"), trf(l, "next steps %d, rejections %d, confirmations %d, other %d",
 		len(by[store.MailNextStep]), len(by[store.MailRejection]), len(by[store.MailConfirmation]), len(by[store.MailOther])))
 
@@ -184,6 +242,9 @@ func buildInboxReport(msgs []store.InboxMessage, run inboxRun, l string) string 
 	for _, m := range by[store.MailNextStep] {
 		fmt.Fprintf(&b, "- %s, %s\n", who(m), tr(l, orDash(m.Step)))
 		fmt.Fprintf(&b, "  - %s\n", trf(l, "asks: %s", cell(orDash(m.Ask))))
+		if m.Action != "" {
+			fmt.Fprintf(&b, "  - %s\n", actionLine(m, l))
+		}
 		if m.Link != "" {
 			fmt.Fprintf(&b, "  - %s: %s\n", tr(l, "Link"), m.Link)
 		}
@@ -255,5 +316,143 @@ func inboxSection(ctx context.Context, st *store.Store, from, to time.Time, l st
 		}
 	}
 	fmt.Fprintf(&b, "\n%s\n\n", trf(l, "Full list: `out/inbox-%s.md`.", from.Format("2006-01-02")))
+	return b.String(), nil
+}
+
+// actionState says where the action on an e-mail stands.
+func actionState(m store.InboxMessage, l string) string {
+	switch m.Action {
+	case store.ActionIgnore:
+		return tr(l, "ignored")
+	case store.ActionOwner:
+		return tr(l, "for you")
+	}
+	switch m.ActionResult {
+	case store.ActResultDone:
+		return tr(l, "confirmed by jobpilot")
+	case store.ActResultOwner:
+		return tr(l, "left for you")
+	case store.ActResultFailed:
+		return tr(l, "could not open")
+	}
+	return tr(l, "to confirm (waits for --act)")
+}
+
+// actionLine is the action of an e-mail in the inbox report.
+func actionLine(m store.InboxMessage, l string) string {
+	s := trf(l, "action: %s", actionState(m, l)+" ("+tr(l, m.ActionReason)+")")
+	if m.ActionNote != "" {
+		s += ": " + cell(m.ActionNote)
+	}
+	if m.ActionShot != "" {
+		s += fmt.Sprintf(" [%s](%s)", tr(l, "screenshot"), shotLink(m.ActionShot))
+	}
+	return s
+}
+
+// shotLink is a screenshot path (relative to the data dir) as seen from a
+// report in out/.
+func shotLink(shot string) string {
+	return strings.TrimPrefix(filepath.ToSlash(shot), "out/")
+}
+
+// mailWho names the company and the job of an e-mail.
+func mailWho(m store.InboxMessage) string {
+	company := m.Company
+	if company == "" {
+		company = m.Sender
+	}
+	s := "**" + cell(company) + "**"
+	if m.JobID > 0 {
+		s += fmt.Sprintf(", %s (#%d)", cell(m.Title), m.JobID)
+	}
+	return s
+}
+
+// actionSections open the daily report, from the e-mails read or acted on
+// that day: what only the owner can do, what jobpilot did itself, and one
+// line with what it ignored.
+func actionSections(ctx context.Context, st *store.Store, from, to time.Time, l string) (string, error) {
+	seen, err := st.InboxSeenBetween(ctx, from, to)
+	if err != nil {
+		return "", err
+	}
+	acted, err := st.InboxActedBetween(ctx, from, to)
+	if err != nil {
+		return "", err
+	}
+	in := map[int64]bool{}
+	var msgs []store.InboxMessage
+	for _, m := range append(seen, acted...) {
+		if !in[m.ID] {
+			in[m.ID] = true
+			msgs = append(msgs, m)
+		}
+	}
+	var owner, done, ignored []store.InboxMessage
+	for _, m := range msgs {
+		switch {
+		case m.Action == store.ActionIgnore:
+			ignored = append(ignored, m)
+		case m.Action == store.ActionConfirm && m.ActionResult == store.ActResultDone:
+			done = append(done, m)
+		case m.Action == store.ActionOwner || m.Action == store.ActionConfirm:
+			owner = append(owner, m)
+		}
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "## %s\n\n", tr(l, "Needs you"))
+	if len(owner) == 0 {
+		fmt.Fprintf(&b, "%s\n\n", tr(l, "Nothing."))
+	}
+	for _, m := range owner {
+		what := tr(l, m.ActionReason)
+		if m.Action == store.ActionConfirm {
+			why := m.ActionNote
+			if m.ActionResult == "" {
+				why = tr(l, "the inbox ran without --act")
+			}
+			what = tr(l, "confirm the link yourself") + " (" + why + ")"
+		}
+		line := "- " + mailWho(m) + ": " + what
+		if m.Ask != "" {
+			line += ". " + trf(l, "asks: %s", m.Ask)
+		}
+		if m.Deadline != "" {
+			line += ". " + trf(l, "deadline: %s", m.Deadline)
+		}
+		if m.Link != "" {
+			line += ". " + m.Link
+		}
+		if m.ActionShot != "" {
+			line += fmt.Sprintf(" [%s](%s)", tr(l, "screenshot"), shotLink(m.ActionShot))
+		}
+		b.WriteString(cut(cell(line), 900) + "\n")
+	}
+	if len(owner) > 0 {
+		b.WriteString("\n")
+	}
+	if len(done) > 0 {
+		fmt.Fprintf(&b, "## %s\n\n", tr(l, "Done by itself"))
+		for _, m := range done {
+			line := "- " + mailWho(m) + ": " + tr(l, m.ActionReason) + ", " + m.ActionNote
+			if m.ActionShot != "" {
+				line += fmt.Sprintf(" [%s](%s)", tr(l, "screenshot"), shotLink(m.ActionShot))
+			}
+			b.WriteString(cut(cell(line), 700) + "\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(ignored) > 0 {
+		var parts []string
+		for _, m := range ignored {
+			company := m.Company
+			if company == "" {
+				company = m.Sender
+			}
+			parts = append(parts, cell(company)+" ("+tr(l, m.ActionReason)+")")
+		}
+		fmt.Fprintf(&b, "%s\n\n", cut(trf(l, "Ignored (%d): %s.", len(ignored), strings.Join(parts, "; ")), 900))
+	}
 	return b.String(), nil
 }

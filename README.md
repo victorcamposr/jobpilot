@@ -356,8 +356,28 @@ first; the LLM sees only the subject and text of the messages they cannot decide
 
 Each message is stored once (table `inbox_messages`), so a second run changes nothing. The run writes
 `out/inbox-YYYY-MM-DD.md` (next steps first, then rejections and confirmations, with the count per kind) and the daily
-report quotes it. It only reads: it never answers an e-mail nor opens a link. Opening a message in Outlook marks it
-read, so an unread message is marked unread again right after; the report says how many could not be.
+report quotes it. It never answers an e-mail, and without `--act` it opens no link. Opening a message in Outlook marks
+it read, so an unread message is marked unread again right after; the report says how many could not be.
+
+### Acting on them
+
+```sh
+jobpilot inbox --act    # what the scheduled run does
+```
+
+Every new next step gets an action, decided by rules on the subject, the text and the link hosts (Portuguese, English
+and Spanish; the LLM plays no part, so the same e-mail always gets the same action):
+
+| Action | When | What happens |
+|---|---|---|
+| `confirm` | "confirme seu e-mail", "verify your email", "ative sua conta", "confirma tu correo", "confirm your application", with a link that says it confirms, on a known hiring platform (Gupy, Greenhouse, Lever, Ashby, InHire, Workable, ...) or, for an e-mail linked to an application, on the sender's own domain | with `--act`, the link opens in the jobpilot browser, off the screen (`--act` refuses `--visible`); a screenshot goes to `out/inbox-actions/`, the result to the e-mail's row and an `inbox_action` event to the job |
+| `owner` | interviews (an AI or video interview included), tests (technical, culture or personality, logic), forms asking for information, salary questions, calls, documents, a confirmation link on an unknown site (a click tracker, another domain), and any next step no other rule decides | the link is never opened (some AI interviews start when it is); the job moves to `needs_owner` and the report lists it first |
+| `ignore` | gigs and hourly or AI-training offers (the same signals as the gig filter of the matcher), newsletters, and generic "complete your profile" nudges that name no job, carry no deadline and link to no test or scheduling tool | listed in one line of the report with the reason; the application keeps its status |
+
+On a confirmation page jobpilot types nothing and clicks at most one button: the only button of a page with no field
+to fill, when it says confirm or verify. A page that then shows a form, a sign-in, a challenge, an expired link or a
+confirm button among others goes back to you with the screenshot. Each link is opened once (five per run at most), and a
+password reset or a sign-in code is never treated as a confirmation.
 
 ## Daily report
 
@@ -368,6 +388,11 @@ jobpilot report --date 2026-12-07  # another day
 
 writes `out/report-YYYY-MM-DD.md` in the data dir:
 
+- **Needs you** first, from the e-mails read or acted on that day: one line per `owner` item (company, job, what is
+  asked, the deadline, the link), and the confirmation links jobpilot could not settle (not opened without `--act`,
+  or the page asked for more, with its screenshot);
+- **Done by itself**: the confirmation links opened, what the page said and the screenshot; then one line with the
+  e-mails ignored and why;
 - the applications sent that day: job, company, platform, score, link and the resume file uploaded;
 - the other attempts of the day (dry runs, failures), one line per job and result;
 - what is blocked: jobs waiting for an answer (`needs_input`, with the required questions), jobs waiting for you
@@ -385,7 +410,7 @@ jobpilot schedule status    # state, next and last run, last result
 jobpilot schedule remove
 ```
 
-The task runs `jobpilot scheduled` (a run, the inbox, then the report, all into the day's log) every day at the times in
+The task runs `jobpilot scheduled` (a run, `inbox --act`, then the report, all into the day's log) every day at the times in
 `schedule.times` (`09:30` and `15:30` by default, local time). It runs only while you are logged on, with your own
 session and no stored password, through `conhost --headless` so no console window shows, and a start while the
 previous one still runs is skipped. A run missed while the computer was off starts when it is back. `install` takes
@@ -407,7 +432,7 @@ internal/guard/     settings.yaml, daily caps, pacing, challenge detection, plat
 internal/browser/   Edge/Chrome launcher (go-rod, off-screen window), session import, one-browser lock
 internal/secret/    site sign-ins: Windows Credential Manager, environment fallback, password generator
 internal/login/     sign-in engine, one file per site, verification codes read from Outlook web
-internal/inbox/     company replies read from Outlook web: link to the application, classify, move the status
+internal/inbox/     company replies read from Outlook web: link to the application, classify, move the status, decide the action, open confirmation links (--act)
 internal/apply/     form engine, Greenhouse/Lever/Ashby/Gupy/LinkedIn adapters, generic careers pages (generic.go); apply/answer maps questions to answers,
                     apply/llmanswer writes open text answers from the facts
 examples/           fake profile, answers, settings and a starter company list

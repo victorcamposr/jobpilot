@@ -172,6 +172,13 @@ func buildReport(ctx context.Context, st *store.Store, from, now time.Time, rs r
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n%s\n\n", trf(l, "jobpilot report, %s", from.Format(dayFmt)), trf(l, "Generated at %s.", now.Local().Format(timeFmt)))
 
+	// What the e-mails of the day ask of the owner comes first.
+	acts, err := actionSections(ctx, st, from, from.AddDate(0, 0, 1), l)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(acts)
+
 	var sent, other []store.RunRow
 	for _, r := range runs {
 		if r.Live && r.Status == string(apply.StatusSubmitted) {
