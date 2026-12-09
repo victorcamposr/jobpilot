@@ -38,8 +38,11 @@ func (e Evidence) Valid() bool {
 }
 
 type Profile struct {
-	Name       string       `yaml:"name"`
-	Headline   string       `yaml:"headline"`
+	Name     string `yaml:"name"`
+	Headline string `yaml:"headline"`
+	// HeadlineEN is the headline on an English resume; empty: Headline when
+	// the profile is written in English, else one built from the job.
+	HeadlineEN string       `yaml:"headline_en"`
 	Location   string       `yaml:"location"`
 	Email      string       `yaml:"email"`
 	Phone      string       `yaml:"phone"`

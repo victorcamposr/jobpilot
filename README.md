@@ -132,13 +132,13 @@ and a hash of the normalized company and title merges the same opening posted on
 in the job's language (`--lang pt|en` to force it). Each bullet keeps the ids of the facts it came from. Everything
 below stays inside what the profile supports:
 
-- **Headline** phrased like the job title: back-end, the language the job asks for spelled the job's way (Go,
-  Node.js, or both when it asks for both: "Back-end Developer (Go and Node.js)"), the level of your current title
-  and nothing above it, then up to three other technologies you have that the job asks for and that a fact lists in
-  its `skills`, an acronym alone ("AWS", the long form stays in the skills section). Only a language your
-  profile lists as used (not `studying`) leads; when the job names neither, Go leads if you have it, else Node.js.
-  An LLM headline that leaves out a lead language or names a skill no fact lists is refused and the deterministic one
-  stays.
+- **Headline** is your profile's `headline` (`headline_en` on an English resume), plus at most one technology
+  the job asks for that you used at work and that a fact lists in its `skills`, when the headline does not name it
+  yet, an acronym alone ("AWS", the long form stays in the skills section). A project or `studying` skill, or a
+  concept (a skill with a label, "Logs e métricas"), never reaches it: the title is yours, not the job's keyword
+  list. When the resume is in a language your headline is not in and there is no `headline_en`, it is built from
+  the job: back-end, the language the job asks for spelled the job's way (Go, Node.js, or both: "Back-end
+  Developer (Go and Node.js)") and the level of your current title, nothing above it. The LLM does not write it.
 - **Pinned facts.** A fact with `pin: true` in `profile.yaml` is on every resume, whatever technologies the job
   names: use it for impact that carries no skill ("Merged 40 cron jobs into 6 keeping the same throughput").
   It takes its role's bullet budget first (all pinned facts stay, even past the budget), keeps its place in the

@@ -938,14 +938,60 @@ func (t *tailor) ensureSummaryTerms(doc *Doc) {
 
 var levelRe = regexp.MustCompile(`(?i)\b(pleno|mid[- ]level|j[úu]nior)\b`)
 
-// headline phrases the target role like a job title: back-end, the
-// languages the job asks for (Go, Node.js or both, spelled the job's way; see
-// leadLanguages), the current level when the current title states one, and
-// the first covered terms of the job. It never adds a level above the
-// current title. The other technologies are skills a fact lists, by their
-// short name (headlineName). Without Go or Node.js in the profile it keeps
-// the profile headline.
+// headline is the profile's headline (headline_en on an English resume)
+// plus, at most, one technology the job asks for that the candidate used at
+// work and a fact lists, when the headline does not name it yet (see
+// headlineExtra). A project or studying skill never reaches the headline,
+// nor does a concept (a skill with a label, "Logs e métricas"): the title is
+// the candidate's, not a list of the job's keywords. Without a headline in
+// the resume's language it falls back to builtHeadline.
 func (t *tailor) headline(doc *Doc) string {
+	base := strings.TrimSpace(t.p.Headline)
+	if doc.Lang == EN && strings.TrimSpace(t.p.HeadlineEN) != "" {
+		base = strings.TrimSpace(t.p.HeadlineEN)
+	} else if base == "" || doc.Lang != t.profileLang() {
+		base = t.builtHeadline(doc)
+	}
+	if extra := t.headlineExtra(doc, base); extra != "" {
+		base += " | " + extra
+	}
+	return base
+}
+
+// headlineExtra is the one technology the headline may add: the first
+// required job term, in job order, that the candidate used at work, that a
+// fact lists, that is a technology and not a concept, and that the headline
+// does not name yet. "" when there is none.
+func (t *tailor) headlineExtra(doc *Doc, headline string) string {
+	for _, jt := range doc.Terms {
+		if !jt.Required || jt.Evidence != profile.EvidenceWork {
+			continue
+		}
+		vt, ok := t.vocab.Term(jt.Name)
+		if !ok || vt.Skill == nil || vt.Skill.Evidence != profile.EvidenceWork || t.factCount(*vt.Skill) == 0 {
+			continue
+		}
+		if vt.Skill.LabelPT != "" || vt.Skill.LabelEN != "" {
+			continue
+		}
+		named := vt.InProse(headline)
+		for _, n := range vt.Skill.Terms() {
+			named = named || containsFold(headline, n)
+		}
+		if named {
+			continue
+		}
+		return t.headlineName(*vt.Skill)
+	}
+	return ""
+}
+
+// builtHeadline names the role for a resume in a language the profile's
+// headline is not in: back-end, the languages the job asks for (Go, Node.js
+// or both, spelled the job's way; see leadLanguages) and the current level
+// when the current title states one, never a level above it. Without Go or
+// Node.js in the profile it keeps the profile headline.
+func (t *tailor) builtHeadline(doc *Doc) string {
 	lang := doc.Lang
 	if len(t.leads) == 0 {
 		return t.p.Headline
@@ -954,10 +1000,8 @@ func (t *tailor) headline(doc *Doc) string {
 	if lang == PT {
 		and = "e"
 	}
-	lead := map[string]bool{}
 	var names []string
 	for _, s := range t.leads {
-		lead[s.Name] = true
 		names = append(names, t.display(s))
 	}
 	leadName := andList(names, and)
@@ -986,20 +1030,6 @@ func (t *tailor) headline(doc *Doc) string {
 		case "júnior", "junior":
 			h = "Junior " + h
 		}
-	}
-	var extra []string
-	for _, jt := range t.summaryTermList(doc) {
-		vt, ok := t.vocab.Term(jt.Name)
-		if !ok || vt.Skill == nil || lead[vt.Skill.Name] || t.factCount(*vt.Skill) == 0 {
-			continue
-		}
-		extra = append(extra, t.headlineName(*vt.Skill))
-		if len(extra) == 3 {
-			break
-		}
-	}
-	if len(extra) > 0 {
-		h += " | " + strings.Join(extra, ", ")
 	}
 	return h
 }

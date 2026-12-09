@@ -87,7 +87,8 @@ func TestHeadlineGoJob(t *testing.T) {
 	if !strings.HasPrefix(h, "Desenvolvedor Back-end Go") || strings.Contains(h, "Node") {
 		t.Errorf("Go job headline %q", h)
 	}
-	if h := headlineFor(t, nodeProfile(t), exampleJob, EN); !strings.HasPrefix(h, "Back-end Developer (Go)") {
+	// In English, the profile's language, the headline is the profile's.
+	if h := headlineFor(t, nodeProfile(t), exampleJob, EN); h != "Backend Engineer (Go) | PostgreSQL" {
 		t.Errorf("Go job headline in English %q", h)
 	}
 }
@@ -96,7 +97,8 @@ func TestHeadlineGoAndNodeJob(t *testing.T) {
 	job := exampleJob
 	job.Description = strings.Replace(job.Description, "with Go", "with Go or Node.js", 1)
 	p := nodeProfile(t)
-	if h := headlineFor(t, p, job, EN); !strings.HasPrefix(h, "Back-end Developer (Go and Node.js)") {
+	// The profile headline names Go; the one extra is Node.js.
+	if h := headlineFor(t, p, job, EN); h != "Backend Engineer (Go) | Node.js" {
 		t.Errorf("Go and Node.js job headline %q", h)
 	}
 	if h := headlineFor(t, p, job, PT); !strings.HasPrefix(h, "Desenvolvedor Back-end Go e Node.js") {
