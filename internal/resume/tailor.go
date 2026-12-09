@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/victorcamposr/jobpilot/internal/llm"
 	"github.com/victorcamposr/jobpilot/internal/match"
@@ -165,6 +167,7 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	}
 	t.dedupeSummary(doc)
 	t.ensureSummaryTerms(doc)
+	t.ensureOpening(doc)
 	t.placeAchievement(doc)
 	t.capSummary(doc)
 	t.markPins(doc)
@@ -359,8 +362,9 @@ func (t *tailor) secondAchievement(b Bullet) string {
 
 // placeAchievement puts the achievement sentence right after the opening
 // sentence of the summary, adding the fact's own text when no sentence
-// restates it. That text goes in without the first person (impersonal); when
-// it cannot, the summary leaves the achievement to its bullet.
+// restates it. That text goes in as the facts are written, in the first
+// person like the bullets, without a leading English "I" (withoutI); when a
+// pronoun remains, the summary leaves the achievement to its bullet.
 func (t *tailor) placeAchievement(doc *Doc) {
 	if t.ach.ID == "" {
 		return
@@ -374,15 +378,15 @@ func (t *tailor) placeAchievement(doc *Doc) {
 	}
 	var a Bullet
 	if idx < 0 {
-		text, ok := impersonal(t.ach.Text)
+		text, ok := withoutI(t.ach.Text)
 		if !ok {
-			doc.Notes = append(doc.Notes, "summary leaves out the pinned achievement "+t.ach.ID+": its fact text is in the first person and no rule rewrites it; its bullet keeps it")
+			doc.Notes = append(doc.Notes, "summary leaves out the pinned achievement "+t.ach.ID+": its fact text has a first-person pronoun; its bullet keeps it")
 			return
 		}
 		a = Bullet{Text: text, FactIDs: []string{t.ach.ID}, Original: true}
 		note := "summary names the pinned achievement with its fact text: " + t.ach.ID
 		if text != strings.TrimSpace(t.ach.Text) {
-			note += " (rewritten without the first person: " + text + ")"
+			note += " (without the leading I: " + text + ")"
 		}
 		doc.Notes = append(doc.Notes, note)
 	} else {
@@ -625,9 +629,15 @@ func (t *tailor) build(doc *Doc) {
 		doc.Summary = append(doc.Summary, b)
 	}
 	if t.ach.ID != "" {
-		doc.Summary = append(doc.Summary, Bullet{Text: t.ach.Text, FactIDs: []string{t.ach.ID}, Original: true, achievement: true})
+		if text, ok := withoutI(t.ach.Text); ok {
+			doc.Summary = append(doc.Summary, Bullet{Text: text, FactIDs: []string{t.ach.ID}, Original: true, achievement: true})
+		}
 	}
-	doc.Summary = append(doc.Summary, originals(sum)...)
+	for _, f := range sum {
+		if text, ok := withoutI(f.Text); ok && thirdPerson(text) == "" {
+			doc.Summary = append(doc.Summary, Bullet{Text: text, FactIDs: []string{f.ID}, Original: true})
+		}
+	}
 
 	pick := func(base, en string) string {
 		if doc.Lang == EN && strings.TrimSpace(en) != "" {
@@ -778,20 +788,32 @@ func (t *tailor) summaryTermList(doc *Doc) []JobTerm {
 	return out
 }
 
-// skillsSentence names the main covered terms, split by where they were
-// used, so it never presents a project skill as work experience.
+// skillsSentence opens the summary with a noun phrase of the candidate's
+// function (headlineFunction), the lead languages used at work and the main
+// covered terms, split by where they were used, so it never presents a
+// project skill as work experience: "Desenvolvedor back-end em Golang, com
+// experiência profissional em logs e métricas; em projetos próprios,
+// Kubernetes." It has no conjugated verb.
 func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 	terms := t.summaryTermList(doc)
 	if len(terms) == 0 {
 		return Bullet{}, false
 	}
-	var work, proj []string
+	lead := map[string]bool{}
+	for _, s := range t.leads {
+		if s.Evidence == profile.EvidenceWork {
+			lead[s.Name] = true
+		}
+	}
+	var leads, work, proj []string
 	var ids []string
 	seen := map[string]bool{}
 	for _, jt := range terms {
 		name := jt.Name
+		isLead := false
 		if vt, ok := t.vocab.Term(jt.Name); ok && vt.Skill != nil {
 			name = t.display(*vt.Skill)
+			isLead = lead[vt.Skill.Name]
 			form := t.jobForm(*vt.Skill)
 			if vt.Skill.LabelPT != "" || vt.Skill.LabelEN != "" || (form != "" && form == strings.ToLower(form) && strings.EqualFold(name, form)) {
 				// A concept, not a product: lower case inside the
@@ -800,9 +822,12 @@ func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 				name = lowerItem(name)
 			}
 		}
-		if jt.Evidence == profile.EvidenceWork {
+		switch {
+		case isLead && jt.Evidence == profile.EvidenceWork:
+			leads = append(leads, name)
+		case jt.Evidence == profile.EvidenceWork:
 			work = append(work, name)
-		} else {
+		default:
 			proj = append(proj, name)
 		}
 		id := "skill:" + jt.Name
@@ -820,27 +845,68 @@ func (t *tailor) skillsSentence(doc *Doc) (Bullet, bool) {
 			ids = append(ids, id)
 		}
 	}
+	fn := t.headlineFunction(doc)
 	var s string
 	if doc.Lang == PT {
-		switch {
-		case len(work) > 0 && len(proj) > 0:
-			s = "Experiência profissional com " + andList(work, "e") + "; em projetos próprios, " + andList(proj, "e") + "."
-		case len(work) > 0:
-			s = "Experiência profissional com " + andList(work, "e") + "."
-		default:
-			s = "Em projetos próprios, uso " + andList(proj, "e") + "."
+		if fn == "" {
+			fn = "Desenvolvedor back-end"
+			if strings.HasPrefix(t.p.Headline, "Desenvolvedora") {
+				fn = "Desenvolvedora back-end"
+			}
+		}
+		s = fn
+		if len(leads) > 0 {
+			s += " em " + andList(leads, "e")
+		}
+		if len(work) > 0 {
+			s += ", com experiência profissional em " + andList(work, "e")
+		}
+		if len(proj) > 0 {
+			s += "; em projetos próprios, " + andList(proj, "e")
 		}
 	} else {
-		switch {
-		case len(work) > 0 && len(proj) > 0:
-			s = "Professional experience with " + andList(work, "and") + "; in personal projects, " + andList(proj, "and") + "."
-		case len(work) > 0:
-			s = "Professional experience with " + andList(work, "and") + "."
-		default:
-			s = "Personal projects with " + andList(proj, "and") + "."
+		if fn == "" {
+			fn = "Back-end developer"
+		}
+		s = fn
+		if len(leads) > 0 {
+			s += " in " + andList(leads, "and")
+		}
+		if len(work) > 0 {
+			s += ", with professional experience in " + andList(work, "and")
+		}
+		if len(proj) > 0 {
+			s += "; in personal projects, " + andList(proj, "and")
 		}
 	}
-	return Bullet{Text: s, FactIDs: ids, Original: true, skillsLine: true}, true
+	return Bullet{Text: s + ".", FactIDs: ids, Original: true, skillsLine: true}, true
+}
+
+var parenRe = regexp.MustCompile(`\s*\([^)]*\)`)
+
+// headlineFunction is the function the headline names, as a noun phrase for
+// the summary: its first part (before "|"), without parentheses, cut before
+// the first technology, with title-case words after the first in lower case
+// ("Desenvolvedor Back-end | Go" -> "Desenvolvedor back-end", "Backend
+// Engineer (Go)" -> "Backend engineer"). "" when the headline opens with a
+// technology or is empty.
+func (t *tailor) headlineFunction(doc *Doc) string {
+	h := strings.TrimSpace(strings.SplitN(doc.Headline, "|", 2)[0])
+	h = strings.TrimSpace(parenRe.ReplaceAllString(h, ""))
+	var out []string
+	for i, w := range strings.Fields(h) {
+		if len(t.vocab.FindProse(w)) > 0 || levelRe.MatchString(w) {
+			break
+		}
+		if i > 0 {
+			r, n := utf8.DecodeRuneInString(w)
+			if unicode.IsUpper(r) && strings.ToLower(w[n:]) == w[n:] {
+				w = string(unicode.ToLower(r)) + w[n:]
+			}
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, " ")
 }
 
 func andList(xs []string, and string) string {
@@ -933,6 +999,25 @@ func (t *tailor) ensureSummaryTerms(doc *Doc) {
 	}
 	if b, ok := t.skillsSentence(doc); ok {
 		doc.Summary = append([]Bullet{b}, doc.Summary...)
+	}
+}
+
+// ensureOpening makes the summary open with the function: when its first
+// sentence opens with a verb, the skills sentence (a noun phrase) goes
+// first, moved there when the summary already has it.
+func (t *tailor) ensureOpening(doc *Doc) {
+	if len(doc.Summary) > 0 && (doc.Summary[0].skillsLine || !opensWithVerb(doc.Summary[0].Text)) {
+		return
+	}
+	for i, b := range doc.Summary {
+		if b.skillsLine {
+			doc.Summary = slices.Insert(append(doc.Summary[:i:i], doc.Summary[i+1:]...), 0, b)
+			return
+		}
+	}
+	if b, ok := t.skillsSentence(doc); ok {
+		doc.Summary = append([]Bullet{b}, doc.Summary...)
+		doc.Notes = append(doc.Notes, "summary opened with a verb; the function sentence goes first")
 	}
 }
 

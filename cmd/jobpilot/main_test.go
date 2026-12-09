@@ -126,7 +126,7 @@ func TestTailor(t *testing.T) {
 	setup(t)
 	runOut(t, "rescore")
 	fake := &llm.Fake{Reply: `{"headline": "Backend Engineer (Go)",
-		"summary": [{"text": "Construiu em Go o serviço de liquidação que paga os lojistas toda noite.", "fact_ids": ["acme-payments"]}],
+		"summary": [{"text": "Desenvolvedor back-end em Go, autor do serviço de liquidação que paga os lojistas toda noite.", "fact_ids": ["acme-payments"]}],
 		"entries": [{"id": "acme", "bullets": [
 			{"text": "Construí em Go o serviço de liquidação que paga os lojistas toda noite.", "fact_ids": ["acme-payments"]},
 			{"text": "Reduzi a latência p99 com Kafka de 800 ms para 120 ms.", "fact_ids": ["acme-latency"]}]}]}`}

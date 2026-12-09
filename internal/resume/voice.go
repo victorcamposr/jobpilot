@@ -7,17 +7,19 @@ import (
 	"unicode/utf8"
 )
 
-// Facts in a profile are often written in the first person ("Consolidei 110
-// bots em 9", "I merged 40 cron jobs"), while the summary the model writes
-// is impersonal: third person in Portuguese, the usual resume style without
-// "I" in English. impersonal turns a fact text into that voice before it
-// goes into the summary.
+// The summary speaks like the bullets: it opens with a noun phrase of the
+// candidate's function ("Desenvolvedor back-end em Go e Node.js, com ..."),
+// and a sentence that needs a verb uses the first person singular in
+// Portuguese, as facts are written ("Consolidei 110 bots em 9"), or the
+// resume style without "I" in English ("Merged 40 cron jobs"). A verb in the
+// third person ("Consolidou", "Atua") reads as someone else describing the
+// candidate next to bullets in the first person: thirdPerson finds it, and
+// the validator and the lint refuse it.
 
-// ptVerbs maps Portuguese first-person singular verb forms that are never
-// another word to the third person. Preterite forms ending in "-ei" follow a
-// rule (ptPreterite) and are not listed.
-var ptVerbs = map[string]string{
-	// Preterite, -er and -ir verbs and irregular ones.
+// ptPastVerbs maps Portuguese first-person preterite forms that are never
+// another word to the third person. Forms ending in "-ei" follow a rule
+// (ptPreterite) and are not listed.
+var ptPastVerbs = map[string]string{
 	"abri": "abriu", "aprendi": "aprendeu", "assumi": "assumiu", "atendi": "atendeu",
 	"atingi": "atingiu", "cobri": "cobriu", "conduzi": "conduziu", "consegui": "conseguiu",
 	"construí": "construiu", "contribuí": "contribuiu", "converti": "converteu", "corrigi": "corrigiu",
@@ -30,7 +32,11 @@ var ptVerbs = map[string]string{
 	"resolvi": "resolveu", "reverti": "reverteu", "segui": "seguiu", "subi": "subiu",
 	"substituí": "substituiu", "tive": "teve", "transferi": "transferiu", "vendi": "vendeu",
 	"concluí": "concluiu",
-	// Present tense forms that are no noun.
+}
+
+// ptPresentVerbs maps Portuguese first-person present forms that are no noun
+// to the third person.
+var ptPresentVerbs = map[string]string{
 	"administro": "administra", "ajudo": "ajuda", "atualizo": "atualiza", "atuo": "atua",
 	"automatizo": "automatiza", "colaboro": "colabora", "configuro": "configura",
 	"construo": "constrói", "contribuo": "contribui", "coordeno": "coordena", "crio": "cria",
@@ -40,109 +46,185 @@ var ptVerbs = map[string]string{
 	"migro": "migra", "monitoro": "monitora", "opero": "opera", "oriento": "orienta",
 	"otimizo": "otimiza", "participo": "participa", "reduzo": "reduz", "resolvo": "resolve",
 	"respondo": "responde", "sou": "é", "utilizo": "utiliza", "conduzo": "conduz",
-}
-
-// ptOpening are present tense forms that are also nouns ("o uso", "o
-// trabalho"): converted only as the sentence's opening word.
-var ptOpening = map[string]string{
+	"investigo": "investiga", "possuo": "possui", "tenho": "tem", "domino": "domina",
+	"acumulo": "acumula", "busco": "busca", "trago": "traz", "levanto": "levanta",
+	"distribuo": "distribui",
+	// Present forms that are also nouns ("o uso", "o trabalho").
 	"uso": "usa", "trabalho": "trabalha", "implemento": "implementa", "projeto": "projeta",
 	"desenho": "desenha", "documento": "documenta", "apoio": "apoia", "modelo": "modela",
+	"conto": "conta", "somo": "soma",
 }
 
-// ptPronouns are first-person words no conversion removes.
+// ptNounLike are third-person present forms that are also common nouns or
+// adjectives mid-sentence ("integração e entrega contínua"): they count as a
+// verb only when they open a sentence.
+var ptNounLike = map[string]bool{
+	"ajuda": true, "entrega": true, "cria": true, "cuida": true, "garante": true, "opera": true,
+	"usa": true, "apoia": true, "modela": true, "projeta": true, "desenha": true,
+	"documenta": true, "conta": true, "soma": true, "busca": true, "integra": true,
+	"é": true, "está": true, "tem": true, "faz": true, "reduz": true, "traz": true,
+	"migra": true, "define": true,
+}
+
+// enThirdPerson are English verbs in the -s form a summary opens with when
+// it describes the candidate in the third person ("Builds payment APIs").
+var enThirdPerson = map[string]bool{
+	"works": true, "builds": true, "develops": true, "leads": true, "designs": true,
+	"maintains": true, "manages": true, "delivers": true, "creates": true, "integrates": true,
+	"operates": true, "monitors": true, "has": true, "brings": true, "combines": true,
+	"specializes": true, "investigates": true, "writes": true, "ships": true, "owns": true,
+	"is": true, "automates": true, "supports": true,
+}
+
+// enOpeningVerbs are English verbs a sentence may open with that are no
+// noun phrase of a function (past or base form).
+var enOpeningVerbs = map[string]bool{
+	"built": true, "build": true, "merged": true, "developed": true, "develop": true,
+	"designed": true, "led": true, "worked": true, "work": true, "created": true,
+	"implemented": true, "automated": true, "delivered": true, "maintain": true,
+	"maintained": true, "investigate": true, "investigated": true, "integrated": true,
+}
+
+// ptPronouns are first-person words no sentence of the resume uses.
 var ptPronouns = map[string]bool{
 	"eu": true, "me": true, "mim": true, "comigo": true, "meu": true, "minha": true,
 	"meus": true, "minhas": true, "nós": true, "nosso": true, "nossa": true,
 	"nossos": true, "nossas": true, "conosco": true,
 }
 
-// enPronouns are first-person words of an English fact.
+// enPronouns are first-person words of an English sentence.
 var enPronouns = map[string]bool{
 	"i": true, "i'm": true, "i've": true, "i'd": true, "i'll": true, "me": true,
 	"my": true, "mine": true, "myself": true,
 }
 
-var ptWordRe = regexp.MustCompile(`\p{L}+`)
+var (
+	ptWordRe     = regexp.MustCompile(`\p{L}+`)
+	sentenceSpRe = regexp.MustCompile(`[.;!?]\s+`)
+	ptThirdPast  = map[string]bool{}
+	ptThirdPres  = map[string]bool{}
+	ptFirstForms = map[string]bool{}
+)
 
-// ptPreterite turns a first-person preterite ending in "-ei" into the third
-// person: "consolidei" -> "consolidou", "publiquei" -> "publicou",
-// "entreguei" -> "entregou", "comecei" -> "começou". Shorter words ("lei",
-// "rei") are left alone.
-func ptPreterite(w string) (string, bool) {
-	if utf8.RuneCountInString(w) < 5 || !strings.HasSuffix(w, "ei") {
-		return "", false
+func init() {
+	for k, v := range ptPastVerbs {
+		ptThirdPast[v] = true
+		ptFirstForms[k] = true
 	}
-	stem := strings.TrimSuffix(w, "ei")
-	switch {
-	case strings.HasSuffix(stem, "qu"):
-		return strings.TrimSuffix(stem, "qu") + "cou", true
-	case strings.HasSuffix(stem, "gu"):
-		return strings.TrimSuffix(stem, "u") + "ou", true
-	case strings.HasSuffix(stem, "c"):
-		return strings.TrimSuffix(stem, "c") + "çou", true
+	for k, v := range ptPresentVerbs {
+		ptThirdPres[v] = true
+		ptFirstForms[k] = true
 	}
-	return stem + "ou", true
 }
 
-// matchCase writes to with the capitalization of from.
-func matchCase(from, to string) string {
-	r, _ := utf8.DecodeRuneInString(from)
-	if !unicode.IsUpper(r) {
-		return to
-	}
-	t, n := utf8.DecodeRuneInString(to)
-	return string(unicode.ToUpper(t)) + to[n:]
+// ptPreterite reports whether a lower-case word looks like a first-person
+// preterite ending in "-ei" ("consolidei", "publiquei"); shorter words
+// ("lei", "rei") do not.
+func ptPreterite(w string) bool {
+	return utf8.RuneCountInString(w) >= 5 && strings.HasSuffix(w, "ei")
 }
 
-// impersonal rewrites a fact text without the first person: Portuguese
-// verbs go to the third person, a leading English "I" is dropped. Both rule
-// sets run whatever the language, since a fact may be in another language
-// than the rest of the profile and neither matches a word of the other
-// language. ok is false when first-person words remain that no rule
-// rewrites ("my team", "minha equipe"): the text must not go into the
-// summary.
-func impersonal(text string) (string, bool) {
-	first := true
-	out := ptWordRe.ReplaceAllStringFunc(strings.TrimSpace(text), func(w string) string {
-		opening := first
-		first = false
-		low := strings.ToLower(w)
-		if v, ok := ptVerbs[low]; ok {
-			return matchCase(w, v)
+// ptThirdPreterite reports whether a lower-case word looks like a
+// third-person preterite ending in "-ou" ("consolidou", "atuou"), "estou"
+// (first person) aside.
+func ptThirdPreterite(w string) bool {
+	return utf8.RuneCountInString(w) >= 5 && strings.HasSuffix(w, "ou") && w != "estou"
+}
+
+// clauses splits a text into sentences (and ";" clauses).
+func clauses(text string) []string {
+	var out []string
+	for _, s := range sentenceSpRe.Split(strings.TrimSpace(text), -1) {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
 		}
-		if v, ok := ptOpening[low]; ok && opening {
-			return matchCase(w, v)
-		}
-		if opening || low == w {
-			// A capitalized word inside the sentence is a name ("Huawei").
-			if v, ok := ptPreterite(low); ok {
-				return matchCase(w, v)
+	}
+	return out
+}
+
+// thirdPerson returns the first verb of a text in the third person singular
+// that describes the candidate ("Consolidou", "Atua", "e mantém",
+// "Builds"), or "". A verb right after "que" belongs to a relative clause
+// about something else ("serviço que detecta anomalias") and does not count;
+// a capitalized word inside a sentence is a name.
+func thirdPerson(text string) string {
+	for _, c := range clauses(text) {
+		words := ptWordRe.FindAllString(c, -1)
+		for i, w := range words {
+			low := strings.ToLower(w)
+			opening := i == 0
+			if !opening && low != w {
+				continue // a name ("Huawei", "Moscou")
+			}
+			if i > 0 && strings.ToLower(words[i-1]) == "que" {
+				continue
+			}
+			if opening && enThirdPerson[low] {
+				return w
+			}
+			if ptThirdPast[low] || ptThirdPreterite(low) {
+				return w
+			}
+			if ptThirdPres[low] && (opening || (!ptNounLike[low] && strings.ToLower(words[i-1]) == "e")) {
+				return w
 			}
 		}
-		return w
-	})
-	fields := strings.Fields(out)
-	if len(fields) > 1 && fields[0] == "I" {
-		fields = fields[1:]
-		fields[0] = matchCase("I", fields[0])
 	}
-	out = strings.Join(fields, " ")
-	for _, w := range ptWordRe.FindAllString(out, -1) {
-		if ptPronouns[strings.ToLower(w)] {
-			return out, false
-		}
-	}
-	for _, f := range fields {
-		if enPronouns[strings.ToLower(strings.Trim(f, `.,;:!?()"`))] {
-			return out, false
-		}
-	}
-	return out, true
+	return ""
 }
 
-// firstPerson reports whether a sentence speaks in the first person.
-func firstPerson(text string) bool {
-	text = strings.Join(strings.Fields(text), " ")
-	out, ok := impersonal(text)
-	return !ok || out != text
+// opensWithVerb reports whether a text opens with a verb, in any person,
+// instead of a noun phrase.
+func opensWithVerb(text string) bool {
+	w := ptWordRe.FindString(text)
+	if w == "" {
+		return false
+	}
+	low := strings.ToLower(w)
+	if strings.HasPrefix(strings.TrimSpace(text), w+"-") {
+		return false // "Back-end developer"
+	}
+	return thirdPerson(w) != "" || ptFirstForms[low] || ptPreterite(low) || enOpeningVerbs[low] || enThirdPerson[low]
+}
+
+// pronoun returns the first first-person pronoun of a text ("meu", "I"),
+// or "".
+func pronoun(text string) string {
+	for _, w := range ptWordRe.FindAllString(text, -1) {
+		if ptPronouns[strings.ToLower(w)] {
+			return w
+		}
+	}
+	for _, f := range strings.Fields(text) {
+		if w := strings.Trim(f, `.,;:!?()"`); enPronouns[strings.ToLower(w)] {
+			return w
+		}
+	}
+	return ""
+}
+
+// summaryVoice is the reason a summary sentence breaks the summary's voice,
+// or "".
+func summaryVoice(text string) string {
+	if v := thirdPerson(text); v != "" {
+		return "verb in the third person (" + v + "); the summary opens with the function and any verb is in the first person, as the bullets"
+	}
+	if w := pronoun(text); w != "" {
+		return "first-person pronoun (" + w + "); the summary uses none"
+	}
+	return ""
+}
+
+// withoutI drops a leading English "I" from a fact text ("I merged" ->
+// "Merged"), the one first-person word a summary sentence can lose; ok is
+// false when a pronoun remains ("my team", "minha equipe").
+func withoutI(text string) (string, bool) {
+	fields := strings.Fields(text)
+	if len(fields) > 1 && fields[0] == "I" {
+		fields = fields[1:]
+		r, n := utf8.DecodeRuneInString(fields[0])
+		fields[0] = string(unicode.ToUpper(r)) + fields[0][n:]
+	}
+	out := strings.Join(fields, " ")
+	return out, pronoun(out) == ""
 }

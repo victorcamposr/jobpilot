@@ -22,7 +22,7 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 4. Write in LANGUAGE. Translate faithfully; never translate technology names. A skill with a "label" is a concept: write it with that label, in LANGUAGE.
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them in the headline, summary or bullets (the skills section lists them on its own).
 6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns. Every bullet opens with an action verb, never with the noun made from it: in Portuguese the first person singular, as the facts are written ("Consolidei", "Desenvolvo", "Automatizei", never "Consolidação de", "Desenvolvimento de"); in English the verb alone ("Merged", "Build", never "Migration of", "Development of").
-7. "summary" has 2 or 3 sentences, at most 70 words in all, that present the candidate at a higher level than the bullets: first the candidate's function as the headline words it ("Desenvolvedor back-end", "Back-end developer"), never the employer's internal job title, then what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned". All summary sentences share one voice and none is in the first person, even when the fact is: in Portuguese the third person or impersonal ("Consolidou", "Desenvolve", never "Consolidei", "Desenvolvo"), in English the resume style without "I" or "my" ("Merged", never "I merged").
+7. "summary" has 2 or 3 sentences, at most 70 words in all, that present the candidate at a higher level than the bullets: the first sentence opens with a noun phrase of the candidate's function as the headline words it, never with a verb and never with the employer's internal job title, then the lead_languages and what they build with which summary_terms ("Desenvolvedor back-end em Go e Node.js, com ...", "Back-end developer in Go and Node.js, with ..."); then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned". No summary sentence uses a verb in the third person ("Consolidou", "Atua", "Desenvolve", "Possui"): a sentence that needs a verb uses the first person singular, as the bullets do ("Consolidei", "Atuo", "Desenvolvo"), with no pronoun ("eu", "meu"); in English, no "I" or "my" and never the -s form ("Merged", "Build", never "Builds", "I merged").
 8. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
 9. Applicant tracking systems match words. Where a fact backs a job term, write it the way the job does (job_terms.job_spelling) if that spelling is the skill's name or one of its aliases; otherwise keep the profile's name. Spell an acronym out once with the acronym in parentheses only when the skills list that long form as its name or alias: "Amazon Web Services (AWS)", "Dead Letter Queue (DLQ)"; otherwise keep the acronym alone.
 10. Plain characters only: no em dashes, curly quotes, emoji, arrows or symbols.
@@ -258,8 +258,8 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 			reject("summary", b.Text, b.FactIDs, cutShortReason)
 			continue
 		}
-		if firstPerson(b.Text) {
-			reject("summary", b.Text, b.FactIDs, "written in the first person; the summary is impersonal")
+		if reason := summaryVoice(b.Text); reason != "" {
+			reject("summary", b.Text, b.FactIDs, reason)
 			continue
 		}
 		if id := t.secondAchievement(b); id != "" {
@@ -374,7 +374,7 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 // pinned achievement, when the full rewrite left it out.
 const achievementPrompt = `You write one sentence of a resume summary. You get, as JSON, the job, one fact of the candidate with its id, and the summary sentences already written. Rules:
 1. Restate that fact as an achievement in one sentence of at most 35 words. Keep every number exactly as in the fact. Say only what the fact says: never add a technology, tool, number, metric, seniority word or credential.
-2. Write in LANGUAGE, in the voice of the other summary sentences and never in the first person, even when the fact is: VOICE
+2. Write in LANGUAGE, in the voice of the bullets: VOICE
 3. Keep technology names as written. Plain characters only: no em dashes, curly quotes, emoji, arrows or symbols.
 Answer with JSON only, no prose, in this shape:
 {"text": "...", "fact_ids": ["FACT"]}`
@@ -402,9 +402,9 @@ func (t *tailor) hasAchievement(doc *Doc) bool {
 // adds it to the summary when the validator accepts it. A refused answer is
 // a rejection; placeAchievement then falls back to the fact text.
 func (t *tailor) askAchievement(ctx context.Context, doc *Doc, p llm.Provider) error {
-	lang, voice := "Portuguese (Brazil)", `third person or impersonal ("Consolidou", "Desenvolve", "Automatizou", never "Consolidei", "Desenvolvo", "Automatizei").`
+	lang, voice := "Portuguese (Brazil)", `the first person singular, as the facts are written ("Consolidei", "Desenvolvo", "Automatizei"), never the third person ("Consolidou", "Desenvolve", "Automatizou") and no pronoun ("eu", "meu").`
 	if doc.Lang == EN {
-		lang, voice = "English", `resume style without "I" or "my", starting with the verb ("Merged", never "I merged").`
+		lang, voice = "English", `resume style without "I" or "my", starting with the verb ("Merged", never "I merged" nor "Merges").`
 	}
 	req := achievementRequest{
 		Language: lang,
@@ -438,8 +438,8 @@ func (t *tailor) askAchievement(ctx context.Context, doc *Doc, p llm.Provider) e
 	case reason != "":
 	case t.cutShort(b.Text, nil):
 		reason = cutShortReason
-	case firstPerson(b.Text):
-		reason = "written in the first person; the summary is impersonal"
+	case summaryVoice(b.Text) != "":
+		reason = summaryVoice(b.Text)
 	case t.secondAchievement(b) != "":
 		reason = fmt.Sprintf("repeats a number of pinned fact %q; the summary names one pinned achievement", t.secondAchievement(b))
 	case !t.isAchievement(b):

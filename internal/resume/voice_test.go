@@ -10,34 +10,46 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/profile"
 )
 
-func TestImpersonal(t *testing.T) {
+func TestThirdPerson(t *testing.T) {
 	cases := []struct {
 		in, want string
-		ok       bool
 	}{
-		{"Consolidei 110 bots em 9 mantendo a mesma performance.", "Consolidou 110 bots em 9 mantendo a mesma performance.", true},
-		{"Desenvolvo integrações com APIs de pagamento.", "Desenvolve integrações com APIs de pagamento.", true},
-		{"Automatizei o deploy de 12 serviços e reduzi o tempo de build.", "Automatizou o deploy de 12 serviços e reduziu o tempo de build.", true},
-		{"Publiquei 3 bibliotecas, entreguei o SDK e comecei a migração.", "Publicou 3 bibliotecas, entregou o SDK e começou a migração.", true},
-		{"Construí a API e mantenho o cache.", "Construiu a API e mantém o cache.", true},
-		{"Uso Go no dia a dia; o uso de Redis cortou 50% da latência.", "Usa Go no dia a dia; o uso de Redis cortou 50% da latência.", true},
-		{"Integrei o ERP da Huawei conforme a lei.", "Integrou o ERP da Huawei conforme a lei.", true},
-		{"Consolidação de 110 bots em 9.", "Consolidação de 110 bots em 9.", true},
-		{"Liderei a migração da minha equipe.", "Liderou a migração da minha equipe.", false},
-		{"Tornei-me referência em Go.", "Tornou-me referência em Go.", false},
-		{"I merged 40 cron jobs into 6 keeping the same throughput.", "Merged 40 cron jobs into 6 keeping the same throughput.", true},
-		{"Merged 40 cron jobs into 6.", "Merged 40 cron jobs into 6.", true},
-		{"Tuned the I/O of the payout reports.", "Tuned the I/O of the payout reports.", true},
-		{"I led my team through the migration.", "Led my team through the migration.", false},
+		{"Consolidou 110 bots em 9 mantendo a mesma performance.", "Consolidou"},
+		{"Desenvolvedor back-end em Go. Atua com observabilidade.", "Atua"},
+		{"Desenvolvedor back-end em Go e mantém integrações por webhook.", "mantém"},
+		{"Possui experiência com Go.", "Possui"},
+		{"Builds payment APIs in Go.", "Builds"},
+		{"Consolidei 110 bots em 9 mantendo a mesma performance.", ""},
+		{"Desenvolvedor back-end em Go e Node.js, com experiência profissional em integrações.", ""},
+		{"Serviço open source que consome a trilha de auditoria e detecta anomalias.", ""},
+		{"Experiência com integração e entrega contínua.", ""},
+		{"Integrei o ERP da Huawei conforme a lei.", ""},
+		{"Estou estudando Kafka.", ""},
+		{"Merged 40 cron jobs into 6 keeping the same throughput.", ""},
 	}
 	for _, c := range cases {
-		got, ok := impersonal(c.in)
-		if got != c.want || ok != c.ok {
-			t.Errorf("impersonal(%q) = %q, %v; want %q, %v", c.in, got, ok, c.want, c.ok)
+		if got := thirdPerson(c.in); got != c.want {
+			t.Errorf("thirdPerson(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
-	if !firstPerson("Consolidei 110 bots em 9.") || firstPerson("Consolidou 110 bots em 9.") || !firstPerson("I merged 40 cron jobs.") {
-		t.Error("firstPerson")
+	for _, s := range []string{"Consolidei 110 bots.", "Consolidou 110 bots.", "Atuo com Go.", "Merged 40 cron jobs.", "Builds APIs."} {
+		if !opensWithVerb(s) {
+			t.Errorf("opensWithVerb(%q) = false", s)
+		}
+	}
+	for _, s := range []string{"Desenvolvedor back-end em Go.", "Back-end developer in Go.", "Engenheira de software com Go."} {
+		if opensWithVerb(s) {
+			t.Errorf("opensWithVerb(%q) = true", s)
+		}
+	}
+	if pronoun("Liderei a migração da minha equipe.") != "minha" || pronoun("I led the migration.") != "I" || pronoun("Consolidei 110 bots.") != "" {
+		t.Error("pronoun")
+	}
+	if got, ok := withoutI("I merged 40 cron jobs."); got != "Merged 40 cron jobs." || !ok {
+		t.Errorf("withoutI = %q, %v", got, ok)
+	}
+	if _, ok := withoutI("I led my team."); ok {
+		t.Error("withoutI kept a pronoun")
 	}
 }
 
@@ -56,27 +68,37 @@ func isAchievementCall(system string) bool {
 	return strings.Contains(system, "You write one sentence of a resume summary")
 }
 
-// Portuguese: the rewrite names the achievement in the first person, the
-// targeted request does too, so both are refused and the fact text goes in
-// rewritten to the third person.
+// Portuguese: the summary speaks like the bullets. A model sentence in the
+// first person is kept; one in the third person is refused, in the rewrite
+// and in the targeted request, and the fact text goes in as written.
 func TestAchievementVoicePT(t *testing.T) {
 	p := voiceProfile(t, "Consolidei 40 rotinas cron em 6 mantendo a mesma vazão.")
-	full := `{"summary": [` + voiceOpening + `,
+	first := `{"summary": [` + voiceOpening + `,
 		{"text": "Consolidei 40 rotinas cron em 6.", "fact_ids": ["acme-cron"]}]}`
+	d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: PT, LLM: &llm.Fake{Reply: first}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Summary) < 2 || d.Summary[1].Text != "Consolidei 40 rotinas cron em 6." {
+		t.Fatalf("summary %+v, want the first-person achievement second", d.Summary)
+	}
+
+	full := `{"summary": [` + voiceOpening + `,
+		{"text": "Consolidou 40 rotinas cron em 6.", "fact_ids": ["acme-cron"]}]}`
 	var prompts []string
 	targeted := 0
 	f := &llm.Fake{Func: func(system, prompt string) (string, error) {
 		if isAchievementCall(system) {
 			targeted++
-			if !strings.Contains(system, "Consolidou") || !strings.Contains(prompt, `"acme-cron"`) {
+			if !strings.Contains(system, "Consolidei") || !strings.Contains(system, "never the third person") || !strings.Contains(prompt, `"acme-cron"`) {
 				t.Errorf("targeted request without the voice or the fact: %s\n%s", system, prompt)
 			}
-			return `{"text": "Consolidei 40 rotinas cron em 6.", "fact_ids": ["acme-cron"]}`, nil
+			return `{"text": "Consolidou 40 rotinas cron em 6.", "fact_ids": ["acme-cron"]}`, nil
 		}
 		prompts = append(prompts, prompt)
 		return full, nil
 	}}
-	d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: PT, LLM: f})
+	d, err = Tailor(context.Background(), exampleJob, p, Options{Lang: PT, LLM: f})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,23 +108,23 @@ func TestAchievementVoicePT(t *testing.T) {
 	if targeted != 1 {
 		t.Errorf("%d targeted requests, want 1", targeted)
 	}
-	if len(d.Summary) < 2 || d.Summary[1].Text != "Consolidou 40 rotinas cron em 6 mantendo a mesma vazão." {
-		t.Fatalf("summary %+v, want the achievement in the third person second", d.Summary)
+	if len(d.Summary) < 2 || d.Summary[1].Text != "Consolidei 40 rotinas cron em 6 mantendo a mesma vazão." {
+		t.Fatalf("summary %+v, want the fact text second", d.Summary)
 	}
 	for _, b := range d.Summary {
-		if firstPerson(b.Text) {
-			t.Errorf("first person in the summary: %q", b.Text)
+		if v := thirdPerson(b.Text); v != "" {
+			t.Errorf("third person (%s) in the summary: %q", v, b.Text)
 		}
 	}
 	if !slices.ContainsFunc(d.Rejections, func(r Rejection) bool {
-		return r.Where == "summary achievement" && strings.Contains(r.Reason, "first person")
+		return r.Where == "summary achievement" && strings.Contains(r.Reason, "third person")
 	}) || !slices.ContainsFunc(d.Rejections, func(r Rejection) bool {
-		return strings.HasSuffix(r.Where, "summary") && strings.Contains(r.Reason, "first person")
+		return strings.HasSuffix(r.Where, "summary") && strings.Contains(r.Reason, "third person")
 	}) {
-		t.Errorf("first-person sentences not refused in both requests: %+v", d.Rejections)
+		t.Errorf("third-person sentences not refused in both requests: %+v", d.Rejections)
 	}
-	if !slices.ContainsFunc(d.Notes, func(n string) bool { return strings.Contains(n, "rewritten without the first person") }) {
-		t.Errorf("no note on the rewritten fact text: %v", d.Notes)
+	if !slices.ContainsFunc(d.Notes, func(n string) bool { return strings.Contains(n, "with its fact text") }) {
+		t.Errorf("no note on the fact text: %v", d.Notes)
 	}
 }
 

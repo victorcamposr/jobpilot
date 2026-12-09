@@ -208,6 +208,16 @@ func Lint(d *Doc, p *profile.Profile, format, text string, pages int) LintResult
 		r.Problems = append(r.Problems, fmt.Sprintf("%d pages, the limit is %d", pages, MaxPages))
 	}
 
+	// The summary opens with the function and speaks like the bullets.
+	if len(d.Summary) > 0 && opensWithVerb(d.Summary[0].Text) {
+		r.Problems = append(r.Problems, "summary opens with a verb, not the function: "+d.Summary[0].Text)
+	}
+	for _, b := range d.Summary {
+		if reason := summaryVoice(b.Text); reason != "" {
+			r.Problems = append(r.Problems, "summary sentence with a "+reason+": "+b.Text)
+		}
+	}
+
 	vocab := match.NewVocab(p)
 	// Studying skills belong only in the skills section.
 	var prose strings.Builder
