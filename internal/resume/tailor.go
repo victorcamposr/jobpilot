@@ -166,6 +166,9 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	t.ensureSummaryTerms(doc)
 	t.placeAchievement(doc)
 	t.markPins(doc)
+	if dropped := doc.pruneSkills(); len(dropped) > 0 {
+		doc.Notes = append(doc.Notes, "skills left out, no printed bullet backs them: "+strings.Join(dropped, ", "))
+	}
 	doc.plainDoc()
 	if doc.Lang != profileLang {
 		kept := foreign(doc)
@@ -505,8 +508,17 @@ func (t *tailor) build(doc *Doc) {
 			}
 			return count[sa.Name] > count[sb.Name]
 		})
-		sg := SkillGroup{Label: g.label}
+		sg := SkillGroup{Label: g.label, backing: [][]string{}}
 		for _, s := range g.skills {
+			var ids []string
+			if vt, ok := t.vocab.ForSkill(s.Name); ok {
+				for _, f := range p.Facts() {
+					if t.factTerms(f)[vt.Name] {
+						ids = append(ids, f.ID)
+					}
+				}
+			}
+			sg.backing = append(sg.backing, ids)
 			name := skillItem(s, t.jobForm(s), doc.Lang, g.label)
 			if strings.EqualFold(name, g.label) {
 				// "Observabilidade: Observabilidade" reads as a mistake.

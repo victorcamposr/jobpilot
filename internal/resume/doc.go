@@ -10,6 +10,7 @@ package resume
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/victorcamposr/jobpilot/internal/match"
@@ -73,6 +74,9 @@ type SkillGroup struct {
 	// Matched is how many of the first Skills the job names; the rest can
 	// go when the resume must shrink to one page.
 	Matched int
+	// backing[i] lists the facts that back Skills[i] (they list the skill
+	// or name it); nil for a group built by hand. See pruneSkills.
+	backing [][]string
 }
 
 // EducationLine is one course.
@@ -194,8 +198,52 @@ func (d *Doc) Shrink(level int) bool {
 		if len(d.Projects) > projs {
 			d.Projects, changed = d.Projects[:projs], true
 		}
+		if changed {
+			d.pruneSkills()
+		}
 	}
 	return changed
+}
+
+// pruneSkills drops from the skills section every skill no printed bullet
+// backs: a skill is listed only while a bullet of the experience or of a
+// shown project restates a fact that lists or names it. It runs again after
+// every cut of bullets or projects, and returns the skills it dropped.
+func (d *Doc) pruneSkills() []string {
+	printed := map[string]bool{}
+	for _, e := range append(append([]Entry(nil), d.Experience...), d.Projects...) {
+		for _, b := range e.Bullets {
+			for _, id := range b.FactIDs {
+				printed[id] = true
+			}
+		}
+	}
+	var dropped []string
+	var groups []SkillGroup
+	for _, g := range d.Skills {
+		if g.backing == nil {
+			groups = append(groups, g)
+			continue
+		}
+		ng := SkillGroup{Label: g.Label}
+		for i, s := range g.Skills {
+			ids := g.backing[i]
+			if !slices.ContainsFunc(ids, func(id string) bool { return printed[id] }) {
+				dropped = append(dropped, s)
+				continue
+			}
+			ng.Skills = append(ng.Skills, s)
+			ng.backing = append(ng.backing, ids)
+			if i < g.Matched {
+				ng.Matched++
+			}
+		}
+		if len(ng.Skills) > 0 {
+			groups = append(groups, ng)
+		}
+	}
+	d.Skills = groups
+	return dropped
 }
 
 // dropLast removes the last bullet that is not pinned, or the last one when

@@ -15,6 +15,7 @@ func nodeProfile(t *testing.T) *profile.Profile {
 	t.Helper()
 	p := exampleProfile(t)
 	p.Skills = append(p.Skills, profile.Skill{Name: "Node.js", Aliases: []string{"NodeJS"}, Evidence: profile.EvidenceWork, Category: "language"})
+	p.Experience[0].Facts = append(p.Experience[0].Facts, profile.Fact{ID: "acme-webhooks", Text: "Wrote the merchant webhook relay in Node.js.", Skills: []string{"Node.js"}})
 	return p
 }
 
