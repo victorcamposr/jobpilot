@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/victorcamposr/jobpilot/internal/match"
 	"github.com/victorcamposr/jobpilot/internal/profile"
 	"github.com/victorcamposr/jobpilot/internal/source"
 )
@@ -135,5 +136,19 @@ func TestQualityTermsKept(t *testing.T) {
 		if v := thirdPerson(b.Text); v != "" {
 			t.Errorf("third person %q in %q", v, b.Text)
 		}
+	}
+}
+
+// The plural of a skill's own name is its spelling ("code reviews"); a
+// dictionary wording the profile does not list is not ("testes
+// automatizados" for a fact on unit tests).
+func TestPluralSkillForm(t *testing.T) {
+	p := qualityProfile()
+	v := NewValidator(p, match.NewVocab(p))
+	if r := v.Check("Faço code reviews com foco em qualidade.", []string{"work-review"}, Scope{Entry: "work"}); r != "" {
+		t.Errorf("plural refused: %s", r)
+	}
+	if r := v.Check("81 testes automatizados, integração com Testcontainers e CI.", []string{"svc-tests"}, Scope{Entry: "svc"}); r == "" {
+		t.Error("dictionary wording accepted")
 	}
 }

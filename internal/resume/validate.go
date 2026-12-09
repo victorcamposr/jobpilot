@@ -234,13 +234,16 @@ func unbackedForm(t *match.VocabTerm, text string, cited []*citable) string {
 	return ""
 }
 
-// isSkillForm reports whether form is the name or an alias of the skill.
+// isSkillForm reports whether form is the name or an alias of the skill,
+// or its plural ("code reviews" for "Code review"; the vocabulary matches
+// plurals, see match.pluralizable).
 func isSkillForm(s *profile.Skill, form string) bool {
 	if s == nil {
 		return false
 	}
+	f := foldKey(form)
 	for _, n := range s.Terms() {
-		if foldKey(n) == foldKey(form) {
+		if k := foldKey(n); k == f || k+"s" == f {
 			return true
 		}
 	}
