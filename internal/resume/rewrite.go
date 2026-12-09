@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,7 +24,7 @@ const systemPrompt = `You tailor a resume to a job posting. You get, as JSON, th
 5. Skills with evidence "studying" are still being learned: never present them as experience and never mention them.
 6. One bullet per fact, in the order given (a fact marked "pinned" always keeps a bullet of its own); two facts of the same entry may be merged into one bullet citing both. At most 35 words per bullet, no pronouns.
 7. "summary" has 2 or 3 sentences that present the candidate at a higher level than the bullets: first the current role, its level and what they build with which summary_terms; then the strengths several facts show; then, if relevant, the personal projects. Never copy or closely paraphrase a bullet: each sentence combines at least two facts into a broader statement and cites them all. It names the summary_terms the facts back, never one they do not. A sentence that draws on a project fact says it was in a personal or open source project; never let a project fact read as work at a company. When summary_achievement is given, the second sentence restates that one fact as an achievement, with its numbers exactly as in the fact, and cites its id: it is the one sentence that may stand on a single fact and echo its bullet. No other summary sentence repeats a number of a fact marked "pinned". All summary sentences share one voice and none is in the first person, even when the fact is: in Portuguese the third person or impersonal ("Consolidou", "Desenvolve", never "Consolidei", "Desenvolvo"), in English the resume style without "I" or "my" ("Merged", never "I merged").
-8. "headline" is one line phrased like the job title: back-end, every language in lead_languages (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three other technologies the candidate used. suggested_headline is a safe answer.
+8. "headline" is one line phrased like the job title: back-end, every language in lead_languages (as the job spells it), the level of current_title and nothing above it (never senior, lead, specialist, staff), then up to three other technologies that a fact lists in its "skills", each by its short name (the acronym alone: "AWS", never "Amazon Web Services (AWS)"). suggested_headline is a safe answer.
 9. "line" restates the entry's one-line description, translated if needed; leave it empty when the entry has none.
 10. Applicant tracking systems match words. Where a fact backs a job term, write it the way the job does (job_terms.job_spelling) if that spelling is the skill's name or one of its aliases; otherwise keep the profile's name. Spell an acronym out once with the acronym in parentheses only when the skills list that long form as its name or alias: "Amazon Web Services (AWS)", "Dead Letter Queue (DLQ)"; otherwise keep the acronym alone.
 11. Plain characters only: no em dashes, curly quotes, emoji, arrows or symbols.
@@ -250,7 +251,7 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 		if reason := t.val.CheckHeadline(h); reason != "" {
 			reject("headline", h, nil, reason)
 		} else {
-			doc.Headline = h
+			doc.Headline = t.shortHeadline(h)
 		}
 	}
 
@@ -446,4 +447,20 @@ func (t *tailor) askAchievement(ctx context.Context, doc *Doc, p llm.Provider) e
 	}
 	doc.Summary = append(doc.Summary, Bullet{Text: b.Text, FactIDs: b.FactIDs, achievement: true})
 	return nil
+}
+
+// shortHeadline writes every acronym skill of a headline by its acronym
+// alone: "Amazon Web Services (AWS)" and "Amazon Web Services" become "AWS".
+// The long form belongs to the skills section.
+func (t *tailor) shortHeadline(h string) string {
+	for _, s := range t.p.Skills {
+		long, acr := acronymPair(s)
+		if acr == "" {
+			continue
+		}
+		l, a := regexp.QuoteMeta(long), regexp.QuoteMeta(acr)
+		h = regexp.MustCompile(`(?i)\b`+l+`\s*\(\s*`+a+`\s*\)`).ReplaceAllString(h, acr)
+		h = regexp.MustCompile(`(?i)\b`+l+`\b`).ReplaceAllString(h, acr)
+	}
+	return h
 }

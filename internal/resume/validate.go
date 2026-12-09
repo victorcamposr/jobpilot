@@ -3,6 +3,7 @@ package resume
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -153,12 +154,22 @@ func (v *Validator) CheckHeadline(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return "empty text"
 	}
+	leads := v.leads
+	if leads == nil {
+		if g, ok := v.p.Skill("Go"); ok && g.Evidence != profile.EvidenceStudying {
+			leads = []profile.Skill{g}
+		}
+	}
 	for _, t := range v.vocab.FindProse(text) {
 		if t.Skill == nil {
 			return fmt.Sprintf("names %s, which is not in the profile", t.Name)
 		}
 		if t.Skill.Evidence == profile.EvidenceStudying {
 			return fmt.Sprintf("claims %s, a skill still being studied, as experience", t.Name)
+		}
+		lead := slices.ContainsFunc(leads, func(l profile.Skill) bool { return l.Name == t.Skill.Name })
+		if !lead && !v.listed(t.Skill) && !t.InProse(v.p.Headline) {
+			return fmt.Sprintf("names %s, which no fact lists in its skills", t.Name)
 		}
 		for _, form := range t.Forms(text) {
 			if !isSkillForm(t.Skill, form) && !containsFold(v.p.Headline, form) && !inSkillForm(t.Skill, form, text) {
@@ -168,12 +179,6 @@ func (v *Validator) CheckHeadline(text string) string {
 	}
 	if !backEndRe.MatchString(text) {
 		return "does not say back-end"
-	}
-	leads := v.leads
-	if leads == nil {
-		if g, ok := v.p.Skill("Go"); ok && g.Evidence != profile.EvidenceStudying {
-			leads = []profile.Skill{g}
-		}
 	}
 	for _, l := range leads {
 		if lt, ok := v.vocab.ForSkill(l.Name); ok && !lt.InProse(text) {
@@ -336,4 +341,17 @@ func numbers(text string) map[string]bool {
 		m[n] = true
 	}
 	return m
+}
+
+// listed reports whether a fact lists the skill in its skills: the headline
+// names only skills a fact backs.
+func (v *Validator) listed(s *profile.Skill) bool {
+	for _, f := range v.p.Facts() {
+		for _, sk := range f.Skills {
+			if isSkillForm(s, sk) {
+				return true
+			}
+		}
+	}
+	return false
 }

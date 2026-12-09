@@ -899,8 +899,9 @@ var levelRe = regexp.MustCompile(`(?i)\b(pleno|mid[- ]level|j[úu]nior)\b`)
 // languages the job asks for (Go, Node.js or both, spelled the job's way; see
 // leadLanguages), the current level when the current title states one, and
 // the first covered terms of the job. It never adds a level above the
-// current title. Without Go or Node.js in the profile it keeps the profile
-// headline.
+// current title. The other technologies are skills a fact lists, by their
+// short name (headlineName). Without Go or Node.js in the profile it keeps
+// the profile headline.
 func (t *tailor) headline(doc *Doc) string {
 	lang := doc.Lang
 	if len(t.leads) == 0 {
@@ -946,10 +947,10 @@ func (t *tailor) headline(doc *Doc) string {
 	var extra []string
 	for _, jt := range t.summaryTermList(doc) {
 		vt, ok := t.vocab.Term(jt.Name)
-		if !ok || vt.Skill == nil || lead[vt.Skill.Name] {
+		if !ok || vt.Skill == nil || lead[vt.Skill.Name] || t.factCount(*vt.Skill) == 0 {
 			continue
 		}
-		extra = append(extra, t.display(*vt.Skill))
+		extra = append(extra, t.headlineName(*vt.Skill))
 		if len(extra) == 3 {
 			break
 		}
@@ -958,4 +959,15 @@ func (t *tailor) headline(doc *Doc) string {
 		h += " | " + strings.Join(extra, ", ")
 	}
 	return h
+}
+
+// headlineName is how the headline writes a skill: its display name, but an
+// acronym alone ("AWS", not "Amazon Web Services (AWS)").
+func (t *tailor) headlineName(s profile.Skill) string {
+	if s.Label(string(t.lang)) == s.Name {
+		if _, acr := acronymPair(s); acr != "" {
+			return acr
+		}
+	}
+	return t.display(s)
 }

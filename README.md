@@ -134,9 +134,11 @@ below stays inside what the profile supports:
 
 - **Headline** phrased like the job title: back-end, the language the job asks for spelled the job's way (Go,
   Node.js, or both when it asks for both: "Back-end Developer (Go and Node.js)"), the level of your current title
-  and nothing above it, then up to three other technologies you have that the job asks for. Only a language your
+  and nothing above it, then up to three other technologies you have that the job asks for and that a fact lists in
+  its `skills`, an acronym alone ("AWS", the long form stays in the skills section). Only a language your
   profile lists as used (not `studying`) leads; when the job names neither, Go leads if you have it, else Node.js.
-  An LLM headline that leaves out a lead language is refused and the deterministic one stays.
+  An LLM headline that leaves out a lead language or names a skill no fact lists is refused and the deterministic one
+  stays.
 - **Pinned facts.** A fact with `pin: true` in `profile.yaml` is on every resume, whatever technologies the job
   names: use it for impact that carries no skill ("Merged 40 cron jobs into 6 keeping the same throughput").
   It takes its role's bullet budget first (all pinned facts stay, even past the budget), keeps its place in the
