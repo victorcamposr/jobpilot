@@ -171,6 +171,17 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 	t.placeAchievement(doc)
 	t.capSummary(doc)
 	t.markPins(doc)
+	doc.jobWeight = map[string]map[string]float64{}
+	for _, f := range p.Facts() {
+		for term := range t.factTerms(f) {
+			if w := t.weights[term]; w > 0 && t.coverable(term) {
+				if doc.jobWeight[f.ID] == nil {
+					doc.jobWeight[f.ID] = map[string]float64{}
+				}
+				doc.jobWeight[f.ID][term] = w
+			}
+		}
+	}
 	if dropped := doc.pruneSkills(); len(dropped) > 0 {
 		doc.Notes = append(doc.Notes, "skills left out, no printed bullet backs them: "+strings.Join(dropped, ", "))
 	}
@@ -396,6 +407,13 @@ func (t *tailor) placeAchievement(doc *Doc) {
 	a.achievement = true
 	at := min(1, len(doc.Summary))
 	doc.Summary = slices.Insert(doc.Summary, at, a)
+}
+
+// coverable reports whether the profile has a job term from work or a
+// project (a studying skill backs no bullet).
+func (t *tailor) coverable(term string) bool {
+	vt, ok := t.vocab.Term(term)
+	return ok && vt.Skill != nil && (vt.Skill.Evidence == profile.EvidenceWork || vt.Skill.Evidence == profile.EvidenceProject)
 }
 
 // markPins flags the bullets of pinned facts, so the page fit cuts them

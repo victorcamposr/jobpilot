@@ -148,6 +148,10 @@ type Doc struct {
 	Notes      []string
 
 	vocab *match.Vocab
+	// jobWeight maps a fact id to the job terms it covers and their
+	// weight; the page fit cuts first the bullet that loses the least of
+	// them (see dropLeast).
+	jobWeight map[string]map[string]float64
 }
 
 // skillLineChars is about how many characters of a skills line fit across
@@ -214,7 +218,7 @@ func (d *Doc) Shrink(level int) bool {
 		}
 		cut := func(e *Entry, n int) {
 			for len(e.Bullets) > n {
-				e.Bullets, changed = dropLast(e.Bullets), true
+				e.Bullets, changed = d.dropLeast(e), true
 			}
 		}
 		for i := range d.Experience {
@@ -379,6 +383,65 @@ func mergeLoneGroups(groups []SkillGroup, lang Lang) []SkillGroup {
 		return slices.Delete(out, i, i+1)
 	}
 	return groups
+}
+
+// dropLeast removes from an entry the bullet whose cut loses the least of
+// the job: the summed weight of the job terms its facts cover that no other
+// printed bullet covers. Pinned bullets go last; ties drop the later bullet,
+// the less relevant one. Without job weights it drops the last bullet.
+func (d *Doc) dropLeast(e *Entry) []Bullet {
+	if d.jobWeight == nil {
+		return dropLast(e.Bullets)
+	}
+	others := func(skip *Bullet) map[string]bool {
+		m := map[string]bool{}
+		for _, list := range [][]Entry{d.Experience, d.Projects} {
+			for i := range list {
+				for j := range list[i].Bullets {
+					b := &list[i].Bullets[j]
+					if b == skip {
+						continue
+					}
+					for _, id := range b.FactIDs {
+						for term := range d.jobWeight[id] {
+							m[term] = true
+						}
+					}
+				}
+			}
+		}
+		return m
+	}
+	loss := func(b *Bullet) float64 {
+		covered := others(b)
+		seen := map[string]bool{}
+		var w float64
+		for _, id := range b.FactIDs {
+			for term, tw := range d.jobWeight[id] {
+				if !covered[term] && !seen[term] {
+					seen[term] = true
+					w += tw
+				}
+			}
+		}
+		return w
+	}
+	pick, best, allPinned := -1, 0.0, true
+	for i := range e.Bullets {
+		if !e.Bullets[i].pinned {
+			allPinned = false
+		}
+	}
+	for i := range e.Bullets {
+		b := &e.Bullets[i]
+		if b.pinned && !allPinned {
+			continue
+		}
+		if l := loss(b); pick < 0 || l <= best {
+			pick, best = i, l
+		}
+	}
+	return append(e.Bullets[:pick:pick], e.Bullets[pick+1:]...)
 }
 
 // dropLast removes the last bullet that is not pinned, or the last one when
