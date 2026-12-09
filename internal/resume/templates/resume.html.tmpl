@@ -36,15 +36,12 @@
 <h2>{{.L.Summary}}</h2>
 <p>{{range $i, $b := .Doc.Summary}}{{if $i}} {{end}}{{sentence $b.Text}}{{end}}</p>
 {{- end}}
-{{- if or .Doc.Skills .Doc.Studying}}
+{{- if .Doc.Skills}}
 
 <h2>{{.L.Skills}}</h2>
 <div class="skills">
 {{- range .Doc.Skills}}
   <p><b>{{.Label}}:</b> {{join .Skills ", "}}</p>
-{{- end}}
-{{- with .Doc.Studying}}
-  <p><b>{{$.L.Studying}}:</b> {{join . ", "}}</p>
 {{- end}}
 </div>
 {{- end}}

@@ -27,12 +27,12 @@ var htmlTmpl = template.Must(template.New("resume.html.tmpl").Funcs(template.Fun
 
 // Labels are the section headings and fixed words of one language.
 type Labels struct {
-	Summary, Skills, Experience, Projects, Education, Languages, Studying string
+	Summary, Skills, Experience, Projects, Education, Languages string
 }
 
 func (d *Doc) labels() Labels {
 	t := labels[d.Lang]
-	return Labels{t.summary, t.skills, t.experience, t.projects, t.education, t.languages, t.studying}
+	return Labels{t.summary, t.skills, t.experience, t.projects, t.education, t.languages}
 }
 
 // sentence ends a text with a period unless it already ends a sentence.

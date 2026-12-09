@@ -99,9 +99,12 @@ type Doc struct {
 	LinkedIn string
 	GitHub   string
 
-	Summary    []Bullet
-	Skills     []SkillGroup
-	Studying   []string // studying skills the job asks for
+	Summary []Bullet
+	Skills  []SkillGroup
+	// Studying lists the studying skills the job asks for. They stay off
+	// the resume (a "currently learning" line reads as a keyword to an ATS
+	// and inflates the match); report.md lists them as gaps.
+	Studying   []string
 	Experience []Entry
 	Projects   []Entry
 	Education  []EducationLine
@@ -235,7 +238,7 @@ func (d *Doc) Headings() []string {
 		}
 	}
 	add(len(d.Summary) > 0, t.summary)
-	add(len(d.Skills) > 0 || len(d.Studying) > 0, t.skills)
+	add(len(d.Skills) > 0, t.skills)
 	add(len(d.Experience) > 0, t.experience)
 	add(len(d.Projects) > 0, t.projects)
 	add(len(d.Education) > 0, t.education)
@@ -263,19 +266,19 @@ func Month(ym string) string {
 
 type labelSet struct {
 	summary, skills, experience, projects, education, languages string
-	studying, present, dateSep, resume                          string
+	present, dateSep, resume                                    string
 	phone, email                                                string
 }
 
 var labels = map[Lang]labelSet{
 	PT: {
 		summary: "Resumo Profissional", skills: "Competências Técnicas", experience: "Experiência Profissional",
-		projects: "Projetos", education: "Formação Acadêmica", languages: "Idiomas", studying: "Em estudo",
+		projects: "Projetos", education: "Formação Acadêmica", languages: "Idiomas",
 		present: "atual", dateSep: " a ", resume: "Currículo", phone: "Telefone", email: "E-mail",
 	},
 	EN: {
 		summary: "Professional Summary", skills: "Technical Skills", experience: "Professional Experience",
-		projects: "Projects", education: "Education", languages: "Languages", studying: "Currently learning",
+		projects: "Projects", education: "Education", languages: "Languages",
 		present: "present", dateSep: " - ", resume: "Resume", phone: "Phone", email: "Email",
 	},
 }

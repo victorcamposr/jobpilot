@@ -158,7 +158,8 @@ below stays inside what the profile supports:
 - **Skills**, one line per category, the job's skills first in the order the job names them, written the way the
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts
-  list first. `studying` skills the job asks for go to a separate "currently learning" line. Recruiters' boolean
+  list first. `studying` skills the job asks for stay off the resume (a "currently learning" line reads as a
+  keyword to an ATS); report.md lists them as gaps, and the ATS lint never counts them as present. Recruiters' boolean
   search in Greenhouse or Lever is literal, so Go reads "Go (Golang)", or "Golang (Go)" when the job writes Golang,
   and Node.js reads "Node.js (NodeJS)" when the job writes NodeJS; the headline and the bullets keep one spelling.
 - **Language.** A skill may carry `label_pt` and `label_en` (they also count as aliases): a concept reads in the

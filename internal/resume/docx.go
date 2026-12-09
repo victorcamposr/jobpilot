@@ -30,13 +30,10 @@ func RenderDOCX(d *Doc) ([]byte, error) {
 		}
 		w.para("", run{text: strings.Join(parts, " ")})
 	}
-	if len(d.Skills) > 0 || len(d.Studying) > 0 {
+	if len(d.Skills) > 0 {
 		w.para("Heading1", run{text: l.Skills})
 		for _, g := range d.Skills {
 			w.para("", run{text: g.Label + ": ", bold: true}, run{text: strings.Join(g.Skills, ", ")})
-		}
-		if len(d.Studying) > 0 {
-			w.para("", run{text: l.Studying + ": ", bold: true}, run{text: strings.Join(d.Studying, ", ")})
 		}
 	}
 	entries := func(heading string, es []Entry) {

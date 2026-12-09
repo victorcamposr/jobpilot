@@ -211,7 +211,9 @@ func Lint(d *Doc, p *profile.Profile, format, text string, pages int) LintResult
 	vocab := match.NewVocab(p)
 	for _, term := range d.JobTerms {
 		vt, ok := vocab.Term(term)
-		if ok && vt.InProse(text) {
+		// A studying skill is a gap even when the text happens to name it.
+		studying := ok && vt.Skill != nil && vt.Skill.Evidence == profile.EvidenceStudying
+		if ok && !studying && vt.InProse(text) {
 			r.Covered = append(r.Covered, term)
 		} else {
 			r.Missing = append(r.Missing, term)
