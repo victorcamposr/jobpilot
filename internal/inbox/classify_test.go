@@ -187,3 +187,38 @@ func TestFillFromHead(t *testing.T) {
 		t.Fatalf("fillFromHead overwrote: %+v", m)
 	}
 }
+
+// A rule's next step needs a hiring context: the marketing of a company
+// applied to that offers a call is "other".
+func TestNextStepNeedsHiringContext(t *testing.T) {
+	promo := Message{
+		Address: "no-reply@mail.examplefit.com", Sender: "Example Fit",
+		Subject: "Ana, alcance suas metas com um coach de bem-estar!",
+		Text:    "Uma ligação introdutória com seu treinador ajuda a montar seu plano. Agende agora e ganhe a primeira semana grátis.",
+		Links:   []Link{{Text: "Quero meu coach", URL: "https://www.examplefit.com/coach"}, {Text: "Descadastrar", URL: "https://mail.examplefit.com/unsubscribe"}},
+	}
+	if v := Classify(promo); v.Kind != KindOther || !v.Decided {
+		t.Errorf("marketing call: %s/%s decided=%v, want other", v.Kind, v.Step, v.Decided)
+	}
+	// "vaga" alone in a newsletter is not enough either.
+	jobs := promo
+	jobs.Text = "Confira as vagas da semana e agende uma ligação com nosso time."
+	if v := Classify(jobs); v.Kind != KindOther {
+		t.Errorf("newsletter naming jobs: %s/%s, want other", v.Kind, v.Step)
+	}
+	// The same sender writing about the application is a step.
+	app := promo
+	app.Subject = "Sua candidatura na Example Fit"
+	app.Text = "Olá Ana, gostaríamos de agendar uma ligação para falar da sua candidatura."
+	if v := Classify(app); v.Kind != KindNextStep || v.Step != StepSchedule {
+		t.Errorf("call about the application: %s/%s, want next_step/schedule", v.Kind, v.Step)
+	}
+	// A person's mail naming the job title applied to is a step.
+	direct := Message{Address: "maria@examplefit.com", Subject: "Conversa", Text: "Oi Ana, podemos marcar uma ligação sobre Analista de Dados Pleno amanhã?"}
+	if v := Classify(direct); v.Kind != KindOther {
+		t.Errorf("without the title: %s/%s, want other", v.Kind, v.Step)
+	}
+	if v := ClassifyFor(direct, "Analista de Dados Pleno"); v.Kind != KindNextStep || v.Step != StepSchedule {
+		t.Errorf("with the title: %s/%s, want next_step/schedule", v.Kind, v.Step)
+	}
+}

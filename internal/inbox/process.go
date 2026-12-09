@@ -69,7 +69,11 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 			continue
 		}
 		match := linker.Link(m)
-		v := Classify(m)
+		title := ""
+		if match.Job != nil {
+			title = match.Job.Title
+		}
+		v := ClassifyFor(m, title)
 		if !v.Decided && p.LLM != nil && worthLLM(m, match) && sum.LLMCalls < maxLLM {
 			sum.LLMCalls++
 			if lv, err := AskLLM(ctx, p.LLM, m); err == nil {

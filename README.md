@@ -358,7 +358,11 @@ Focused inbox is on) and junk. Messages that look like a reply about an applicat
 company you applied to, or an application word in the subject; job alerts are left out) are opened, linked to the
 application by the sender's domain or name, the subject and the job title, and classified as a confirmation, a
 rejection or a next step (form, test, schedule, document, other). Regular expressions in Portuguese and English decide
-first; the LLM sees only the subject and text of the messages they cannot decide (`--no-llm` turns it off).
+first; the LLM sees only the subject and text of the messages they cannot decide (`--no-llm` turns it off). A rule
+reads a next step only with a hiring context in the e-mail (an application, a selection process, a recruiter, a next
+step of a process, the job title, a hiring platform as sender or link, a test tool); without it, a call or a meeting
+offered by the company's marketing is `other`. In a newsletter (an unsubscribe link, a mailing subdomain such as
+`mail.`), "job", "role" or "interview" alone are not enough.
 
 - a rejection keeps the application `applied`, with a "rejected by email" note;
 - a next step moves it to `needs_owner`, with what is asked, the link and the deadline in the note;

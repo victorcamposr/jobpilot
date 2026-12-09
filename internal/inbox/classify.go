@@ -161,7 +161,78 @@ var (
 )
 
 // Classify reads an e-mail by its text. Subject and body are both used.
-func Classify(m Message) Verdict {
+func Classify(m Message) Verdict { return ClassifyFor(m, "") }
+
+// ClassifyFor is Classify for an e-mail linked to an application: the job
+// title, when given, counts as hiring context (see hiringContext).
+func ClassifyFor(m Message, jobTitle string) Verdict {
+	v := classify(m)
+	if v.Kind == KindNextStep && v.Step != StepVerify && !hiringContext(m, jobTitle) {
+		// "Uma ligação introdutória com seu treinador": the marketing of
+		// a company applied to asks for a call too, with no word of a
+		// hiring process.
+		return Verdict{Kind: KindOther, Decided: true, By: "rule",
+			Ask: "asks for a " + v.Step + " step with no word of a hiring process"}
+	}
+	return v
+}
+
+var (
+	// processRe names a hiring process: an application, a job, a
+	// selection, a recruiter.
+	processRe = re(`\b(candidatura|candidat|aplicacao|processo seletivo|selecao|recrut|application|applied|applying|` +
+		`recruit|hiring)`)
+	// roleRe names a job or an interview; a newsletter can say these too,
+	// so they count only outside marketing.
+	roleRe = re(`\b(vaga|position|role|entrevista|interview)\b`)
+	// marketingHostRe is the sending subdomain of a newsletter.
+	marketingHostRe = re(`@(mail|email|e-mail|news|newsletter|marketing|mkt|promo|info|comunicacao|campaign)s?\.`)
+)
+
+// marketing reports whether an e-mail looks like a newsletter: a link to
+// unsubscribe, or a sender on a mailing subdomain, and no hiring platform
+// behind it.
+func marketing(m Message) bool {
+	if PlatformOf(m.Address) != "" {
+		return false
+	}
+	if marketingHostRe.MatchString(m.Address) {
+		return true
+	}
+	for _, l := range m.Links {
+		if unsubscribeRe.MatchString(fold(l.Text)) || unsubscribeRe.MatchString(l.URL) {
+			return true
+		}
+	}
+	return false
+}
+
+var unsubscribeRe = re(`(unsubscribe|descadastr|cancelar.{0,10}inscri|optout|opt-out|darse de baja)`)
+
+// hiringContext reports whether an e-mail is about a hiring process: it
+// names an application or a selection, a next step of a process, the job
+// title, or comes from (or links to) a hiring platform or a test tool. In
+// a newsletter, "vaga", "role" or "interview" alone are not enough.
+func hiringContext(m Message, jobTitle string) bool {
+	all := fold(m.Subject) + " . " + fold(m.Text)
+	if PlatformOf(m.Address) != "" || processRe.MatchString(all) || nextStepRe.MatchString(all) {
+		return true
+	}
+	if t := fold(jobTitle); len(t) >= 4 && strings.Contains(all, t) {
+		return true
+	}
+	for _, l := range m.Links {
+		if testHostRe.MatchString(l.URL) {
+			return true
+		}
+		if p := platformOfURL(l.URL); p != "" && p != "linkedin" {
+			return true
+		}
+	}
+	return !marketing(m) && roleRe.MatchString(all)
+}
+
+func classify(m Message) Verdict {
 	subject := fold(m.Subject)
 	body := fold(m.Text)
 	all := subject + " . " + body
