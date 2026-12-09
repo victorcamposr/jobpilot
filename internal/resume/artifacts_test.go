@@ -1,0 +1,88 @@
+package resume
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/victorcamposr/jobpilot/internal/llm"
+	"github.com/victorcamposr/jobpilot/internal/profile"
+)
+
+func TestTruncated(t *testing.T) {
+	fact := []string{"O CI/CD sobe um cluster kind e roda os testes de ponta a ponta a cada pull request."}
+	cases := []struct {
+		text  string
+		facts []string
+		want  bool
+	}{
+		{"o CI/CD sobe um cluster kind", fact, true},
+		{"No CI/CD, sobe um cluster kind e roda os testes de ponta a ponta a cada pull request.", fact, false},
+		{"Roda os testes de ponta a ponta a cada pull request num cluster kind", fact, false},
+		{"Migrou a API de pagamentos para", nil, true},
+		{"Moved the build of 12 services to GitHub Actions and", nil, true},
+		{"Consolidou 40 rotinas cron em 6,", nil, true},
+		{"Consolidou 40 rotinas cron em 6.", nil, false},
+	}
+	for _, c := range cases {
+		if got := truncated(c.text, c.facts); got != c.want {
+			t.Errorf("truncated(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}
+
+func conceptTailor(t *testing.T) *tailor {
+	p := exampleProfile(t)
+	p.Skills = append(p.Skills, profile.Skill{Name: "Unit testing", LabelPT: "testes unitários", LabelEN: "unit testing", Evidence: profile.EvidenceWork, Category: "quality"})
+	return &tailor{p: p}
+}
+
+func TestMidCase(t *testing.T) {
+	tl := conceptTailor(t)
+	cases := map[string]string{
+		"Escreveu 81 Testes unitários para o módulo de cobrança.":   "Escreveu 81 testes unitários para o módulo de cobrança.",
+		"Testes unitários cobrem o módulo. Testes unitários rodam.": "Testes unitários cobrem o módulo. Testes unitários rodam.",
+		"Wrote 81 Unit testing suites for billing.":                 "Wrote 81 unit testing suites for billing.",
+		"Uses Microservices and Docker with Go.":                    "Uses microservices and Docker with Go.",
+	}
+	for in, want := range cases {
+		if got := tl.midCase(in); got != want {
+			t.Errorf("midCase(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A bullet that stops where its fact goes on is refused and the fact text
+// stays.
+func TestRewriteArtifacts(t *testing.T) {
+	p := exampleProfile(t)
+	var ci profile.Fact
+	for _, f := range p.Experience[0].Facts {
+		if f.ID == "acme-ci" {
+			ci = f
+		}
+	}
+	words := strings.Fields(strings.TrimSuffix(ci.Text, "."))
+	cut := strings.Join(words[:len(words)-3], " ")
+	reply := `{"entries": [{"id": "acme", "bullets": [
+		{"text": "` + cut + `", "fact_ids": ["acme-ci"]}]}]}`
+	d, err := Tailor(context.Background(), exampleJob, p, Options{Lang: EN, LLM: &llm.Fake{Reply: reply}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, b := range d.Experience[0].Bullets {
+		texts = append(texts, b.Text)
+	}
+	all := strings.Join(texts, "\n")
+	if !strings.Contains(all, ci.Text) {
+		t.Errorf("the fact text did not come back: %q", all)
+	}
+	refused := false
+	for _, r := range d.Rejections {
+		refused = refused || (r.Reason == cutShortReason && strings.Contains(r.Text, cut))
+	}
+	if !refused {
+		t.Errorf("no cut-short rejection: %+v", d.Rejections)
+	}
+}

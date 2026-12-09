@@ -257,9 +257,13 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 
 	var summary []Bullet
 	for _, b := range reply.Summary {
-		b.Text = strings.TrimSpace(b.Text)
+		b.Text = t.midCase(strings.TrimSpace(b.Text))
 		if reason := t.val.Check(b.Text, b.FactIDs, Scope{Summary: true}); reason != "" {
 			reject("summary", b.Text, b.FactIDs, reason)
+			continue
+		}
+		if t.cutShort(b.Text, nil) {
+			reject("summary", b.Text, b.FactIDs, cutShortReason)
 			continue
 		}
 		if firstPerson(b.Text) {
@@ -311,7 +315,7 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 			if reason := t.val.Check(line, []string{lineID(e.ID)}, Scope{Entry: e.ID}); reason != "" {
 				reject(where+" line", line, []string{lineID(e.ID)}, reason)
 			} else {
-				e.Line = line
+				e.Line = t.midCase(line)
 			}
 		}
 
@@ -322,8 +326,11 @@ func (t *tailor) apply(doc *Doc, reply llmReply) {
 		used := map[string]bool{}
 		var out []Bullet
 		for _, b := range re.Bullets {
-			b.Text = strings.TrimSpace(b.Text)
+			b.Text = t.midCase(strings.TrimSpace(b.Text))
 			reason := t.val.Check(b.Text, b.FactIDs, Scope{Entry: e.ID})
+			if reason == "" && t.cutShort(b.Text, b.FactIDs) {
+				reason = cutShortReason
+			}
 			if reason == "" {
 				fresh := false
 				for _, id := range b.FactIDs {
@@ -430,10 +437,12 @@ func (t *tailor) askAchievement(ctx context.Context, doc *Doc, p llm.Provider) e
 	if err != nil {
 		return fmt.Errorf("unusable answer: %w", err)
 	}
-	b.Text = strings.TrimSpace(b.Text)
+	b.Text = t.midCase(strings.TrimSpace(b.Text))
 	reason := t.val.Check(b.Text, b.FactIDs, Scope{Summary: true})
 	switch {
 	case reason != "":
+	case t.cutShort(b.Text, nil):
+		reason = cutShortReason
 	case firstPerson(b.Text):
 		reason = "written in the first person; the summary is impersonal"
 	case t.secondAchievement(b) != "":
@@ -463,4 +472,17 @@ func (t *tailor) shortHeadline(h string) string {
 		h = regexp.MustCompile(`(?i)\b`+l+`\b`).ReplaceAllString(h, acr)
 	}
 	return h
+}
+
+const cutShortReason = "looks cut short; the fact text stays"
+
+// cutShort reports whether a sentence stops halfway (truncated). Bullets
+// pass the facts they cite, to catch one that stops where its fact goes on;
+// summary sentences pass none, since they condense on purpose.
+func (t *tailor) cutShort(text string, ids []string) bool {
+	var facts []string
+	for _, id := range ids {
+		facts = append(facts, t.fact(id).Text)
+	}
+	return truncated(text, facts)
 }
