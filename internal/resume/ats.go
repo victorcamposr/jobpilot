@@ -1,6 +1,8 @@
 package resume
 
 import (
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -100,6 +102,48 @@ func skillItem(s profile.Skill, jobForm string, lang Lang, category string) stri
 		return name // no label: name already follows the job
 	}
 	return name + " (" + jobForm + ")"
+}
+
+// bothSpellings are languages that job ads and recruiters' boolean searches
+// spell two ways. ATS search is literal, so the skills section writes both
+// once: the job's spelling first, the other in parentheses.
+var bothSpellings = []struct {
+	names []string // fold keys of the skill's names that pick the pair
+	usual string   // spelling when the job does not write other
+	other string
+	// otherRe finds other in the job text.
+	otherRe *regexp.Regexp
+	// always adds the parentheses even when the job does not write other.
+	always bool
+}{
+	{[]string{"go", "golang"}, "Go", "Golang", regexp.MustCompile(`(?i)\bgolang\b`), true},
+	{[]string{"node.js", "nodejs", "node"}, "Node.js", "NodeJS", regexp.MustCompile(`(?i)\bnodejs\b`), false},
+}
+
+// spellBoth writes a skills-section item with both spellings of a language
+// (see bothSpellings): "Go (Golang)", or "Golang (Go)" when the job writes
+// Golang; "Node.js (NodeJS)" only when the job writes NodeJS. Other items
+// come back as they are.
+func spellBoth(s profile.Skill, item, jobText string) string {
+	if strings.Contains(item, "(") {
+		return item
+	}
+	for _, b := range bothSpellings {
+		if !slices.Contains(b.names, foldKey(s.Name)) && !slices.Contains(b.names, foldKey(item)) {
+			continue
+		}
+		if b.otherRe.MatchString(jobText) {
+			if b.always {
+				return b.other + " (" + b.usual + ")"
+			}
+			return b.usual + " (" + b.other + ")"
+		}
+		if b.always {
+			return b.usual + " (" + b.other + ")"
+		}
+		return item
+	}
+	return item
 }
 
 // sameWord reports whether b already contains a, or the stem of a: the

@@ -49,7 +49,7 @@ func TestHeadlineRules(t *testing.T) {
 	if r := v.CheckHeadline(d.Headline); r != "" {
 		t.Errorf("own headline refused: %s", r)
 	}
-	if d.Skills[0].Skills[0] != "Golang" && !slices.ContainsFunc(d.Skills, func(g SkillGroup) bool { return slices.Contains(g.Skills, "Golang") }) {
+	if !slices.ContainsFunc(d.Skills, func(g SkillGroup) bool { return slices.Contains(g.Skills, "Golang (Go)") }) {
 		t.Errorf("skills do not mirror Golang: %+v", d.Skills)
 	}
 	if d.Headings()[0] != "Resumo Profissional" {

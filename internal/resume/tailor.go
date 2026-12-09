@@ -438,6 +438,7 @@ func (t *tailor) build(doc *Doc) {
 	for _, jt := range doc.Terms {
 		pos[jt.Name] = jt.Pos + 1
 	}
+	jobText := t.job.Title + "\n" + strings.Join(t.job.Tags, "\n") + "\n" + t.job.Description
 	jobPos := func(s profile.Skill) int {
 		if vt, ok := t.vocab.ForSkill(s.Name); ok {
 			return pos[vt.Name] // 0: the job does not name it
@@ -447,7 +448,7 @@ func (t *tailor) build(doc *Doc) {
 	for _, s := range p.Skills {
 		if s.Evidence == profile.EvidenceStudying {
 			if jobPos(s) > 0 {
-				doc.Studying = append(doc.Studying, t.display(s))
+				doc.Studying = append(doc.Studying, spellBoth(s, t.display(s), jobText))
 			}
 			continue
 		}
@@ -491,6 +492,7 @@ func (t *tailor) build(doc *Doc) {
 				// "Observabilidade: Observabilidade" reads as a mistake.
 				name = s.Name
 			}
+			name = spellBoth(s, name, jobText)
 			sg.Skills = append(sg.Skills, name)
 			if jobPos(s) > 0 {
 				sg.Matched++
