@@ -48,6 +48,7 @@ type tailor struct {
 	score   map[string]float64 // fact id -> relevance
 	terms   map[string]map[string]bool
 	lang    Lang
+	leads   []profile.Skill // languages the headline leads with (leadLanguages)
 }
 
 // Tailor builds a resume for one job from the profile. It never fails on the
@@ -61,6 +62,8 @@ func Tailor(ctx context.Context, job source.Job, p *profile.Profile, opts Option
 		score: map[string]float64{}, terms: map[string]map[string]bool{},
 	}
 	res := match.New(p, nil).Evaluate(job)
+	t.leads = leadLanguages(p, job)
+	t.val.leads = t.leads
 
 	doc := &Doc{
 		Lang: opts.Lang, Name: p.Name, Location: p.Location, Email: p.Email,
@@ -745,17 +748,28 @@ func (t *tailor) ensureSummaryTerms(doc *Doc) {
 
 var levelRe = regexp.MustCompile(`(?i)\b(pleno|mid[- ]level|j[úu]nior)\b`)
 
-// headline phrases the target role like a job title: back-end, Go (spelled
-// the job's way), the current level when the current title states one, and
+// headline phrases the target role like a job title: back-end, the
+// languages the job asks for (Go, Node.js or both, spelled the job's way; see
+// leadLanguages), the current level when the current title states one, and
 // the first covered terms of the job. It never adds a level above the
-// current title. Without Go in the profile it keeps the profile headline.
+// current title. Without Go or Node.js in the profile it keeps the profile
+// headline.
 func (t *tailor) headline(doc *Doc) string {
 	lang := doc.Lang
-	goSkill, ok := t.p.Skill("Go")
-	if !ok || goSkill.Evidence == profile.EvidenceStudying {
+	if len(t.leads) == 0 {
 		return t.p.Headline
 	}
-	goName := t.display(goSkill)
+	and := "and"
+	if lang == PT {
+		and = "e"
+	}
+	lead := map[string]bool{}
+	var names []string
+	for _, s := range t.leads {
+		lead[s.Name] = true
+		names = append(names, t.display(s))
+	}
+	leadName := andList(names, and)
 	level := ""
 	if len(t.p.Experience) > 0 {
 		level = strings.ToLower(levelRe.FindString(t.p.Experience[0].Title))
@@ -766,7 +780,7 @@ func (t *tailor) headline(doc *Doc) string {
 		if strings.HasPrefix(t.p.Headline, "Desenvolvedora") {
 			noun = "Desenvolvedora"
 		}
-		h = noun + " Back-end " + goName
+		h = noun + " Back-end " + leadName
 		switch level {
 		case "pleno":
 			h += " Pleno"
@@ -774,7 +788,7 @@ func (t *tailor) headline(doc *Doc) string {
 			h += " Júnior"
 		}
 	} else {
-		h = "Back-end Developer (" + goName + ")"
+		h = "Back-end Developer (" + leadName + ")"
 		switch level {
 		case "pleno", "mid-level", "mid level":
 			h = "Mid-level " + h
@@ -785,7 +799,7 @@ func (t *tailor) headline(doc *Doc) string {
 	var extra []string
 	for _, jt := range t.summaryTermList(doc) {
 		vt, ok := t.vocab.Term(jt.Name)
-		if !ok || vt.Skill == nil || vt.Skill.Name == goSkill.Name {
+		if !ok || vt.Skill == nil || lead[vt.Skill.Name] {
 			continue
 		}
 		extra = append(extra, t.display(*vt.Skill))

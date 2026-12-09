@@ -122,8 +122,11 @@ and a hash of the normalized company and title merges the same opening posted on
 in the job's language (`--lang pt|en` to force it). Each bullet keeps the ids of the facts it came from. Everything
 below stays inside what the profile supports:
 
-- **Headline** phrased like the job title: back-end, Go spelled the job's way, the level of your current title and
-  nothing above it, then up to three technologies you have that the job asks for.
+- **Headline** phrased like the job title: back-end, the language the job asks for spelled the job's way (Go,
+  Node.js, or both when it asks for both: "Back-end Developer (Go and Node.js)"), the level of your current title
+  and nothing above it, then up to three other technologies you have that the job asks for. Only a language your
+  profile lists as used (not `studying`) leads; when the job names neither, Go leads if you have it, else Node.js.
+  An LLM headline that leaves out a lead language is refused and the deterministic one stays.
 - **Summary** opens with a sentence naming the main required terms you cover, split between professional experience
   and personal projects, followed by your most relevant summary facts. A summary sentence that repeats a bullet
   (60% of its words in one bullet) is dropped. Every bullet opens with a capital and ends with a period.

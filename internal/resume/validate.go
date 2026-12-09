@@ -33,6 +33,9 @@ type Validator struct {
 	sources map[string]*citable
 	// studying holds the vocabulary terms of skills still being learned.
 	studying map[string]bool
+	// leads are the languages a headline must name (the job's, see
+	// leadLanguages); nil: Go, when the profile has used it.
+	leads []profile.Skill
 }
 
 // NewValidator indexes the facts of a profile.
@@ -144,7 +147,8 @@ func (v *Validator) Check(text string, factIDs []string, scope Scope) string {
 
 // CheckHeadline validates a generated headline: it may name any skill the
 // candidate has used (not one still being studied), no number the profile
-// headline lacks, and no seniority word the current title lacks.
+// headline lacks, and no seniority word the current title lacks. It must say
+// back-end and name the languages the headline leads with.
 func (v *Validator) CheckHeadline(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return "empty text"
@@ -157,7 +161,7 @@ func (v *Validator) CheckHeadline(text string) string {
 			return fmt.Sprintf("claims %s, a skill still being studied, as experience", t.Name)
 		}
 		for _, form := range t.Forms(text) {
-			if !isSkillForm(t.Skill, form) && !containsFold(v.p.Headline, form) {
+			if !isSkillForm(t.Skill, form) && !containsFold(v.p.Headline, form) && !inSkillForm(t.Skill, form, text) {
 				return fmt.Sprintf("names %s, which is not how the profile spells %s", form, t.Name)
 			}
 		}
@@ -165,9 +169,15 @@ func (v *Validator) CheckHeadline(text string) string {
 	if !backEndRe.MatchString(text) {
 		return "does not say back-end"
 	}
-	if g, ok := v.p.Skill("Go"); ok && g.Evidence != profile.EvidenceStudying {
-		if gt, ok := v.vocab.ForSkill(g.Name); ok && !gt.InProse(text) {
-			return "does not name Go"
+	leads := v.leads
+	if leads == nil {
+		if g, ok := v.p.Skill("Go"); ok && g.Evidence != profile.EvidenceStudying {
+			leads = []profile.Skill{g}
+		}
+	}
+	for _, l := range leads {
+		if lt, ok := v.vocab.ForSkill(l.Name); ok && !lt.InProse(text) {
+			return "does not name " + l.Name
 		}
 	}
 	backing := v.p.Headline
@@ -224,6 +234,21 @@ func isSkillForm(s *profile.Skill, form string) bool {
 	}
 	for _, n := range s.Terms() {
 		if foldKey(n) == foldKey(form) {
+			return true
+		}
+	}
+	return false
+}
+
+// inSkillForm reports whether form is only a piece of a profile spelling of
+// s that text names: the dictionary alias "Node" also matches inside
+// "Node.js", which is how the profile writes it.
+func inSkillForm(s *profile.Skill, form, text string) bool {
+	if s == nil {
+		return false
+	}
+	for _, n := range s.Terms() {
+		if len(n) > len(form) && containsFold(n, form) && containsFold(text, n) {
 			return true
 		}
 	}
