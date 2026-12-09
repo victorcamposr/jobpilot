@@ -165,7 +165,9 @@ below stays inside what the profile supports:
   job writes them when that spelling is one of your skill's names ("Golang", "RESTful"), acronyms spelled out once
   ("Amazon Web Services (AWS)"); then the rest of your work and project skills, work first and the ones more facts
   list first. A skill is listed only while a printed bullet (of the experience or of a shown project) restates a
-  fact that lists or names it, counted again after the one-page fit cuts bullets or projects. `studying` skills the job asks for (the
+  fact that lists or names it, counted again after the one-page fit cuts bullets or projects. A line never lists a
+  lone skill: it takes the category's other work and project skills from the profile up to two, or, when the
+  category has no other, lone lines fuse into one "Outros" ("Other") line (a single one joins the line before it). `studying` skills the job asks for (the
   first five, in job order) are listed at the end of their category's line with no label, so an ATS finds the word;
   they never reach the headline, the summary or a bullet (the validator refuses them there and the lint flags them),
   report.md lists them as studying with no bullet behind them, and the ATS lint never counts them as covered. Recruiters' boolean

@@ -152,6 +152,8 @@ func TestCoverageAndSummary(t *testing.T) {
 
 func TestShrink(t *testing.T) {
 	d := tailorExample(t)
+	// A category the job does not name goes first.
+	d.Skills = append(d.Skills, SkillGroup{Label: "Extra", Skills: []string{"Alpha", "Beta"}, backing: [][]string{nil, nil}})
 	before := len(d.Skills)
 	steps := 0
 	for d.Shrink(1) {

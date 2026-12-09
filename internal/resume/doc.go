@@ -81,7 +81,20 @@ type SkillGroup struct {
 	// backing[i] lists the facts that back Skills[i] (they list the skill
 	// or name it); nil for a group built by hand. See pruneSkills.
 	backing [][]string
+	// spare are the category's other work and project skills, in the
+	// group's order, with their backing: pruneSkills tops a group left with
+	// one skill up to minGroupSkills from them. filled lists the ones it
+	// added, which no printed bullet backs.
+	spare        []string
+	spareBacking [][]string
+	filled       []string
 }
+
+// minGroupSkills is the fewest skills a line of the skills section lists:
+// "Bancos de dados: MariaDB" reads as a weak line. A group left with fewer
+// takes skills of its category from the profile (spare) or, without them,
+// joins the group before it.
+const minGroupSkills = 2
 
 // EducationLine is one course.
 type EducationLine struct {
@@ -168,6 +181,10 @@ func (d *Doc) trimSkills() bool {
 		}
 		for len(g.Skills)-g.Learning > g.Matched && g.lines() == before {
 			k := len(g.Skills) - g.Learning - 1
+			if i := slices.Index(g.spare, g.Skills[k]); i >= 0 {
+				g.spare = slices.Delete(g.spare, i, i+1)
+				g.spareBacking = slices.Delete(g.spareBacking, i, i+1)
+			}
 			g.Skills = slices.Delete(g.Skills, k, k+1)
 			if g.backing != nil {
 				g.backing = slices.Delete(g.backing, k, k+1)
@@ -223,7 +240,8 @@ func (d *Doc) Shrink(level int) bool {
 // pruneSkills drops from the skills section every skill no printed bullet
 // backs: a skill is listed only while a bullet of the experience or of a
 // shown project restates a fact that lists or names it. It runs again after
-// every cut of bullets or projects, and returns the skills it dropped.
+// every cut of bullets or projects, and returns the skills it dropped. A
+// group left with one skill is topped up, or merged (see minGroupSkills).
 func (d *Doc) pruneSkills() []string {
 	printed := map[string]bool{}
 	for _, e := range append(append([]Entry(nil), d.Experience...), d.Projects...) {
@@ -241,11 +259,19 @@ func (d *Doc) pruneSkills() []string {
 			continue
 		}
 		ng := SkillGroup{Label: g.Label, Learning: g.Learning}
+		var learning []string
 		for i, s := range g.Skills {
 			ids := g.backing[i]
-			learning := i >= len(g.Skills)-g.Learning
-			if !learning && !slices.ContainsFunc(ids, func(id string) bool { return printed[id] }) {
-				dropped = append(dropped, s)
+			if i >= len(g.Skills)-g.Learning {
+				learning = append(learning, s)
+				continue
+			}
+			if !slices.ContainsFunc(ids, func(id string) bool { return printed[id] }) {
+				if !slices.Contains(g.filled, s) {
+					dropped = append(dropped, s)
+				}
+				ng.spare = append(ng.spare, s)
+				ng.spareBacking = append(ng.spareBacking, ids)
 				continue
 			}
 			ng.Skills = append(ng.Skills, s)
@@ -254,12 +280,105 @@ func (d *Doc) pruneSkills() []string {
 				ng.Matched++
 			}
 		}
-		if len(ng.Skills) > 0 {
-			groups = append(groups, ng)
+		for i, s := range g.spare {
+			if !slices.Contains(ng.spare, s) && !slices.Contains(g.Skills, s) {
+				ng.spare = append(ng.spare, s)
+				ng.spareBacking = append(ng.spareBacking, g.spareBacking[i])
+			}
+		}
+		if len(ng.Skills) == 0 && len(learning) == 0 {
+			continue
+		}
+		// A lone skill takes the category's spare skills, the ones this
+		// pass dropped included.
+		for k := 0; len(ng.Skills)+len(learning) < minGroupSkills && k < len(ng.spare); k++ {
+			s := ng.spare[k]
+			ng.Skills = append(ng.Skills, s)
+			ng.backing = append(ng.backing, ng.spareBacking[k])
+			ng.filled = append(ng.filled, s)
+			dropped = slices.DeleteFunc(dropped, func(x string) bool { return x == s })
+		}
+		for _, s := range learning {
+			ng.Skills = append(ng.Skills, s)
+			ng.backing = append(ng.backing, nil)
+		}
+		groups = append(groups, ng)
+	}
+	d.Skills = mergeLoneGroups(groups, d.Lang)
+	return dropped
+}
+
+// mergeLoneGroups fuses the groups left with a single skill: together in
+// one last group, "Outros" ("Other"), when there are two or more of them;
+// a single one joins the group before it (the first one, the next). A skill
+// keeps its kind in the group it joins: matched ones after the matched ones,
+// studying ones at the end.
+func mergeLoneGroups(groups []SkillGroup, lang Lang) []SkillGroup {
+	lone := func(g SkillGroup) bool { return g.backing != nil && len(g.Skills) < minGroupSkills }
+	n := 0
+	for _, g := range groups {
+		if lone(g) {
+			n++
 		}
 	}
-	d.Skills = groups
-	return dropped
+	if n == 0 || len(groups) < 2 {
+		return groups
+	}
+	join := func(into *SkillGroup, g SkillGroup) {
+		into.Skills = slices.Clone(into.Skills)
+		into.backing = slices.Clone(into.backing)
+		for k, s := range g.Skills {
+			b := g.backing[k]
+			switch {
+			case k >= len(g.Skills)-g.Learning:
+				into.Skills = append(into.Skills, s)
+				into.backing = append(into.backing, b)
+				into.Learning++
+			case k < g.Matched:
+				into.Skills = slices.Insert(into.Skills, into.Matched, s)
+				into.backing = slices.Insert(into.backing, into.Matched, b)
+				into.Matched++
+			default:
+				at := len(into.Skills) - into.Learning
+				into.Skills = slices.Insert(into.Skills, at, s)
+				into.backing = slices.Insert(into.backing, at, b)
+			}
+		}
+		into.filled = append(slices.Clone(into.filled), g.filled...)
+	}
+	if n >= 2 {
+		other := SkillGroup{Label: "Outros", backing: [][]string{}}
+		if lang == EN {
+			other.Label = "Other"
+		}
+		var out []SkillGroup
+		for _, g := range groups {
+			if lone(g) {
+				join(&other, g)
+			} else {
+				out = append(out, g)
+			}
+		}
+		return append(out, other)
+	}
+	for i, g := range groups {
+		if !lone(g) {
+			continue
+		}
+		j := i - 1
+		if j < 0 {
+			j = 1
+		}
+		if groups[j].backing == nil {
+			return groups
+		}
+		into := groups[j]
+		join(&into, g)
+		out := slices.Clone(groups)
+		out[j] = into
+		return slices.Delete(out, i, i+1)
+	}
+	return groups
 }
 
 // dropLast removes the last bullet that is not pinned, or the last one when
