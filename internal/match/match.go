@@ -1,4 +1,4 @@
-// Package match filters jobs (remote, region, Go, level), scores them
+// Package match filters jobs (remote, region, language, level), scores them
 // against the profile and lists the skills they ask for that the profile
 // lacks.
 package match
@@ -6,6 +6,7 @@ package match
 import (
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,13 +58,16 @@ type Gap struct {
 
 // Result is the verdict on one job.
 type Result struct {
-	Passed     bool     `json:"passed"`
-	Reason     string   `json:"reason,omitempty"` // first filter that failed
-	Notes      []string `json:"notes,omitempty"`
-	GoEvidence string   `json:"go_evidence,omitempty"`
-	Score      int      `json:"score"`
-	Hits       []Hit    `json:"hits"`
-	Gaps       []Gap    `json:"gaps"`
+	Passed bool     `json:"passed"`
+	Reason string   `json:"reason,omitempty"` // first filter that failed
+	Notes  []string `json:"notes,omitempty"`
+	// Language is the accepted language the job asks for (Go first).
+	Language     Language `json:"language,omitempty"`
+	GoEvidence   string   `json:"go_evidence,omitempty"`
+	NodeEvidence string   `json:"node_evidence,omitempty"` // read only when node is accepted
+	Score        int      `json:"score"`
+	Hits         []Hit    `json:"hits"`
+	Gaps         []Gap    `json:"gaps"`
 }
 
 // GapTerms returns the names of the gaps.
@@ -77,14 +81,15 @@ func (r Result) GapTerms() []string {
 
 // Matcher evaluates jobs against one profile.
 type Matcher struct {
-	answers *profile.Answers
-	vocab   *Vocab
-	levels  []Level
+	answers   *profile.Answers
+	vocab     *Vocab
+	levels    []Level
+	languages []Language
 }
 
 // New builds a matcher over the vocabulary of the profile (see NewVocab).
 func New(p *profile.Profile, a *profile.Answers) *Matcher {
-	return &Matcher{answers: a, vocab: NewVocab(p), levels: DefaultLevels}
+	return &Matcher{answers: a, vocab: NewVocab(p), levels: DefaultLevels, languages: DefaultLanguages}
 }
 
 // SetLevels sets the job levels the filter accepts; empty restores
@@ -94,6 +99,15 @@ func (m *Matcher) SetLevels(levels []Level) {
 		levels = DefaultLevels
 	}
 	m.levels = append([]Level(nil), levels...)
+}
+
+// SetLanguages sets the languages the filter accepts a job for; empty
+// restores DefaultLanguages.
+func (m *Matcher) SetLanguages(langs []Language) {
+	if len(langs) == 0 {
+		langs = DefaultLanguages
+	}
+	m.languages = append([]Language(nil), langs...)
 }
 
 // Vocab returns the terms the matcher recognizes.
@@ -118,10 +132,9 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	if note != "" {
 		r.Notes = append(r.Notes, note)
 	}
-	hasGo, ev := HasGo(j)
-	r.GoEvidence = ev
-	if !hasGo {
-		fail("no Go")
+	m.language(j, &r)
+	if r.Language == "" {
+		fail(noLanguageReason(m.languages))
 	}
 	if ok, reason := levelOK(j, m.levels); !ok {
 		fail(reason)
@@ -137,6 +150,24 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	}
 	m.score(j, &r)
 	return r
+}
+
+// language sets the evidence of the languages and r.Language to the first
+// accepted one the job asks for, Go before Node.js. Go is always looked for,
+// so `show` tells why a Node.js job without Go passed.
+func (m *Matcher) language(j source.Job, r *Result) {
+	hasGo, ev := HasGo(j)
+	r.GoEvidence = ev
+	hasNode := false
+	if slices.Contains(m.languages, LanguageNode) {
+		hasNode, r.NodeEvidence = HasNode(j)
+	}
+	switch {
+	case hasGo && slices.Contains(m.languages, LanguageGo):
+		r.Language = LanguageGo
+	case hasNode:
+		r.Language = LanguageNode
+	}
 }
 
 func (m *Matcher) score(j source.Job, r *Result) {

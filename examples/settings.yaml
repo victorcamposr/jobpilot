@@ -12,6 +12,12 @@ llm:
 # principal, lead and manager roles always fail.
 levels: [mid, unspecified]
 
+# Languages a job must ask for: go, node (Node.js and NestJS). A job passes
+# when it asks for any of them. Default: [go]. With node, the backend-br,
+# Remotar and Jobicy searches (and the default Gupy terms) look for Node.js
+# jobs too; LinkedIn and gupy.terms below are yours to extend.
+languages: [go]
+
 # Apply engine settings. Copy to JOBPILOT_HOME/settings.yaml; every key is
 # optional and falls back to the values below.
 

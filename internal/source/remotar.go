@@ -30,6 +30,10 @@ type Remotar struct {
 // DefaultRemotarTerms are the searches when none are given.
 var DefaultRemotarTerms = []string{"golang", "go developer", "desenvolvedor go"}
 
+// NodeRemotarTerms are searched too when Node.js is accepted. The search
+// is literal: "nodejs" finds many more jobs than "node.js".
+var NodeRemotarTerms = []string{"nodejs", "node.js"}
+
 func (r *Remotar) Name() string { return "remotar" }
 
 type remotarPage struct {

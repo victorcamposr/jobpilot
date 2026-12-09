@@ -194,6 +194,45 @@ func TestBackendBR(t *testing.T) {
 	}
 }
 
+func TestBackendBRLabels(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("labels"))
+		data, _ := os.ReadFile("testdata/backendbr.json")
+		_, _ = w.Write(data)
+	}))
+	defer srv.Close()
+	b := &BackendBR{Client: testClient(), BaseURL: srv.URL, Labels: []string{"Go", "Node.js"}}
+	jobs, err := b.Fetch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(asked, []string{"Go", "Node.js"}) {
+		t.Fatalf("labels asked: %v", asked)
+	}
+	if len(jobs) != 3 {
+		t.Fatalf("an issue under both labels must come once: %d jobs", len(jobs))
+	}
+}
+
+func TestLangTerms(t *testing.T) {
+	goT, nodeT := []string{"golang"}, []string{"nodejs"}
+	cases := []struct {
+		langs []string
+		want  []string
+	}{
+		{nil, goT},
+		{[]string{"go"}, goT},
+		{[]string{"node"}, nodeT},
+		{[]string{"go", "node"}, []string{"golang", "nodejs"}},
+	}
+	for _, c := range cases {
+		if got := langTerms(c.langs, goT, nodeT); !slices.Equal(got, c.want) {
+			t.Errorf("%v: %v, want %v", c.langs, got, c.want)
+		}
+	}
+}
+
 func TestHimalayas(t *testing.T) {
 	srv := newFixtureServer(t, map[string]string{"/jobs/api/search": "himalayas.json"})
 	jobs, err := (&Himalayas{Client: testClient(), BaseURL: srv.URL}).Fetch(context.Background())

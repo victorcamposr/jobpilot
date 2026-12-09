@@ -5,19 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
 )
 
-// BackendBR reads the open issues labeled Go of the backend-br/vagas
-// repository, where Brazilian companies post backend jobs. A GitHub token is
-// optional; without one the API allows 60 requests per hour.
+// BackendBR reads the open issues of the backend-br/vagas repository with
+// one of Labels, where Brazilian companies post backend jobs. A GitHub token
+// is optional; without one the API allows 60 requests per hour.
 type BackendBR struct {
 	Client   *Client
 	Token    string
-	BaseURL  string // default https://api.github.com
-	MaxPages int    // default 5
+	Labels   []string // default ["Go"]; "Node.js" is the Node label
+	BaseURL  string   // default https://api.github.com
+	MaxPages int      // default 5 per label
 }
 
 func (b *BackendBR) Name() string { return "backend-br" }
@@ -39,21 +41,34 @@ func (b *BackendBR) Fetch(ctx context.Context) ([]Job, error) {
 	if b.Token != "" {
 		h.Set("Authorization", "Bearer "+b.Token)
 	}
-	u := base + "/repos/backend-br/vagas/issues?state=open&labels=Go&per_page=100"
+	labels := b.Labels
+	if len(labels) == 0 {
+		labels = []string{"Go"}
+	}
 	var out []Job
-	for i := 0; i < pages && u != ""; i++ {
-		body, hdr, err := b.Client.Get(ctx, u, h)
-		if err != nil {
-			return out, err
-		}
-		jobs, err := parseBackendBR(body)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, jobs...)
-		u = ""
-		if m := nextLinkRe.FindStringSubmatch(hdr.Get("Link")); m != nil {
-			u = m[1]
+	seen := map[string]bool{} // an issue with both labels comes twice
+	for _, label := range labels {
+		// The labels parameter ANDs a comma list, so one search per label.
+		u := base + "/repos/backend-br/vagas/issues?state=open&labels=" + url.QueryEscape(label) + "&per_page=100"
+		for i := 0; i < pages && u != ""; i++ {
+			body, hdr, err := b.Client.Get(ctx, u, h)
+			if err != nil {
+				return out, err
+			}
+			jobs, err := parseBackendBR(body)
+			if err != nil {
+				return out, err
+			}
+			for _, j := range jobs {
+				if !seen[j.ApplyURL] {
+					seen[j.ApplyURL] = true
+					out = append(out, j)
+				}
+			}
+			u = ""
+			if m := nextLinkRe.FindStringSubmatch(hdr.Get("Link")); m != nil {
+				u = m[1]
+			}
 		}
 	}
 	return out, nil

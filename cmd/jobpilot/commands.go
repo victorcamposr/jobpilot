@@ -30,10 +30,11 @@ var profileHome = profile.Home
 
 // env holds what most commands need.
 type env struct {
-	dir     string
-	store   *store.Store
-	matcher *match.Matcher
-	profile *profile.Profile
+	dir       string
+	store     *store.Store
+	matcher   *match.Matcher
+	profile   *profile.Profile
+	languages []match.Language // accepted, from settings.yaml
 }
 
 func openEnv(ctx context.Context) (*env, error) {
@@ -48,7 +49,11 @@ func openEnv(ctx context.Context) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
-	levels, err := match.LoadLevels(filepath.Join(dir, "settings.yaml"))
+	levels, err := match.LoadLevels(settingsPath(dir))
+	if err != nil {
+		return nil, err
+	}
+	langs, err := match.LoadLanguages(settingsPath(dir))
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +63,8 @@ func openEnv(ctx context.Context) (*env, error) {
 	}
 	m := match.New(p, a)
 	m.SetLevels(levels)
-	return &env{dir: dir, store: st, matcher: m, profile: p}, nil
+	m.SetLanguages(langs)
+	return &env{dir: dir, store: st, matcher: m, profile: p, languages: langs}, nil
 }
 
 // rescore evaluates the given jobs and stores the results.
@@ -139,6 +145,7 @@ func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetc
 		GitHubToken: os.Getenv("GITHUB_TOKEN"),
 		Calls:       e.store,
 		GupyTerms:   gupyTerms(settingsPath(e.dir)),
+		Languages:   languageNames(e.languages),
 	})
 	li, liNote, err := newLinkedInSource(ctx, e, o, out)
 	if err != nil {
@@ -396,7 +403,11 @@ func cmdShow(ctx context.Context, args []string, out io.Writer) error {
 		verdict = "rejected: " + r.Reason
 	}
 	row("Verdict", verdict)
+	if r.Language != "" {
+		row("Language", r.Language.Label())
+	}
 	row("Go", r.GoEvidence)
+	row("Node.js", r.NodeEvidence)
 	row("Notes", strings.Join(r.Notes, "; "))
 	row("Score", strconv.Itoa(r.Score)+"/100")
 	if err := kv.Flush(); err != nil {
@@ -480,6 +491,16 @@ func firstLine(s string, n int) string {
 		s = s[:i] + " (+more)"
 	}
 	return cut(s, n)
+}
+
+// languageNames turns the accepted languages into the names source.Config
+// takes.
+func languageNames(langs []match.Language) []string {
+	out := make([]string, len(langs))
+	for i, l := range langs {
+		out[i] = string(l)
+	}
+	return out
 }
 
 // gupyTerms reads gupy.terms from settings.yaml (nil: the defaults).

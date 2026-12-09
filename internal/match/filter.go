@@ -3,6 +3,7 @@ package match
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/victorcamposr/jobpilot/internal/source"
@@ -236,4 +237,52 @@ func regionOK(j source.Job, international bool) (ok bool, reason, note string) {
 		return true, "", ""
 	}
 	return true, "", "region not stated"
+}
+
+// Language is a programming language the filter accepts a job for.
+type Language string
+
+const (
+	LanguageGo   Language = "go"
+	LanguageNode Language = "node" // Node.js, NestJS
+)
+
+// DefaultLanguages are the languages accepted when settings.yaml has none.
+var DefaultLanguages = []Language{LanguageGo}
+
+// ParseLanguages reads the languages of settings.yaml. Empty gives
+// DefaultLanguages.
+func ParseLanguages(names []string) ([]Language, error) {
+	if len(names) == 0 {
+		return append([]Language(nil), DefaultLanguages...), nil
+	}
+	var out []Language
+	for _, n := range names {
+		switch l := Language(strings.ToLower(strings.TrimSpace(n))); l {
+		case LanguageGo, LanguageNode:
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		default:
+			return nil, fmt.Errorf("languages: %q is not one of go, node", n)
+		}
+	}
+	return out, nil
+}
+
+// Label is the name of the language in a reason ("no Go or Node.js").
+func (l Language) Label() string {
+	if l == LanguageNode {
+		return "Node.js"
+	}
+	return "Go"
+}
+
+// noLanguageReason is the reason of a job that asks for none of langs.
+func noLanguageReason(langs []Language) string {
+	names := make([]string, len(langs))
+	for i, l := range langs {
+		names[i] = l.Label()
+	}
+	return "no " + strings.Join(names, " or ")
 }

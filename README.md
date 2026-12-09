@@ -36,7 +36,7 @@ cp examples/profile.yaml examples/answers.yaml examples/companies.yaml ~/.jobpil
 jobpilot fetch            # every source; --source lever for one
 jobpilot list             # jobs that pass the filter, best score first
 jobpilot list --all       # rejected jobs too, with the reason
-jobpilot show 42          # verdict, Go evidence, score breakdown, gaps, description
+jobpilot show 42          # verdict, language evidence, score breakdown, gaps, description
 jobpilot gaps             # skills the matched jobs ask for that your profile lacks
 jobpilot rescore          # after editing profile.yaml
 jobpilot tailor 42        # First-Last-CV-company.{html,pdf,docx} and report.md in out/42/
@@ -55,14 +55,14 @@ jobpilot tailor --top 3   # the three best jobs not applied to yet
 | Workable | `apply.workable.com/api/v1/widget/accounts/{co}?details=true` | throttles clients that ask for missing accounts |
 | inhire.app | `api.inhire.app/job-posts/public/pages` (header `X-Tenant: {co}`), then one call per job for its description | tenants from `companies.yaml`; only remote jobs with a technical title |
 | Gupy career pages | `{co}.gupy.io` (server-rendered list), then `{co}.gupy.io/jobs/{id}` | pages from `companies.yaml`; only remote jobs with a technical title |
-| backend-br/vagas | GitHub Issues API, open issues labeled `Go` | labels give modality, contract and level |
+| backend-br/vagas | GitHub Issues API, open issues labeled `Go` (and `Node.js` when `languages` has `node`) | labels give modality, contract and level |
 | Himalayas | `himalayas.app/jobs/api/search?q=golang` | do not redistribute the listings |
 | RemoteOK | `remoteok.com/api?tag=golang` | link back to the posting |
 | We Work Remotely | back-end programming RSS feed | link back to the posting |
 | Remotive | `remotive.com/api/remote-jobs?search=golang` | at most four calls a day, enforced from the call log |
-| Gupy | `portal.gupy.io/job-search/term=<term>&workplaceTypes[]=remote` (server-rendered page) | terms in `gupy.terms` of `settings.yaml`; first page per term |
-| Remotar | `api.remotar.com.br/jobs?search=golang` | Brazilian remote board; the apply link is the employer's page |
-| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` | link back to the posting |
+| Gupy | `portal.gupy.io/job-search/term=<term>&workplaceTypes[]=remote` (server-rendered page) | terms in `gupy.terms` of `settings.yaml` (default: Go terms, plus Node.js terms when `languages` has `node`); first page per term |
+| Remotar | `api.remotar.com.br/jobs?search=golang` (and `nodejs`, `node.js` with `node`) | Brazilian remote board; the apply link is the employer's page |
+| Jobicy | `jobicy.com/api/v2/remote-jobs?tag=golang` (and `node.js` with `node`) | link back to the posting |
 | LinkedIn | signed-in search in the jobpilot browser (`jobs/search`, remote, Brazil then Latin America, last week) | queries and pages in `settings.yaml` |
 
 Gupy has no usable public API, but its search page carries the result list in its `__NEXT_DATA__` script, so a plain
@@ -100,9 +100,12 @@ and a hash of the normalized company and title merges the same opening posted on
 - **Filter.** Remote only. Brazil-friendly unless `international: true` in `answers.yaml`: Brazil, Latin America as
   a whole, "anywhere" and companies from `companies.yaml` pass; a location limited to other countries (one Latin
   American country such as Mexico or Chile included, in the location or the title), or a description
-  that says "US only" or asks for US work authorization, fails. Go must be asked for: "Golang", or a capitalized
-  "Go" next to tech words, after "with" or "em", or on a skills list. "Go-to-market" and "go above and beyond" do
-  not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or
+  that says "US only" or asks for US work authorization, fails. One of the `languages` of `settings.yaml` (`go`,
+  `node`; default `[go]`) must be asked for, else the reason is "no Go" (or "no Go or Node.js"). Go: "Golang", or a
+  capitalized "Go" next to tech words, after "with" or "em", or on a skills list; "Go-to-market" and "go above and
+  beyond" do not count. Node.js: "Node.js", "NodeJS", "Node JS" or "NestJS", or a capitalized "Node" next to
+  JavaScript or back-end words, after "with" or "em", or on a skills list; a "Node" near "cluster", "Kubernetes",
+  "pool" or "graph" does not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or
   `junior` to widen it), read from the title ("Pleno", "PL", "Mid-level", "Software Engineer II"; "Sênior", "Sr", "III";
   "Júnior", "Jr", "I"), else from the level tags; a job that says nothing is `unspecified`. Internships, staff,
   principal, lead and manager roles always fail. So does a title that reserves the opening for people with

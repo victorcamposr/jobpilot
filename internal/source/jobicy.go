@@ -21,6 +21,9 @@ type Jobicy struct {
 // DefaultJobicyTags are the tag searches when none are given.
 var DefaultJobicyTags = []string{"golang"}
 
+// NodeJobicyTags are searched too when Node.js is accepted.
+var NodeJobicyTags = []string{"node.js"}
+
 func (s *Jobicy) Name() string { return "jobicy" }
 
 type jobicyJob struct {

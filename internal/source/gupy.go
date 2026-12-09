@@ -28,6 +28,9 @@ type Gupy struct {
 // DefaultGupyTerms are the searches when settings give none.
 var DefaultGupyTerms = []string{"golang", "go developer", "desenvolvedor go"}
 
+// NodeGupyTerms are added to the defaults when Node.js is accepted.
+var NodeGupyTerms = []string{"node.js", "nodejs", "desenvolvedor node"}
+
 func (g *Gupy) Name() string { return "gupy" }
 
 func (g *Gupy) Fetch(ctx context.Context) ([]Job, error) {

@@ -100,13 +100,40 @@ type Config struct {
 	Companies   Companies
 	GitHubToken string
 	Calls       CallLog
-	// GupyTerms are the portal.gupy.io searches (nil: DefaultGupyTerms).
+	// GupyTerms are the portal.gupy.io searches (nil: the default terms of
+	// Languages).
 	GupyTerms []string
+	// Languages are the accepted languages, "go" and "node" (nil: go). The
+	// boards searched by term (backend-br, Gupy, Remotar, Jobicy) search
+	// each one.
+	Languages []string
+}
+
+// langTerms joins the search terms of each accepted language: goTerms for
+// "go" (also when languages is empty), nodeTerms for "node".
+func langTerms(languages []string, goTerms, nodeTerms []string) []string {
+	if len(languages) == 0 {
+		return goTerms
+	}
+	var out []string
+	for _, l := range languages {
+		switch l {
+		case "go":
+			out = append(out, goTerms...)
+		case "node":
+			out = append(out, nodeTerms...)
+		}
+	}
+	return out
 }
 
 // All returns every source, in a stable order.
 func All(cfg Config) []Source {
 	c := cfg.Client
+	gupyTerms := cfg.GupyTerms
+	if len(gupyTerms) == 0 {
+		gupyTerms = langTerms(cfg.Languages, DefaultGupyTerms, NodeGupyTerms)
+	}
 	return []Source{
 		&Greenhouse{Client: c, Companies: cfg.Companies.Greenhouse},
 		&Lever{Client: c, Companies: cfg.Companies.Lever},
@@ -114,14 +141,14 @@ func All(cfg Config) []Source {
 		&Workable{Client: c, Companies: cfg.Companies.Workable},
 		&Inhire{Client: c, Companies: cfg.Companies.Inhire, Details: true},
 		&GupyCareers{Client: c, Companies: cfg.Companies.Gupy},
-		&BackendBR{Client: c, Token: cfg.GitHubToken},
+		&BackendBR{Client: c, Token: cfg.GitHubToken, Labels: langTerms(cfg.Languages, []string{"Go"}, []string{"Node.js"})},
 		&Himalayas{Client: c},
 		&RemoteOK{Client: c},
 		&WeWorkRemotely{Client: c},
 		&Remotive{Client: c, Calls: cfg.Calls},
-		&Gupy{Client: c, Terms: cfg.GupyTerms},
-		&Remotar{Client: c},
-		&Jobicy{Client: c},
+		&Gupy{Client: c, Terms: gupyTerms},
+		&Remotar{Client: c, Terms: langTerms(cfg.Languages, DefaultRemotarTerms, NodeRemotarTerms)},
+		&Jobicy{Client: c, Tags: langTerms(cfg.Languages, DefaultJobicyTags, NodeJobicyTags)},
 	}
 }
 
