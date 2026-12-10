@@ -339,9 +339,9 @@ func inhireAnswer(ctx context.Context, fl *filler, f answer.Field, a answer.Answ
 
 // inhireClick marks an element with one of the mark scripts and clicks it
 // (from script when the click cannot reach it).
-func inhireClick(ctx context.Context, frame *rod.Page, markJS, arg string, inBlock bool) error {
+func inhireClick(ctx context.Context, frame *rod.Page, markJS, arg string, inBlock bool) (err error) {
+	defer recoverFrameGone(&err)
 	var r *proto.RuntimeRemoteObject
-	var err error
 	if markJS == inhireMarkJS {
 		r, err = frame.Context(ctx).Timeout(5*time.Second).Eval(markJS, arg, inBlock)
 	} else {
@@ -367,8 +367,19 @@ func inhireClick(ctx context.Context, frame *rod.Page, markJS, arg string, inBlo
 	return err
 }
 
-func inhireBlockNow(frame *rod.Page) (inhireBlock, error) {
-	var b inhireBlock
+// errFrameGone is a questionnaire the site already closed.
+var errFrameGone = errors.New("the questions frame is gone")
+
+// recoverFrameGone turns rod's panic into errFrameGone: the site removes the
+// iframe after the last answer, and rod dereferences the missing document.
+func recoverFrameGone(err *error) {
+	if v := recover(); v != nil {
+		*err = fmt.Errorf("%w: %v", errFrameGone, v)
+	}
+}
+
+func inhireBlockNow(frame *rod.Page) (b inhireBlock, err error) {
+	defer recoverFrameGone(&err)
 	r, err := frame.Timeout(5 * time.Second).Eval(inhireBlockJS)
 	if err != nil {
 		return b, err

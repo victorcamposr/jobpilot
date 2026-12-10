@@ -80,3 +80,30 @@ func TestInhireStep(t *testing.T) {
 		t.Error("boxID")
 	}
 }
+
+// The site removes the questions iframe after the last answer.
+func TestInhireFrameGone(t *testing.T) {
+	b, base := startBrowser(t)
+	page := open(t, b, base+"/inhire-diversity.html")
+	page.MustEval(`() => new Promise(done => {
+		const f = document.createElement('iframe');
+		f.id = 'questions';
+		f.srcdoc = '<button>Enviar</button>';
+		f.onload = () => done();
+		document.body.appendChild(f);
+	})`)
+	frame, err := page.MustElement("#questions").Frame()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := inhireBlockNow(frame); err != nil {
+		t.Fatalf("with the frame open: %v", err)
+	}
+	page.MustEval(`() => document.querySelector('#questions').remove()`)
+	if err := inhireClick(context.Background(), frame, inhireMarkJS, inhireSend, false); err == nil {
+		t.Error("click on a closed frame: no error")
+	}
+	if _, err := inhireBlockNow(frame); err == nil {
+		t.Error("question of a closed frame: no error")
+	}
+}
