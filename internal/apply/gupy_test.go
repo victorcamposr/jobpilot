@@ -119,3 +119,22 @@ func TestGupyFixtures(t *testing.T) {
 		t.Errorf("radios: %q (filled %+v, unanswered %+v)", c, res.Filled, res.Unanswered)
 	}
 }
+
+func TestGupyNothingToFill(t *testing.T) {
+	step := "https://initech.gupy.io/candidates/applications/1/steps/2/curriculum"
+	save := []string{"Salvar e continuar"}
+	for _, c := range []struct {
+		name string
+		p    gupyPage
+		want bool
+	}{
+		{"no questions", gupyPage{URL: step, Buttons: save}, true},
+		{"questions", gupyPage{URL: step, Buttons: save, Fields: 2}, false},
+		{"no button", gupyPage{URL: step}, false},
+		{"another page", gupyPage{URL: "https://initech.gupy.io/jobs/1", Buttons: save}, false},
+	} {
+		if got := gupyNothingToFill(c.p); got != c.want {
+			t.Errorf("%s: got %v", c.name, got)
+		}
+	}
+}

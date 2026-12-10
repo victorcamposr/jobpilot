@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -157,6 +158,15 @@ func gupyState(p gupyPage, submitted bool) gupyStep {
 	return gupyUnknown
 }
 
+// gupyNothingToFill reports an application step whose only way on is the
+// save button. Questions still loading look the same, so the caller waits
+// first.
+func gupyNothingToFill(p gupyPage) bool {
+	return p.Fields == 0 && strings.Contains(p.URL, "/steps/") && slices.ContainsFunc(p.Buttons, func(b string) bool {
+		return gupyNextBtn.MatchString(strings.TrimSpace(b))
+	})
+}
+
 // gupyPageJS reads the page: the main part only, without dialogs.
 const gupyPageJS = `() => {
   const vis = (el) => {
@@ -298,6 +308,7 @@ func (g Gupy) Apply(ctx context.Context, page *rod.Page, in Input) (Result, erro
 	signedIn := false
 	last := ""
 	same, waits := 0, 0
+	emptySaved := false
 	for n := 0; n < gupyMaxPages; n++ {
 		if err := ctx.Err(); err != nil {
 			return res, err
@@ -394,6 +405,14 @@ func (g Gupy) Apply(ctx context.Context, page *rod.Page, in Input) (Result, erro
 			// /candidates/auth shows a spinner for a while).
 			if waits++; waits < 8 {
 				_ = guard.Sleep(ctx, 2*time.Second)
+				continue
+			}
+			if !in.DryRun && !emptySaved && gupyNothingToFill(p) {
+				// A company page without questions: save it and go on.
+				emptySaved, waits = true, 0
+				if err := clickGupy(ctx, page, gupyNextBtn); err != nil {
+					return res, err
+				}
 				continue
 			}
 			shot(base + "-unknown.png")
