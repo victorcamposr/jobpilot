@@ -22,6 +22,7 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/browser"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/llm"
+	"github.com/victorcamposr/jobpilot/internal/match"
 	"github.com/victorcamposr/jobpilot/internal/login"
 	"github.com/victorcamposr/jobpilot/internal/profile"
 	"github.com/victorcamposr/jobpilot/internal/redirect"
@@ -357,7 +358,8 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	}
 	in := apply.Input{
 		Job: apply.Job{ApplyURL: job.ApplyURL, Job: answer.Job{ID: id, Company: job.Company, Title: job.Title,
-			Location: job.Location, Description: job.Description, Salary: job.Salary, Contract: job.Contract}},
+			Location: job.Location, Description: job.Description, Salary: job.Salary, Contract: job.Contract,
+			Junior: match.IsJunior(job.Job)}},
 		Profile: ap.p, Answers: ap.a, ResumePDF: pdf, ResumeDOCX: docx, CoverLetter: cover, ResumeDefault: ap.settings.ResumeDefaultPDF,
 		DryRun: dryRun, Screenshot: apply.ScreenshotPath(e.dir, id, platform), Pacer: ap.pacer,
 		RenderTimeout: ap.settings.RenderTimeout(),

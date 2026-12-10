@@ -304,6 +304,10 @@ answers cannot be edited later) or before the final button; a test page is `need
 "Candidatura finalizada!", saved as `out/<id>/apply-gupy-submitted.png`. Gupy sends the resume of the Gupy profile:
 there is no upload on the way.
 
+A salary question gets the middle of the range the posting gives (never below `floor`), else your default range for the
+contract. `salary.junior` in `answers.yaml` (optional) holds other ranges for jobs open to juniors, by title, by tag or
+by a "Senioridade: Júnior" line.
+
 A text box with a `maxlength` (or a "0/20" counter under it) takes no answer longer than that: a salary range becomes
 a single number, a longer custom answer is skipped for the next one that fits. When several `custom` entries match a
 question, the first whose answer fits the field (one of its options, its length) wins.

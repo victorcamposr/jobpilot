@@ -135,6 +135,7 @@ func TestAnswersValidate(t *testing.T) {
 		{"no contracts", func(a *Answers) { a.Contracts = nil }, "at least one"},
 		{"default below floor", func(a *Answers) { a.Salary.CLT.DefaultMin = 5 }, "below the floor"},
 		{"pj range only checked when pj accepted", func(a *Answers) { a.Salary.PJ = SalaryRange{} }, ""},
+		{"junior range checked", func(a *Answers) { a.Salary.Junior.CLT = SalaryRange{Floor: 5, DefaultMin: 4, DefaultMax: 6} }, "salary.junior.clt"},
 		{"pj range checked", func(a *Answers) { a.Contracts = []string{"clt", "pj"} }, "salary.pj.floor"},
 		{"bad regex", func(a *Answers) { a.Custom[0].Match = "(" }, "bad regex"},
 		{"negative years", func(a *Answers) { a.YearsGo = -1 }, "negative"},

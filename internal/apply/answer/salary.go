@@ -101,13 +101,6 @@ func contractFor(a *profile.Answers, j Job, question string) string {
 	return profile.ContractCLT
 }
 
-func rangeOf(a *profile.Answers, contract string) profile.SalaryRange {
-	if contract == profile.ContractPJ {
-		return a.Salary.PJ
-	}
-	return a.Salary.CLT
-}
-
 // salaryPlan is what a salary question gets: one target value and the range
 // it comes from.
 type salaryPlan struct {
@@ -123,7 +116,7 @@ type salaryPlan struct {
 
 func planSalary(a *profile.Answers, j Job, question string) salaryPlan {
 	c := contractFor(a, j, question)
-	r := rangeOf(a, c)
+	r := a.Salary.Range(c, j.Junior)
 	p := salaryPlan{Contract: c, Currency: a.Salary.Currency, Floor: r.Floor,
 		Min: r.DefaultMin, Max: r.DefaultMax, Value: roundTo((r.DefaultMin+r.DefaultMax)/2, 100)}
 	if jr, ok := JobSalary(j); ok && strings.EqualFold(jr.Currency, a.Salary.Currency) {

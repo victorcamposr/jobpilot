@@ -113,6 +113,21 @@ func JobLevels(j source.Job) []Level {
 	return out
 }
 
+// juniorFieldRe finds a description that states the level as a field
+// ("Senioridade: Júnior").
+var juniorFieldRe = regexp.MustCompile(`(?i)(senioridade|n[íi]vel( da vaga)?|seniority|level)\s*:\s*(j[úu]nior|jr)`)
+
+// IsJunior reports whether a job is open to juniors: its title or tags name
+// the level ("Júnior/Pleno" counts), or neither names one and the description
+// states it as a field.
+func IsJunior(j source.Job) bool {
+	levels := JobLevels(j)
+	if len(levels) == 1 && levels[0] == LevelUnspecified {
+		return juniorFieldRe.MatchString(j.Description)
+	}
+	return slices.Contains(levels, LevelJunior)
+}
+
 // reservedRe finds a title that reserves the opening for people with
 // disabilities ("Vaga exclusiva PcD", "Afirmativa para Pessoas com
 // Deficiência"). The applicant is not in that group, so these jobs fail.

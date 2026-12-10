@@ -491,6 +491,31 @@ func TestPickHelpers(t *testing.T) {
 
 // TestSalaryOtherCurrency: the ranges are in BRL; a question asking for
 // dollars is left for the user instead of answered in reais.
+func TestSalaryJunior(t *testing.T) {
+	junior := profile.JuniorSalary{CLT: profile.SalaryRange{Floor: 4000, DefaultMin: 4500, DefaultMax: 5000}}
+	cases := []struct {
+		name   string
+		job    Job
+		junior profile.JuniorSalary
+		want   string
+	}{
+		{"junior range", Job{Junior: true}, junior, "R$ 4.500 a R$ 5.000 (CLT)"},
+		{"other levels keep theirs", Job{}, junior, "R$ 7.000 a R$ 8.000 (CLT)"},
+		{"no junior range", Job{Junior: true}, profile.JuniorSalary{}, "R$ 7.000 a R$ 8.000 (CLT)"},
+		{"contract left out", Job{Junior: true, Contract: "pj"}, junior, "R$ 10.000 a R$ 11.000 (PJ)"},
+		{"job range, junior floor", Job{Junior: true, Salary: "R$ 2.000 a R$ 3.000"}, junior, "R$ 4.000 por mês (CLT)"},
+	}
+	for _, c := range cases {
+		c.job.Company, c.job.Title = "Acme", "Dev"
+		r := newResolver(t, c.job)
+		r.Answers.Salary.Junior = c.junior
+		a, ok, _ := r.Resolve(context.Background(), Field{Label: "Pretensão salarial", Kind: KindText, Required: true})
+		if !ok || a.Value != c.want {
+			t.Errorf("%s: got %q (%v), want %q", c.name, a.Value, ok, c.want)
+		}
+	}
+}
+
 func TestSalaryOtherCurrency(t *testing.T) {
 	r := newResolver(t, Job{Company: "Acme", Title: "Dev"})
 	for _, q := range []string{

@@ -381,3 +381,23 @@ func TestLoadLevels(t *testing.T) {
 		t.Fatal("bad level accepted")
 	}
 }
+
+func TestIsJunior(t *testing.T) {
+	cases := []struct {
+		job  source.Job
+		want bool
+	}{
+		{source.Job{Title: "Desenvolvedor Back-end Júnior"}, true},
+		{source.Job{Title: "Junior/Pleno Go Developer"}, true},
+		{source.Job{Title: "Go Developer", Tags: []string{"Júnior"}}, true},
+		{source.Job{Title: "Go Developer", Description: "Senioridade: Júnior. APIs in Go."}, true},
+		{source.Job{Title: "Go Developer Pleno", Description: "Senioridade: Júnior"}, false},
+		{source.Job{Title: "Go Developer", Description: "You will mentor junior engineers."}, false},
+		{source.Job{Title: "Go Developer"}, false},
+	}
+	for _, c := range cases {
+		if got := IsJunior(c.job); got != c.want {
+			t.Errorf("%q %v %q: got %v", c.job.Title, c.job.Tags, c.job.Description, got)
+		}
+	}
+}

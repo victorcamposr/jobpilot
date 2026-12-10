@@ -34,6 +34,28 @@ type Salary struct {
 	Currency string      `yaml:"currency"`
 	CLT      SalaryRange `yaml:"clt"`
 	PJ       SalaryRange `yaml:"pj"`
+	// Junior replaces the ranges above on a job that asks for a junior
+	// (optional; a contract left out keeps the range above).
+	Junior JuniorSalary `yaml:"junior"`
+}
+
+// JuniorSalary holds the ranges for junior jobs.
+type JuniorSalary struct {
+	CLT SalaryRange `yaml:"clt"`
+	PJ  SalaryRange `yaml:"pj"`
+}
+
+// Range returns the range for a contract, the junior one when the job is
+// junior and there is one.
+func (s Salary) Range(contract string, junior bool) SalaryRange {
+	r, j := s.CLT, s.Junior.CLT
+	if contract == ContractPJ {
+		r, j = s.PJ, s.Junior.PJ
+	}
+	if junior && j != (SalaryRange{}) {
+		return j
+	}
+	return r
 }
 
 // SalaryRange is a monthly amount in Salary.Currency. Floor is the lowest
@@ -104,6 +126,12 @@ func (a *Answers) Validate() error {
 	}
 	if a.AcceptsContract(ContractPJ) {
 		checkRange(bad, "salary.pj", a.Salary.PJ)
+	}
+	if r := a.Salary.Junior.CLT; r != (SalaryRange{}) {
+		checkRange(bad, "salary.junior.clt", r)
+	}
+	if r := a.Salary.Junior.PJ; r != (SalaryRange{}) {
+		checkRange(bad, "salary.junior.pj", r)
 	}
 	if len(a.Contracts) > 0 && strings.TrimSpace(a.Salary.Currency) == "" {
 		bad("salary.currency is required")

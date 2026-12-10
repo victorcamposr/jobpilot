@@ -100,6 +100,7 @@ type Job struct {
 	Description string
 	Salary      string
 	Contract    string
+	Junior      bool // asks for a junior: the salary comes from salary.junior
 }
 
 // Files are the documents to upload.
