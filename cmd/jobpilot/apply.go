@@ -32,7 +32,8 @@ import (
 func settingsPath(dir string) string { return filepath.Join(dir, "settings.yaml") }
 
 // jobFiles returns the documents to upload: the tailored ones in
-// out/<job-id>/ when present, else the defaults from settings.yaml.
+// out/<job-id>/ when present and not older than the profile, else the
+// defaults from settings.yaml.
 func jobFiles(dir string, id int64, s guard.Settings) (pdf, docx, cover string) {
 	out := filepath.Join(dir, "out", strconv.FormatInt(id, 10))
 	pick := func(name, fallback string) string {
@@ -40,10 +41,9 @@ func jobFiles(dir string, id int64, s guard.Settings) (pdf, docx, cover string) 
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
 			return p
 		}
-		// `tailor` names its outputs First-Last-CV-company.pdf|docx.
 		if ext := filepath.Ext(name); ext == ".pdf" || ext == ".docx" {
-			if m, _ := filepath.Glob(filepath.Join(out, "*-CV-*"+ext)); len(m) > 0 {
-				return m[0]
+			if f := tailoredFile(dir, id, ext); f != "" {
+				return f
 			}
 		}
 		if fallback != "" {

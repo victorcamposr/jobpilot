@@ -379,15 +379,31 @@ func hostOf(raw string) string {
 	return h
 }
 
-// tailored reports whether out/<id> already holds a tailored resume.
+// tailored reports whether out/<id> already holds a resume to send: a
+// hand-made resume.pdf or an up-to-date tailored one.
 func tailored(dir string, id int64) bool {
-	// tailor writes First-Last-CV-company.pdf; resume.pdf is a hand-made one.
-	for _, pattern := range []string{"resume.pdf", "*-CV-*.pdf"} {
-		if m, _ := filepath.Glob(filepath.Join(dir, "out", itoa(id), pattern)); len(m) > 0 {
-			return true
+	if _, err := os.Stat(filepath.Join(dir, "out", itoa(id), "resume.pdf")); err == nil {
+		return true
+	}
+	return tailoredFile(dir, id, ".pdf") != ""
+}
+
+// tailoredFile returns the resume `tailor` wrote for a job
+// (First-Last-CV-company.pdf or .docx), or "" when there is none or it is
+// older than profile.yaml: a fact edited or removed from the profile must
+// not go out in an old resume.
+func tailoredFile(dir string, id int64, ext string) string {
+	prof, err := os.Stat(filepath.Join(dir, "profile.yaml"))
+	if err != nil {
+		return ""
+	}
+	found, _ := filepath.Glob(filepath.Join(dir, "out", itoa(id), "*-CV-*"+ext))
+	for _, f := range found {
+		if fi, err := os.Stat(f); err == nil && !fi.ModTime().Before(prof.ModTime()) {
+			return f
 		}
 	}
-	return false
+	return ""
 }
 
 func runTailorOptions(e *env, noLLM bool) (resume.Options, string, error) {
