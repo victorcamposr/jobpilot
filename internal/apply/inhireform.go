@@ -17,12 +17,11 @@ import (
 )
 
 // inhire.app jobs can carry a questionnaire ("Responda as perguntas para
-// finalizar sua inscrição"). Its "Continuar inscrição" then only keeps the
-// form data and opens the questions in an iframe (form-app.inhire.app, one
-// question per screen behind "Iniciar"); the page sends the application,
-// and the answers with it, when the last question is answered. A dry run
-// can therefore open and walk the questions: it stops before the last one
-// is confirmed.
+// finalizar sua inscrição"). Its "Continuar inscrição" opens the questions in
+// an iframe (form-app.inhire.app, one question per screen behind "Iniciar"),
+// and the answers go when the last one is confirmed. The click itself already
+// registers the candidate: the company e-mails a confirmation for each one,
+// even when no question is answered. A dry run therefore never clicks it.
 
 // inhireFormIDJS asks the public API whether the job has a questionnaire,
 // the same call the careers page makes ("" when it has none).
@@ -37,6 +36,9 @@ const inhireFormIDJS = `async () => {
     return j.typeformId || '';
   } catch (e) { return ''; }
 }`
+
+// inhireDryNote tells what a dry run leaves unseen.
+const inhireDryNote = "the job has a questionnaire, not opened: opening it already registers the application"
 
 // inhireFrame is the questionnaire iframe on the careers page.
 const inhireFrame = `iframe[src*="form-app.inhire.app"]`
@@ -156,8 +158,8 @@ func (b inhireBlock) field() (answer.Field, error) {
 
 // inhireQuestionnaire walks the questionnaire of an inhire.app job, when it
 // has one: it clicks "Continuar inscrição", answers each question through
-// the resolver and, live only, confirms the last one, which sends the
-// application. A question without an answer stops it (needs_input).
+// the resolver and confirms the last one, which sends the answers. A question
+// without an answer stops it (needs_input). A dry run stops before the click.
 func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input, res Result) (Result, bool, error) {
 	r, err := page.Context(ctx).Timeout(20 * time.Second).Eval(inhireFormIDJS)
 	if err != nil || r.Value.Str() == "" {
@@ -171,6 +173,10 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 	// Step one is complete: keep its picture before the questions cover it.
 	_ = saveScreenshot(page, in.Screenshot)
 	saveFormHTML(page, c.spec.Root, in.Screenshot)
+	if in.DryRun {
+		res.Screenshot, res.Status, res.Note = in.Screenshot, StatusDryRunOK, inhireDryNote
+		return res, true, nil
+	}
 
 	btn, err := page.Context(ctx).Timeout(10 * time.Second).Element(c.spec.Submit)
 	if err != nil {
@@ -241,9 +247,6 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 			res.Filled = append(res.Filled, Filled{Label: f.Label, Value: a.Display(), Source: a.Source + " (questionnaire)"})
 		}
 		last := b.Index == b.Total-1
-		if last && in.DryRun {
-			return stop(StatusDryRunOK, "")
-		}
 		// A single choice moves on by itself; the rest wait for "OK".
 		_ = guard.Sleep(ctx, 1500*time.Millisecond)
 		if cur, err := inhireBlockNow(frame); err == nil && cur.ID == b.ID && cur.Index == b.Index {

@@ -322,10 +322,10 @@ when it holds the same digits. A form whose submit button stays disabled after f
 the city (Ashby's Location lists countries) is given the city with the country, then the country alone, and takes only
 a result that is that place.
 
-Some inhire.app jobs add a questionnaire: "Continuar inscrição" then only keeps the form and opens the questions in an
-iframe (one per screen, after "Iniciar"), and the application is sent with the answers when the last one is confirmed.
-The adapter asks the public API whether the job has one, walks it through the same answer rules and, live only,
-confirms the last question; a dry run stops on it. The questions screen goes to `out/<id>/apply-inhire-questions.png`.
+Some inhire.app jobs add a questionnaire: "Continuar inscrição" then opens the questions in an iframe (one per
+screen, after "Iniciar"), and the answers are sent when the last one is confirmed. That click already registers the
+application (the company e-mails a confirmation for each one), so a dry run stops before it and never sees the questions.
+The adapter asks the public API whether the job has a questionnaire and, live only, walks it through the same answer rules. The questions screen goes to `out/<id>/apply-inhire-questions.png`.
 A work format question ("formato de trabalho") gets its remote option; the current salary is never guessed from the
 expectation.
 

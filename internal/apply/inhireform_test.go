@@ -2,6 +2,7 @@ package apply
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -105,5 +106,32 @@ func TestInhireFrameGone(t *testing.T) {
 	}
 	if _, err := inhireBlockNow(frame); err == nil {
 		t.Error("question of a closed frame: no error")
+	}
+}
+
+// Opening the questionnaire registers the application, so a dry run must
+// leave the button alone.
+func TestInhireDryRunDoesNotRegister(t *testing.T) {
+	b, base := startBrowser(t)
+	p, a := examples(t)
+	page := open(t, b, base+"/inhire-diversity.html")
+	if _, err := page.Eval(`() => {
+		history.pushState({}, '', '/vagas/00000000-0000-0000-0000-000000000000/x');
+		window.fetch = async () => ({ok: true, json: async () => ({typeformId: 'f1'})});
+		window.clicks = 0;
+		const b = document.createElement('button');
+		b.id = 'go'; b.type = 'button'; b.textContent = 'Continuar'; b.onclick = () => window.clicks++;
+		document.body.append(b);
+	}`); err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Profile: p, Answers: a, DryRun: true, Screenshot: filepath.Join(t.TempDir(), "s.png")}
+	c := common{spec: FormSpec{Root: "body", Submit: "#go"}}
+	res, handled, err := inhireQuestionnaire(context.Background(), page, c, in, Result{})
+	if err != nil || !handled || res.Status != StatusDryRunOK || res.Note != inhireDryNote {
+		t.Fatalf("handled %v, err %v, result %+v", handled, err, res)
+	}
+	if r, err := page.Eval(`() => window.clicks`); err != nil || r.Value.Int() != 0 {
+		t.Fatalf("clicks %v, err %v", r, err)
 	}
 }
