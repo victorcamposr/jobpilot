@@ -225,6 +225,7 @@ type run struct {
 	providerTyped                   bool
 	ssoPages, ssoBack, consents     int
 	ssoRetries                      int
+	ssoRestarted                    bool // started again after a lost consent
 	lastURL                         string
 }
 

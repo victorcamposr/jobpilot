@@ -213,6 +213,7 @@ type fakeSSO struct {
 	srv           *httptest.Server
 	redirect      string // redirect_uri the site asks for ("" = its own callback)
 	signedOut     bool   // the provider shows its sign-in form
+	loseConsent   bool   // the first consent ends on the sign-in form again
 	allowed       atomic.Int32
 	formPosted    atomic.Int32
 	providerPosts atomic.Int32
@@ -253,8 +254,17 @@ func (f *fakeSSO) handler() http.Handler {
 		back := r.URL.Query().Get("redirect_uri") + "?code=1"
 		fmt.Fprint(w, page("Acme ID", `<p>Example Site wants to use your Acme ID profile.</p><a href="/oauth/deny">Cancel</a> <a href="/oauth/allow?to=`+back+`" role="button">Allow</a>`))
 	})
+	mux.HandleFunc("/oauth/login", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			f.providerPosts.Add(1)
+		}
+		fmt.Fprint(w, page("Acme ID", `<p>Welcome back</p><form method="post"><input type="email" name="session_key"><input type="password" name="session_password"><button type="submit">Sign in</button></form>`))
+	})
 	mux.HandleFunc("/oauth/allow", func(w http.ResponseWriter, r *http.Request) {
-		f.allowed.Add(1)
+		if f.allowed.Add(1) == 1 && f.loseConsent {
+			http.Redirect(w, r, "/oauth/login", http.StatusFound)
+			return
+		}
 		http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
 	})
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
@@ -276,10 +286,11 @@ func TestSSO(t *testing.T) {
 		{"foreign client", "https://evil.example/callback", false, StatusNeedsOwner, 0},
 		{"provider signed out", "", true, StatusNeedsOwner, 0},
 		{"provider asks its password again", "", true, StatusSignedIn, 1},
+		{"provider loses the consent", "", true, StatusSignedIn, 2},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fs := &fakeSSO{redirect: c.redirect, signedOut: c.signedOut}
+			fs := &fakeSSO{redirect: c.redirect, signedOut: c.signedOut, loseConsent: c.name == "provider loses the consent"}
 			fs.srv = httptest.NewServer(fs.handler())
 			defer fs.srv.Close()
 			if err := b.SetCookies(nil); err != nil {
@@ -288,7 +299,7 @@ func TestSSO(t *testing.T) {
 			mem := secret.NewMemory()
 			mem.Set(secret.Credential{Site: "fake", User: testUser, Password: testPass})
 			provider := ""
-			if c.name == "provider asks its password again" {
+			if c.name == "provider asks its password again" || c.name == "provider loses the consent" {
 				provider = "acme-id"
 				mem.Set(secret.Credential{Site: "acme-id", User: testUser, Password: "provider-pass-1"})
 			}

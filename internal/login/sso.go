@@ -157,6 +157,22 @@ func (r *run) providerSignIn(f form) (Result, bool, bool) {
 				return Result{}, false, true
 			}
 		}
+		if r.consents > 0 && !r.ssoRestarted {
+			// The consent page came after the password, so the provider took
+			// it and lost the request on the way back. Start again from the
+			// site; the password is still typed only once.
+			r.ssoRestarted = true
+			r.ssoClicked, r.backFromSSO, r.ssoBack, r.ssoPages = false, false, 0, 0
+			r.env.logf("%s: %s lost the request after the consent, starting again from the site", r.site.Name, s.Provider)
+			start := r.site.Login
+			if start == "" {
+				start = r.site.Check
+			}
+			if err := r.open(start); err != nil {
+				return Result{Status: StatusFailed, Detail: "open " + shortURL(start) + ": " + err.Error()}, true, true
+			}
+			return Result{}, false, true
+		}
 		return Result{Status: StatusNeedsOwner, Detail: s.Provider + " did not take its stored password (not retried)"}, true, true
 	}
 	if f.Email && !strings.EqualFold(strings.TrimSpace(f.EmailValue), cred.User) {
