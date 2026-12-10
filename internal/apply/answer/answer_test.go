@@ -365,6 +365,31 @@ func TestSalaryFromJob(t *testing.T) {
 	}
 }
 
+func TestSalaryPerHour(t *testing.T) {
+	cases := []struct {
+		job  Job
+		q    string
+		kind Kind
+		want string
+	}{
+		{Job{}, "Qual é a sua pretensão salarial em valor/hora?", KindText, "63"},
+		{Job{}, "Pretensão salarial por hora", KindText, "R$ 63 por hora (PJ)"},
+		{Job{}, "Expected hourly compensation", KindNumber, "63"},
+		{Job{Salary: "R$ 12.000 - R$ 16.000"}, "Pretensão por hora", KindNumber, "83"},
+		{Job{Contract: "clt"}, "Pretensão por hora", KindNumber, "45"},
+		{Job{}, "Pretensão salarial para 8 horas por dia", KindNumber, "7500"},
+		{Job{}, "Pretensão salarial (carga horária de 40h semanais)", KindNumber, "7500"},
+	}
+	for _, c := range cases {
+		c.job.Company, c.job.Title = "Acme", "Dev"
+		r := newResolver(t, c.job)
+		a, ok, _ := r.Resolve(context.Background(), Field{Label: c.q, Kind: c.kind, Required: true})
+		if !ok || a.Value != c.want {
+			t.Errorf("%q: got %q (%v), want %q", c.q, a.Value, ok, c.want)
+		}
+	}
+}
+
 func TestProfessionalYears(t *testing.T) {
 	p, _ := testProfile(t)
 	cases := map[string]int{

@@ -17,6 +17,12 @@ var (
 	brlRangeRe = regexp.MustCompile(`(?i)r\$\s*\d[\d.,]*\s*(k|mil)?\s*(a|-|–|até|ate|to)\s*(r\$)?\s*\d[\d.,]*\s*(k|mil)?(\s*(por|/|per)\s*(m[eê]s|month|ano|year))?`)
 )
 
+// hourlyQ is a salary question that wants an hourly rate.
+var hourlyQ = regexp.MustCompile(`(?i)(/ ?|\b(por|per|an|da|valor|valor da|taxa) )(hora|hour|hr|h)\b|\bhourly\b|\bhora[ /-]?(pj|homem|trabalhada|t[eé]cnica)\b`)
+
+// monthHours turns a monthly amount into an hourly rate.
+const monthHours = 168
+
 // SalaryRange is a range found in a job posting, monthly, in Currency.
 type SalaryRange struct {
 	Currency string
@@ -106,8 +112,9 @@ func contractFor(a *profile.Answers, j Job, question string) string {
 type salaryPlan struct {
 	Contract  string
 	Currency  string
-	Value     int // the single number
-	Min, Max  int // the range for free text; Min == Max when the job gave one
+	Value     int  // the single number
+	Min, Max  int  // the range for free text; Min == Max when the job gave one
+	Hourly    bool // the amounts are per hour
 	FromJob   bool
 	JobRange  SalaryRange
 	Floor     int
@@ -116,6 +123,10 @@ type salaryPlan struct {
 
 func planSalary(a *profile.Answers, j Job, question string) salaryPlan {
 	c := contractFor(a, j, question)
+	perHour := hourlyQ.MatchString(question)
+	if perHour && j.Contract == "" && !cltHint.MatchString(question) && a.AcceptsContract(profile.ContractPJ) {
+		c = profile.ContractPJ // an hourly rate is how contractors are paid
+	}
 	r := a.Salary.Range(c, j.Junior)
 	p := salaryPlan{Contract: c, Currency: a.Salary.Currency, Floor: r.Floor,
 		Min: r.DefaultMin, Max: r.DefaultMax, Value: roundTo((r.DefaultMin+r.DefaultMax)/2, 100)}
@@ -123,6 +134,12 @@ func planSalary(a *profile.Answers, j Job, question string) salaryPlan {
 		mid := roundTo(int((jr.Min+jr.Max)/2), 100)
 		mid = max(mid, r.Floor)
 		p.Value, p.Min, p.Max, p.FromJob, p.JobRange = mid, mid, mid, true, jr
+	}
+	if perHour {
+		p.Hourly = true
+		for _, v := range []*int{&p.Value, &p.Min, &p.Max, &p.Floor} {
+			*v = (*v + monthHours/2) / monthHours
+		}
 	}
 	return p
 }
@@ -149,6 +166,9 @@ func money(currency string, v int, l Lang) string {
 // text writes the plan for a free-text field.
 func (p salaryPlan) text(l Lang) string {
 	tag := " (" + strings.ToUpper(p.Contract) + ")"
+	if p.Hourly {
+		return money(p.Currency, p.Value, l) + pick(l, " per hour", " por hora") + tag
+	}
 	if p.Min == p.Max {
 		return money(p.Currency, p.Value, l) + pick(l, " per month", " por mês") + tag
 	}

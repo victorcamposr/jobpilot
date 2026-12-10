@@ -306,7 +306,8 @@ there is no upload on the way.
 
 A salary question gets the middle of the range the posting gives (never below `floor`), else your default range for the
 contract. `salary.junior` in `answers.yaml` (optional) holds other ranges for jobs open to juniors, by title, by tag or
-by a "Senioridade: Júnior" line.
+by a "Senioridade: Júnior" line. A question that asks for an hourly rate gets the monthly amount over 168 hours, from the
+PJ range unless the job or the question says CLT.
 
 A text box with a `maxlength` (or a "0/20" counter under it) takes no answer longer than that: a salary range becomes
 a single number, a longer custom answer is skipped for the next one that fits. When several `custom` entries match a
