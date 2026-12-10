@@ -115,7 +115,7 @@ func JobLevels(j source.Job) []Level {
 
 // juniorFieldRe finds a description that states the level as a field
 // ("Senioridade: Júnior").
-var juniorFieldRe = regexp.MustCompile(`(?i)(senioridade|n[íi]vel( da vaga)?|seniority|level)\s*:\s*(j[úu]nior|jr)`)
+var juniorFieldRe = regexp.MustCompile(`(?i)\b(senioridade|n[íi]vel( da vaga)?|seniority|level)\s*:\s*(j[úu]nior|jr)\b`)
 
 // IsJunior reports whether a job is open to juniors: its title or tags name
 // the level ("Júnior/Pleno" counts), or neither names one and the description
