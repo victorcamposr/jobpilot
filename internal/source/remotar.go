@@ -178,7 +178,7 @@ func (rj remotarJob) salary() string {
 		if f == nil || *f <= 0 {
 			return ""
 		}
-		return strconv.FormatFloat(*f, 'f', -1, 64)
+		return strconv.FormatFloat(*f/100, 'f', -1, 64) // the API sends cents
 	}
 	v := joinNonEmpty(" - ", num(s.From), num(s.To))
 	if v == "" {
