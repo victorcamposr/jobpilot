@@ -54,6 +54,12 @@ func TestClassify(t *testing.T) {
 			kind: KindRejection, decided: true,
 		},
 		{
+			name: "pt rejection, closer profiles",
+			m: Message{Subject: "Temos atualizações sobre o processo seletivo",
+				Text: "Olá, Ana. Agradecemos o seu interesse. No momento, optamos por seguir com perfis que possuem uma conexão mais próxima com os desafios desta posição."},
+			kind: KindRejection, decided: true,
+		},
+		{
 			name: "en rejection",
 			m: Message{Subject: "Your application to Umbrella Pay",
 				Text: "Thank you for your interest in Umbrella Pay. Unfortunately, we have decided to move forward with other candidates whose experience more closely matches the role."},

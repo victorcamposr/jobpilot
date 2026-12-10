@@ -79,7 +79,7 @@ func re(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
 // The patterns run on folded text (lower case, no accents).
 var (
 	rejectionRe = re(`\b(nao (seguiremos|vamos seguir|iremos seguir|daremos (seguimento|continuidade)|avancaremos|vamos avancar)|` +
-		`(optamos|decidimos|escolhemos) (por )?(seguir|prosseguir|avancar|dar continuidade) com outr|` +
+		`(optamos|decidimos|escolhemos) (por )?(seguir|prosseguir|avancar|dar continuidade) com (outr|(os )?(perfis|candidat[oa]s|pessoas) (que|mais|cuj))|` +
 		`(decidimos|optamos) (por )?nao (seguir|avancar|prosseguir|dar continuidade)|` +
 		`seu perfil nao (foi selecionado|seguira|avancara)|nao foi selecionad[oa]|nao foi aprovad[oa]|` +
 		`(processo|vaga) (foi )?(encerrad|cancelad|congelad)|vaga (ja )?foi preenchida|` +
