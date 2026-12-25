@@ -106,7 +106,8 @@ and a hash of the normalized company and title merges the same opening posted on
   beyond" do not count. Node.js: "Node.js", "NodeJS", "Node JS" or "NestJS", or a capitalized "Node" next to
   JavaScript or back-end words, after "with" or "em", or on a skills list; a "Node" near "cluster", "Kubernetes",
   "pool" or "graph" does not count. The level must be one of `levels` in `settings.yaml` (default `[mid, unspecified]`; add `senior` or
-  `junior` to widen it), read from the title ("Pleno", "PL", "Mid-level", "Software Engineer II"; "Sênior", "Sr", "III";
+  `junior` to widen it, or `senior_without_years` for the senior jobs whose description asks for no more than two years of
+  experience and no days at the office; a description under 500 characters or cut with "..." does not count), read from the title ("Pleno", "PL", "Mid-level", "Software Engineer II"; "Sênior", "Sr", "III";
   "Júnior", "Jr", "I"), else from the level tags; a job that says nothing is `unspecified`. Internships, staff,
   principal, lead and manager roles always fail. So does a title that reserves the opening for people with
   disabilities ("PcD", "Pessoas com Deficiência"); edit `reservedRe` in `internal/match/filter.go` if that is you.
@@ -346,8 +347,8 @@ Applying to many jobs of one company looks bad, so `run` applies to `per_company
 for no limit): a company already applied to gets no other, and among its pending jobs the one with Go in the title
 stays, else the best score. The others wait: each run decides again, so when that job closes, fails the filter or is
 given up, the next one takes its place.
-Company names compare lowercased, letters and digits only, `&` read as "and" and the legal suffix dropped ("CI&T" is
-"Ciandt"); on a job board that posts for many employers under its own name (Jobgether, Jobbol) only the same title counts
+Company names compare lowercased, letters and digits only, `&` read as "and" and the legal suffix dropped ("PO&K" is
+"Poandk"); on a job board that posts for many employers under its own name (Jobgether, Jobbol) only the same title counts
 as the same employer.
 A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
 `jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.

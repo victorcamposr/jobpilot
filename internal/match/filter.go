@@ -18,6 +18,11 @@ const (
 	LevelMid         Level = "mid"
 	LevelSenior      Level = "senior"
 	LevelUnspecified Level = "unspecified" // the title and the tags do not say
+
+	// LevelSeniorOpen accepts a senior job whose description asks for no
+	// minimum time of experience (see seniorOpen). It is only a setting: no
+	// job has it as its level.
+	LevelSeniorOpen Level = "senior_without_years"
 )
 
 // DefaultLevels are the levels accepted when settings.yaml has no levels:
@@ -32,10 +37,10 @@ func ParseLevels(names []string) ([]Level, error) {
 	var out []Level
 	for _, n := range names {
 		switch l := Level(strings.ToLower(strings.TrimSpace(n))); l {
-		case LevelJunior, LevelMid, LevelSenior, LevelUnspecified:
+		case LevelJunior, LevelMid, LevelSenior, LevelSeniorOpen, LevelUnspecified:
 			out = append(out, l)
 		default:
-			return nil, fmt.Errorf("levels: %q is not one of junior, mid, senior, unspecified", n)
+			return nil, fmt.Errorf("levels: %q is not one of junior, mid, senior, senior_without_years, unspecified", n)
 		}
 	}
 	return out, nil
@@ -172,7 +177,15 @@ func levelOK(j source.Job, allowed []Level) (bool, string) {
 		}
 		names = append(names, string(l))
 	}
-	return false, "level: " + strings.Join(names, "/")
+	reason := "level: " + strings.Join(names, "/")
+	if slices.Contains(levels, LevelSenior) && slices.Contains(allowed, LevelSeniorOpen) {
+		ok, why := seniorOpen(j)
+		if ok {
+			return true, ""
+		}
+		reason += ", " + why
+	}
+	return false, reason
 }
 
 // Region classes of a location hint.
