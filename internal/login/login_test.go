@@ -2,6 +2,7 @@ package login
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,8 +27,28 @@ func TestNoCredentials(t *testing.T) {
 	}
 }
 
+// A site opened only through its provider asks for the provider's sign-in and
+// never gets that password for its own form.
+func TestSSOOnlyCredential(t *testing.T) {
+	st := secret.NewMemory()
+	s, _ := Get("solides")
+	if _, err := s.credential(st); !errors.Is(err, secret.ErrNotFound) {
+		t.Fatalf("without the provider's sign-in: %v", err)
+	}
+	if err := st.Set(secret.Credential{Site: "linkedin", User: "ana@example.com", Password: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.credential(st); err != nil || c.User != "" || c.Password != "" {
+		t.Fatalf("got %v, %v; want an empty credential", c.User, err)
+	}
+	g, _ := Get("gupy")
+	if _, err := g.credential(st); !errors.Is(err, secret.ErrNotFound) {
+		t.Fatalf("gupy keeps its own sign-in: %v", err)
+	}
+}
+
 func TestSites(t *testing.T) {
-	want := []string{"outlook", "catho", "geekhunter", "glassdoor", "gupy", "indeed", "infojobs", "linkedin", "programathor"}
+	want := []string{"outlook", "catho", "geekhunter", "glassdoor", "gupy", "indeed", "infojobs", "linkedin", "programathor", "solides"}
 	var got []string
 	for _, s := range Sites() {
 		got = append(got, s.Name)

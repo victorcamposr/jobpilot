@@ -31,6 +31,9 @@ type SSO struct {
 	// Secret names the provider's stored sign-in, typed only into the
 	// provider's own form when it asks for its password again ("" never).
 	Secret string
+	// Only: the account exists through the provider alone, so the site
+	// needs no stored sign-in of its own, just the provider's.
+	Only bool
 	// MailFrom matches the sender of the provider's verification e-mails.
 	MailFrom *regexp.Regexp
 }

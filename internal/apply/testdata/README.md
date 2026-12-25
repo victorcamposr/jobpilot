@@ -39,3 +39,8 @@ pages of a Gupy application seen on a live posting (company and answers made
 up): the company's questions, each an `h3` above a textarea named after the
 question, with the "update your data" dialog Gupy lays over the page; and
 the "Dados adicionais" radios (referral, current employee).
+
+`solides-complete.html` and `solides-missing.html` are hand-written after the
+Sólides resume page as seen for two live postings (companies and data made
+up): the side bar that lists the required fields still empty, and the job
+data block of the posting page.

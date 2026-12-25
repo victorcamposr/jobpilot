@@ -115,7 +115,7 @@ type applier struct {
 
 // accountPlatforms apply with the owner's account: every application there
 // is seen together, so they keep the pause between applications.
-var accountPlatforms = map[string]bool{"linkedin": true, "gupy": true}
+var accountPlatforms = map[string]bool{"linkedin": true, "gupy": true, "solides": true}
 
 // samePace reports whether the pause between applications holds from the
 // last attempt to the next: the same platform with an account, or the same
@@ -379,8 +379,8 @@ func (ap *applier) Apply(ctx context.Context, id int64) (*apply.Result, error) {
 	}
 	defer closePage()
 	in.Mail = ap.mailbox()
-	if platform == "gupy" {
-		in.SignIn = ap.signIn("gupy")
+	if platform == "gupy" || platform == "solides" {
+		in.SignIn = ap.signIn(platform)
 	}
 	res, applyErr := ad.Apply(ctx, page, in)
 	if res.Adapter == "" {

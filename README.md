@@ -320,6 +320,13 @@ answers cannot be edited later) or before the final button; a test page is `need
 "Candidatura finalizada!", saved as `out/<id>/apply-gupy-submitted.png`. Gupy sends the resume of the Gupy profile:
 there is no upload on the way.
 
+**Sólides.** A `<company>.vagas.solides.com.br/vaga/<id>` job goes to the `solides` adapter, which prepares and never
+sends. Sólides keeps one resume for every company and checks it against each job: the adapter signs in through LinkedIn
+(`jobpilot login solides`; it needs only the stored `linkedin` sign-in), reads the required fields the site says are
+empty, takes a picture of the review page and marks the job `needs_owner` with the link to send it by hand and what the
+posting asks beyond the resume (a language level, elimination questions). It saves nothing on the site, live or not, and
+does not click the posting's apply button, which on some postings alone sends an application.
+
 A salary question gets the middle of the range the posting gives (never below `floor`), else your default range for the
 contract. `salary.junior` in `answers.yaml` (optional) holds other ranges for jobs open to juniors, by title, by tag or
 by a "Senioridade: Júnior" line. A question that asks for an hourly rate gets the monthly amount over 168 hours, from the

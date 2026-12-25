@@ -151,6 +151,25 @@ func (e *Env) logf(format string, args ...any) {
 	}
 }
 
+// SecretName is the stored sign-in the site needs: its own, or the
+// provider's when the account exists only through single sign-on.
+func (s Site) SecretName() string {
+	if s.SSO != nil && s.SSO.Only {
+		return s.SSO.Secret
+	}
+	return s.Name
+}
+
+// credential returns the site's sign-in. The provider's password never
+// reaches the site's own form: an SSO-only site gets an empty credential.
+func (s Site) credential(st secret.Store) (secret.Credential, error) {
+	c, err := st.Get(s.SecretName())
+	if err != nil || s.SecretName() == s.Name {
+		return c, err
+	}
+	return secret.Credential{}, nil
+}
+
 // Run signs in to one site, in a new tab.
 func Run(ctx context.Context, env *Env, s Site) Result {
 	return run1(ctx, env, s, nil)
@@ -171,10 +190,10 @@ func run1(ctx context.Context, env *Env, s Site, page *rod.Page) Result {
 			return res
 		}
 	}
-	cred, err := env.Secrets.Get(s.Name)
+	cred, err := s.credential(env.Secrets)
 	if err != nil {
 		if errors.Is(err, secret.ErrNotFound) {
-			res.Status, res.Detail = StatusNoCredentials, "jobpilot secret set "+s.Name+" --user <login>"
+			res.Status, res.Detail = StatusNoCredentials, "jobpilot secret set "+s.SecretName()+" --user <login>"
 			return res
 		}
 		res.Status, res.Detail = StatusFailed, err.Error()

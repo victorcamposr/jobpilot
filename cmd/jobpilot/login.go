@@ -95,9 +95,9 @@ func cmdLogin(ctx context.Context, args []string, out io.Writer) error {
 	var results []login.Result
 	var todo []login.Site
 	for _, s := range sites {
-		if _, err := secrets.Get(s.Name); err != nil {
+		if _, err := secrets.Get(s.SecretName()); err != nil {
 			results = append(results, login.Result{Site: s.Name, Status: login.StatusNoCredentials,
-				Detail: "jobpilot secret set " + s.Name + " --user <login>"})
+				Detail: "jobpilot secret set " + s.SecretName() + " --user <login>"})
 			continue
 		}
 		todo = append(todo, s)

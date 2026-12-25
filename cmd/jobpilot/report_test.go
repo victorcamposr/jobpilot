@@ -175,7 +175,7 @@ func TestReportListsEveryJobWithoutAnAdapter(t *testing.T) {
 	}
 	for i := range 12 {
 		n := strconv.Itoa(i)
-		add("Soylent "+n, "https://soylent"+n+".vagas.solides.com.br/vaga/"+n)
+		add("Soylent "+n, "https://soylent"+n+".pandape.com.br/Detail/"+n)
 	}
 	add("Hooli", "https://careers.hooli.example/jobs/1")
 	add("Umbrella", "https://job-boards.greenhouse.io/umbrella/jobs/1")
@@ -194,11 +194,11 @@ func TestReportListsEveryJobWithoutAnAdapter(t *testing.T) {
 		t.Fatalf("no section with the 14 jobs (the 13 above and the one of setup):\n%s", data)
 	}
 	sec, _, _ = strings.Cut(sec, "\n###")
-	if !strings.Contains(sec, "- **solides.com.br** (12)") || strings.Count(sec, ".vagas.solides.com.br/vaga/") != 12 ||
+	if !strings.Contains(sec, "- **pandape.com.br** (12)") || strings.Count(sec, ".pandape.com.br/Detail/") != 12 ||
 		!strings.Contains(sec, "careers.hooli.example") || strings.Contains(sec, "Umbrella") {
 		t.Fatalf("section:\n%s", sec)
 	}
-	if strings.Index(sec, "solides") > strings.Index(sec, "hooli") {
+	if strings.Index(sec, "pandape") > strings.Index(sec, "hooli") {
 		t.Fatal("the site with more jobs comes first")
 	}
 }
