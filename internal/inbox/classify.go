@@ -80,9 +80,10 @@ func re(s string) *regexp.Regexp { return regexp.MustCompile(`(?i)` + s) }
 var (
 	rejectionRe = re(`\b(nao (seguiremos|vamos seguir|iremos seguir|daremos (seguimento|continuidade)|avancaremos|vamos avancar)|` +
 		`(optamos|decidimos|escolhemos) (por )?(seguir|prosseguir|avancar|dar continuidade) com (outr|(os )?(perfis|candidat[oa]s|pessoas) (que|mais|cuj))|` +
+		`(neste|nesse|no) momento,? (seguimos|estamos seguindo|seguiremos|vamos seguir) com (outr|(os )?(perfis|candidat[oa]s|pessoas) (que|mais|cuj))|` +
 		`(decidimos|optamos) (por )?nao (seguir|avancar|prosseguir|dar continuidade)|` +
 		`seu perfil nao (foi selecionado|seguira|avancara)|nao foi selecionad[oa]|nao foi aprovad[oa]|` +
-		`(processo|vaga) (foi )?(encerrad|cancelad|congelad)|vaga (ja )?foi preenchida|` +
+		`(processo( seletivo)?|vaga) (ja )?(foi |esta )?(encerrad|cancelad|congelad)|vaga (ja )?foi preenchida|` +
 		`(not|won't|will not) (be )?(moving|move) forward|not (to )?(proceed|progress)(ing)? (further )?with your|` +
 		`decided to (move|go|proceed) forward with (other|another)|(pursue|pursuing) other candidates|` +
 		`(other|another) candidates? (whose|who)|regret to inform|position has (been filled|closed)|` +
@@ -232,9 +233,13 @@ func hiringContext(m Message, jobTitle string) bool {
 	return !marketing(m) && roleRe.MatchString(all)
 }
 
+// farewellRe is a wish for the reader's own next steps, which asks nothing.
+var farewellRe = re(`\b(sucesso|(boa|muita) sorte|(all the |the )?best( of luck)?|good luck|success|exitos?)\b[^.!?;]{0,40}` +
+	`\b(proxim[oa]s (passos|etapas)|next steps?|siguientes pasos)`)
+
 func classify(m Message) Verdict {
 	subject := fold(m.Subject)
-	body := fold(m.Text)
+	body := farewellRe.ReplaceAllString(fold(m.Text), " ")
 	all := subject + " . " + body
 	v := Verdict{By: "rule"}
 

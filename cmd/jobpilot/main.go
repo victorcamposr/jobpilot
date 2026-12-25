@@ -60,10 +60,11 @@ Usage:
   jobpilot unpause <platform>                       lift a pause after you solved what stopped the platform
   jobpilot skip <id> --reason text                  mark a job as not a fit; run never tries it again
   jobpilot report [--date YYYY-MM-DD]               the day's report in out/report-<date>.md (report: lang in settings.yaml)
-  jobpilot inbox [--days N] [--visible] [--no-llm] [--act]
+  jobpilot inbox [--days N] [--visible] [--no-llm] [--act] [--alert]
                                                     read company replies in Outlook web, link them to applications,
                                                     flag next steps; writes out/inbox-<date>.md; --act opens the
-                                                    e-mail confirmation links of hiring platforms, off the screen
+                                                    e-mail confirmation links of hiring platforms, off the screen;
+                                                    --alert exits 3 unless a test, an interview or a deadline came
   jobpilot schedule install|remove|status           run, inbox --act, then report, at the schedule: times (Windows Task Scheduler)
 
 Data dir: JOBPILOT_HOME, default ~/.jobpilot. Start by copying examples/*.yaml there.
@@ -73,6 +74,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Stdout); err != nil {
+		if errors.Is(err, errNoAlert) {
+			os.Exit(3)
+		}
 		fmt.Fprintln(os.Stderr, "jobpilot:", err)
 		os.Exit(1)
 	}

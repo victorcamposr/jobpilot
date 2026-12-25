@@ -48,6 +48,10 @@ func TestLink(t *testing.T) {
 		{JobID: 5, Company: "Vandelay", Title: "Profissional Backend (Golang) Pleno", Platform: "inhire", Status: store.StatusNeedsInput},
 		{JobID: 6, Company: "Pied Piper", Title: "Go Developer", ApplyURL: "https://piedpiper.inhire.app/vagas/1", Status: store.StatusNew},
 		{JobID: 7, Company: "Pied Piper", Title: "Data Engineer", ApplyURL: "https://piedpiper.inhire.app/vagas/2", Status: store.StatusSkipped},
+		{JobID: 8, Company: "Wayne | building tomorrow", Title: "Desenvolvedor Pleno", Platform: "gupy", Status: store.StatusApplied},
+		{JobID: 9, Company: "Soylent", Title: "SOFTWARE ENGINEER GO PL", Platform: "greenhouse", Status: store.StatusApplied},
+		{JobID: 10, Company: "Soylent", Title: "SOFTWARE ENGINEER GO PLENO", Platform: "greenhouse", Status: store.StatusApplied},
+		{JobID: 11, Company: "Cyberdyne Group", Title: "Analista Node", ApplyURL: "https://skynet-corp.inhire.app/cyberdyne/vagas/1", Status: store.StatusNeedsInput},
 	}
 	l := &Linker{Jobs: jobs}
 	cases := []struct {
@@ -68,6 +72,13 @@ func TestLink(t *testing.T) {
 			Subject: "Recebemos sua candidatura / Go Developer / Remoto"}, 6, "inhire"},
 		{"queued job needs a strong sign", Message{Sender: "News", Address: "news@portal.example", Subject: "Pied Piper abre vagas"}, 0, ""},
 		{"body mention alone is not enough", Message{Sender: "News", Address: "news@portal.example", Subject: "Mercado", Text: "A Hooli anunciou"}, 0, ""},
+		{"slogan after the company", Message{Sender: "Wayne <no-reply@gupy.com.br>", Address: "no-reply@gupy.com.br", Subject: "Retorno"}, 8, "gupy"},
+		{"an interview tool names the title and the company", Message{Sender: "Interviews", Address: "noreply@mailer.interviews.example",
+			Subject: "Falta um passo na sua candidatura para SOFTWARE ENGINEER GO PL", Text: "A entrevista para SOFTWARE ENGINEER GO PL Soylent"}, 9, ""},
+		{"the title without the company", Message{Sender: "Interviews", Address: "noreply@mailer.interviews.example",
+			Subject: "Falta um passo na sua candidatura para SOFTWARE ENGINEER GO PL"}, 0, ""},
+		{"mailbox named after the company's page", Message{Sender: "skynetcorp@ses-mail.inhire.app", Address: "skynetcorp@ses-mail.inhire.app",
+			Subject: "Agradecemos pelo seu cadastro!"}, 11, "inhire"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -187,5 +198,54 @@ func TestAskLLM(t *testing.T) {
 	fake.Reply = `{"kind": "maybe"}`
 	if _, err := AskLLM(context.Background(), fake, m); err == nil {
 		t.Fatal("an unknown kind was accepted")
+	}
+}
+
+// An e-mail read and dropped is not opened nor sent to the LLM again, unless
+// the LLM failed on it; one stored without an application gets linked later.
+func TestProcessRemembersWhatItRead(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	day := time.Date(2026, 12, 8, 9, 0, 0, 0, time.Local)
+	vague := Message{Folder: "inbox", Sender: "Someone", Address: "no-reply@inhire.app", At: day, Subject: "Novidades", Text: "Conheça a nossa cultura."}
+	invite := Message{Folder: "inbox", Sender: "initech@ses-mail.inhire.app", Address: "initech@ses-mail.inhire.app", At: day.Add(time.Hour),
+		Subject: "Processo seletivo - Go Developer", Text: "Próxima etapa: responda o teste técnico em até 3 dias."}
+	fake := &llm.Fake{Reply: "not json"}
+	p := &Processor{Store: s, LLM: fake}
+	none := &Linker{}
+
+	sum, err := p.Process(ctx, none, []Message{vague, invite})
+	if err != nil || sum.LLMCalls != 1 || sum.New != 1 || sum.Dropped != 0 {
+		t.Fatalf("first run %+v, %v", sum, err)
+	}
+	if len(sum.Alerts) != 1 || sum.Alerts[0].Step != StepTest || sum.Alerts[0].Deadline == "" {
+		t.Fatalf("alerts %+v", sum.Alerts)
+	}
+	if want := p.Wanted(ctx, none); !want(vague) || want(invite) {
+		t.Fatal("the e-mail the LLM failed on is opened again, the stored one is not")
+	}
+
+	fake.Reply = `{"kind": "other", "step": "", "ask": "", "deadline": ""}`
+	if sum, err = p.Process(ctx, none, []Message{vague, invite}); err != nil || sum.LLMCalls != 1 || sum.Known != 1 || len(sum.Alerts) != 0 {
+		t.Fatalf("second run %+v, %v", sum, err)
+	}
+	if p.Wanted(ctx, none)(vague) {
+		t.Fatal("a dropped e-mail is opened again")
+	}
+
+	id := addJob(t, s, "Initech", "Go Developer", "https://initech.inhire.app/vagas/1", "inhire", store.StatusApplied)
+	jobs, err := s.AppliedJobs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, linked := range []int{1, 0} {
+		sum, err = p.Process(ctx, &Linker{Jobs: jobs}, []Message{vague, invite})
+		if err != nil || sum.LLMCalls != 0 || sum.Dropped != 1 || sum.Known != 1 || sum.Linked != linked {
+			t.Fatalf("run %d after the application %+v, %v", i, sum, err)
+		}
+	}
+	stored, err := s.InboxReceivedSince(ctx, day)
+	if err != nil || len(stored) != 1 || stored[0].JobID != id || stored[0].Company != "Initech" {
+		t.Fatalf("stored %+v, %v", stored, err)
 	}
 }

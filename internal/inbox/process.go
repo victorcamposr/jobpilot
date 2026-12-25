@@ -27,16 +27,46 @@ type Summary struct {
 	Read     int // messages in the window
 	Relevant int // looked like an application e-mail
 	Known    int // stored by an earlier run
+	Dropped  int // read by an earlier run and about no application
+	Linked   int // stored without an application and linked to one now
 	New      int // stored now
 	LLMCalls int
 	ByKind   map[string]int // of the new ones
 	ByAction map[string]int // of the new ones: confirm, owner, ignore
 	Changes  []string       // status changes, one line each
+	// Alerts are the new e-mails that cannot wait for the day's report: a
+	// test, an interview or anything with a deadline.
+	Alerts []store.InboxMessage
 }
 
 func (p *Processor) logf(format string, args ...any) {
 	if p.Log != nil {
 		fmt.Fprintf(p.Log, format+"\n", args...)
+	}
+}
+
+// mailKey identifies an e-mail across runs.
+func mailKey(m Message) string {
+	from := m.Address
+	if from == "" {
+		from = m.Sender
+	}
+	return store.MailKey(from, m.Subject, m.At)
+}
+
+// Wanted tells, from the list preview, the e-mails worth opening: relevant
+// and not read by an earlier run.
+func (p *Processor) Wanted(ctx context.Context, linker *Linker) func(Message) bool {
+	return func(m Message) bool {
+		if !linker.Relevant(m) {
+			return false
+		}
+		key := mailKey(m)
+		if known, err := p.Store.InboxKnown(ctx, key); err != nil || known {
+			return !known
+		}
+		dropped, err := p.Store.InboxDropped(ctx, key)
+		return err != nil || !dropped
 	}
 }
 
@@ -55,17 +85,30 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 			continue
 		}
 		sum.Relevant++
-		from := m.Address
-		if from == "" {
-			from = m.Sender
-		}
-		key := store.MailKey(from, m.Subject, m.At)
+		key := mailKey(m)
 		known, err := p.Store.InboxKnown(ctx, key)
 		if err != nil {
 			return sum, err
 		}
 		if known {
 			sum.Known++
+			if match := linker.Link(m); match.Job != nil && sent(match.Job.Status) {
+				linked, err := p.Store.LinkInboxMessage(ctx, key, match.Job.JobID, match.Company)
+				if err != nil {
+					return sum, err
+				}
+				if linked {
+					sum.Linked++
+				}
+			}
+			continue
+		}
+		dropped, err := p.Store.InboxDropped(ctx, key)
+		if err != nil {
+			return sum, err
+		}
+		if dropped {
+			sum.Dropped++
 			continue
 		}
 		match := linker.Link(m)
@@ -74,21 +117,38 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 			title = match.Job.Title
 		}
 		v := ClassifyFor(m, title)
-		if !v.Decided && p.LLM != nil && worthLLM(m, match) && sum.LLMCalls < maxLLM {
-			sum.LLMCalls++
-			if lv, err := AskLLM(ctx, p.LLM, m); err == nil {
-				v = lv
-			} else {
-				p.logf("inbox: LLM: %v", err)
+		// final: another run would say the same about the e-mail.
+		final := true
+		if !v.Decided && p.LLM != nil && worthLLM(m, match) {
+			if final = sum.LLMCalls < maxLLM; final {
+				sum.LLMCalls++
+				if lv, err := AskLLM(ctx, p.LLM, m); err == nil {
+					v = lv
+				} else {
+					final = false
+					p.logf("inbox: LLM: %v", err)
+				}
 			}
+		}
+		drop := func() error {
+			if !final {
+				return nil
+			}
+			return p.Store.DropInboxMessage(ctx, key)
 		}
 		if v.Kind == KindOther && (match.Job == nil || !jobMailRe.MatchString(fold(m.Subject))) {
 			// Not about an application after all: a security code, or
 			// the marketing of a company applied to.
+			if err := drop(); err != nil {
+				return sum, err
+			}
 			continue
 		}
 		if match.Job == nil && match.Platform == "" && !replyRe.MatchString(fold(m.Subject)) {
 			// A job board's newsletter that mentions interviews.
+			if err := drop(); err != nil {
+				return sum, err
+			}
 			continue
 		}
 		rec := store.InboxMessage{
@@ -115,6 +175,9 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 		if act.Kind != "" {
 			sum.ByAction[act.Kind]++
 		}
+		if urgent(rec) {
+			sum.Alerts = append(sum.Alerts, rec)
+		}
 		// A link jobpilot confirms itself and an ignored nudge leave the
 		// application where it is.
 		if match.Job != nil && act.Kind != ActConfirm && act.Kind != ActIgnore {
@@ -128,6 +191,22 @@ func (p *Processor) Process(ctx context.Context, linker *Linker, msgs []Message)
 		}
 	}
 	return sum, nil
+}
+
+// sent reports a job applied to or tried, not one still in the queue or
+// skipped, which may be newer than the e-mail.
+func sent(st store.Status) bool {
+	switch st {
+	case store.StatusNew, store.StatusTailored, store.StatusSkipped:
+		return false
+	}
+	return true
+}
+
+// urgent marks a next step the owner has to hear about the same day.
+func urgent(m store.InboxMessage) bool {
+	return m.Kind == KindNextStep && m.Action == ActOwner &&
+		(m.Step == StepTest || m.Step == StepSchedule || m.Deadline != "")
 }
 
 // worthLLM tells whether an undecided e-mail goes to the LLM: one from a

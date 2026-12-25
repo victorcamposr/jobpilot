@@ -401,7 +401,13 @@ offered by the company's marketing is `other`. In a newsletter (an unsubscribe l
 - a next step moves it to `needs_owner`, with what is asked, the link and the deadline in the note;
 - a confirmation settles an attempt whose outcome was unknown (`needs_owner` or `failed`) as `applied`.
 
-Each message is stored once (table `inbox_messages`), so a second run changes nothing. The run writes
+Each message is stored once (table `inbox_messages`), and one that turns out to be about no application is remembered by
+key only (`inbox_seen`), so a second run opens nothing, asks the LLM nothing and changes nothing. An interview tool that
+writes for a company is linked by the job title in its subject; an e-mail stored without an application is linked by a
+later run once there is one. `--alert` prints one line per test, interview or deadline that just arrived and exits with
+status 3 when there is none, so a scheduler can wake somebody only for those.
+
+The run writes
 `out/inbox-YYYY-MM-DD.md` (next steps first, then rejections and confirmations, with the count per kind) and the daily
 report quotes it. It never answers an e-mail, and without `--act` it opens no link. Opening a message in Outlook marks
 it read, so an unread message is marked unread again right after; the report says how many could not be.

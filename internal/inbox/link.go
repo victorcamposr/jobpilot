@@ -86,8 +86,11 @@ func words(s string) []string {
 }
 
 // companyKey is the comparable form of a company name ("" when nothing
-// distinctive is left).
+// distinctive is left). What follows a bar is a slogan.
 func companyKey(name string) string {
+	if head, _, ok := strings.Cut(name, "|"); ok && strings.TrimSpace(head) != "" {
+		name = head
+	}
 	var out []string
 	for _, w := range words(name) {
 		if !companyNoise[w] {
@@ -127,6 +130,33 @@ func domainLabels(address string) []string {
 	return out
 }
 
+// tenantOf is the company's own subdomain on a hiring platform that gives each
+// one its own ("acme" in https://acme.inhire.app/...), which also names the
+// mailbox its e-mails come from. "" for the others.
+func tenantOf(applyURL string) string {
+	u, err := url.Parse(applyURL)
+	if err != nil {
+		return ""
+	}
+	switch platformOfURL(applyURL) {
+	case "inhire", "gupy":
+	default:
+		return ""
+	}
+	labels := strings.Split(strings.ToLower(u.Hostname()), ".")
+	if len(labels) < 3 || len(labels[0]) < 3 || mailHosts[labels[0]] || labels[0] == "www" || labels[0] == "portal" {
+		return ""
+	}
+	return strings.ReplaceAll(labels[0], "-", "")
+}
+
+// namesTitle reports whether the words of a text hold a whole job title, one
+// long enough to tell the posting by itself.
+func namesTitle(textWords, title string) bool {
+	ws := words(title)
+	return len(ws) >= 3 && containsWords(textWords, strings.Join(ws, " "))
+}
+
 // Match is the application an e-mail was linked to.
 type Match struct {
 	Job      *store.AppliedJob // nil: no application matched
@@ -143,7 +173,9 @@ type Linker struct {
 // Link finds the application an e-mail is about. A company name in the
 // sender's domain or name counts most, then in the subject, then in the
 // body; the platform and the job title words break ties. Jobs applied to
-// (or waiting on an answer) come first; a job still in the queue or
+// (or waiting on an answer) come first, and one of them is also found by its
+// whole title in the subject when the body names the company (an interview
+// tool writes on the company's behalf); a job still in the queue or
 // skipped is taken only on a strong sign (the sender's domain or name, or
 // the subject of a hiring platform's e-mail), since an e-mail may confirm
 // an application made by hand.
@@ -161,6 +193,9 @@ func (l *Linker) Link(m Message) Match {
 		// The platform's domain says nothing about the company; the
 		// mailbox name often does (acme@mail.platform.example).
 		labels = localLabels(m.Address)
+		if at := strings.LastIndexByte(m.Address, '@'); at > 0 {
+			labels = append(labels, strings.NewReplacer("-", "", ".", "", "_", "").Replace(strings.ToLower(m.Address[:at])))
+		}
 	}
 	var best [2]struct {
 		job   *store.AppliedJob
@@ -168,15 +203,18 @@ func (l *Linker) Link(m Message) Match {
 	}
 	for i := range l.Jobs {
 		j := &l.Jobs[i]
-		key := companyKey(j.Company)
-		if key == "" {
+		key, tenant := companyKey(j.Company), ""
+		if res.Platform != "" {
+			tenant = tenantOf(j.ApplyURL)
+		}
+		if key == "" && tenant == "" {
 			continue
 		}
 		flat := strings.ReplaceAll(key, " ", "")
 		base := 0
 		for _, d := range labels {
 			d = strings.ReplaceAll(d, "-", "")
-			if d == flat || (len(flat) >= 5 && strings.HasPrefix(d, flat)) {
+			if (flat != "" && d == flat) || (len(flat) >= 5 && strings.HasPrefix(d, flat)) || (tenant != "" && d == tenant) {
 				base = 10
 			}
 		}
@@ -211,12 +249,16 @@ func (l *Linker) Link(m Message) Match {
 				hits++
 			}
 		}
+		titled := namesTitle(subject, j.Title)
+		if titled {
+			hits += 3
+		}
 		tier := 0
 		switch j.Status {
 		case store.StatusApplied, store.StatusNeedsOwner, store.StatusNeedsInput, store.StatusFailed, store.StatusPaused:
 			// A company named only in the body needs the platform and
-			// a title word too.
-			if base < 6 && (!samePlatform || hits == 0) {
+			// a title word too, or its whole title in the subject.
+			if base < 6 && !titled && (!samePlatform || hits == 0) {
 				continue
 			}
 		default:

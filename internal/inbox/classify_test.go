@@ -24,6 +24,18 @@ func TestClassify(t *testing.T) {
 			kind: KindConfirmation, decided: true, // the interview is only promised
 		},
 		{
+			name: "pt rejection that wishes luck in the next steps",
+			m: Message{Subject: "Devolutiva - Analista Desenvolvedor",
+				Text: "Agradecemos o seu interesse na vaga. Neste momento, seguimos com pessoas que estão mais alinhadas com os desafios da posição. Sucesso nos seus próximos passos!"},
+			kind: KindRejection, decided: true,
+		},
+		{
+			name: "pt process closed, with luck in the next steps",
+			m: Message{Subject: "Uma mudança no caminho",
+				Text: "O processo seletivo foi encerrado e não estamos dando continuidade à seleção para essa posição. Desejamos muito sucesso nos seus próximos passos! 💜"},
+			kind: KindRejection, decided: true,
+		},
+		{
 			name: "en confirmation",
 			m: Message{Subject: "Thank you for applying to Acme Robotics",
 				Text: "Hi Ana, thanks for applying to the Backend Engineer (Go) role. We have received your application and our team will review it."},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -80,6 +81,7 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 	days := fs.Int("days", 3, "read the e-mails of the last N days")
 	noLLM := fs.Bool("no-llm", false, "rules only; undecided e-mails stay as the rules guessed")
 	act := fs.Bool("act", false, "open the confirmation links of hiring platforms (off the screen) and keep a screenshot")
+	alert := fs.Bool("alert", false, "exit with status 3 unless a test, an interview or a deadline arrived (for a scheduler's precheck)")
 	mode := browserFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -126,7 +128,8 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r := &inbox.Reader{Browser: b, Since: since, Want: linker.Relevant, Log: out}
+	p := &inbox.Processor{Store: e.store, LLM: prov, Log: out}
+	r := &inbox.Reader{Browser: b, Since: since, Want: p.Wanted(ctx, linker), Log: out}
 	if c, err := secretStore().Get("outlook"); err == nil {
 		r.Account = c.User
 	}
@@ -141,14 +144,16 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 	for _, f := range st.FolderFailures {
 		fmt.Fprintf(out, "warning: folder %s\n", f)
 	}
-	p := &inbox.Processor{Store: e.store, LLM: prov, Log: out}
 	sum, err := p.Process(ctx, linker, msgs)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "inbox: %d messages since %s in %s, %d opened (%d marked unread again, %d left read); %d about applications, %d new, %d known, %d LLM calls\n",
+	fmt.Fprintf(out, "inbox: %d messages since %s in %s, %d opened (%d marked unread again, %d left read); %d about applications, %d new, %d known, %d dropped before, %d LLM calls\n",
 		st.Listed, since.Format("2006-01-02"), strings.Join(st.FoldersRead, ", "), st.Opened, st.Restored, st.RestoreFailed,
-		sum.Relevant, sum.New, sum.Known, sum.LLMCalls)
+		sum.Relevant, sum.New, sum.Known, sum.Dropped, sum.LLMCalls)
+	if sum.Linked > 0 {
+		fmt.Fprintf(out, "linked: %d stored e-mails to their application\n", sum.Linked)
+	}
 	if sum.New > 0 {
 		fmt.Fprintf(out, "new: %d next steps, %d rejections, %d confirmations, %d other\n",
 			sum.ByKind[inbox.KindNextStep], sum.ByKind[inbox.KindRejection], sum.ByKind[inbox.KindConfirmation], sum.ByKind[inbox.KindOther])
@@ -185,7 +190,23 @@ func cmdInbox(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(out, "inbox report:", path)
+	for _, m := range sum.Alerts {
+		fmt.Fprintf(out, "alert: %s: %s, received %s%s\n", mailWho(m), m.Step, m.ReceivedAt.Local().Format("2006-01-02 15:04"), deadlineOf(m))
+	}
+	if *alert && len(sum.Alerts) == 0 {
+		return errNoAlert
+	}
 	return nil
+}
+
+// errNoAlert ends inbox --alert when nothing urgent arrived.
+var errNoAlert = errors.New("nothing urgent in the mailbox")
+
+func deadlineOf(m store.InboxMessage) string {
+	if m.Deadline == "" {
+		return ""
+	}
+	return ", deadline: " + m.Deadline
 }
 
 // inboxRun describes the run for the report header.

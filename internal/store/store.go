@@ -190,6 +190,9 @@ var migrations = []string{
 	// 6: run.per_company used to skip for good the other jobs of a company;
 	// now each run decides again. The next score makes them new.
 	`UPDATE applications SET note = '' WHERE status = 'skipped' AND note LIKE 'not a fit: one job per company: kept #%'`,
+
+	// 7: e-mails read and found to be about no application (inbox.go).
+	inboxSeenMigration,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

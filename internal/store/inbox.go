@@ -104,10 +104,42 @@ func MailKey(address, subject string, at time.Time) string {
 	return hex.EncodeToString(h[:12])
 }
 
+// inboxSeenMigration (7) remembers the e-mails read and dropped, by key only:
+// without it each run opened them again and asked the LLM again.
+const inboxSeenMigration = `CREATE TABLE inbox_seen (
+		msg_key TEXT PRIMARY KEY,
+		seen_at TEXT NOT NULL
+	);`
+
 // InboxKnown reports whether the e-mail with this key was stored before.
 func (s *Store) InboxKnown(ctx context.Context, key string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM inbox_messages WHERE msg_key = ?`, key).Scan(&n)
+	return n > 0, err
+}
+
+// InboxDropped reports whether an earlier run read the e-mail with this key
+// and found it to be about no application.
+func (s *Store) InboxDropped(ctx context.Context, key string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM inbox_seen WHERE msg_key = ?`, key).Scan(&n)
+	return n > 0, err
+}
+
+// DropInboxMessage marks an e-mail as read and about no application.
+func (s *Store) DropInboxMessage(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO inbox_seen (msg_key, seen_at) VALUES (?, ?) ON CONFLICT (msg_key) DO NOTHING`, key, ts(s.now()))
+	return err
+}
+
+// LinkInboxMessage links a stored e-mail that had no application to one; ok
+// is false when it was already linked.
+func (s *Store) LinkInboxMessage(ctx context.Context, key string, jobID int64, company string) (ok bool, err error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE inbox_messages SET job_id = ?, company = ? WHERE msg_key = ? AND job_id IS NULL`, jobID, company, key)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
 	return n > 0, err
 }
 
