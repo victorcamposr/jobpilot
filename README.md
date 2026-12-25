@@ -256,8 +256,9 @@ their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on 
 `?ashby_jid=` is followed to the embedded board; a `?gh_jid=` page that draws its own form or has no iframe falls back
 to the form Greenhouse hosts for that job), uploads `out/<id>/resume.pdf` or
 `resume.docx` when they exist (else `resume_default_pdf` from `settings.yaml`), and answers each question from
-`profile.yaml` and `answers.yaml`. It prints what it filled, what it left empty on purpose and what it could not
-answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
+`profile.yaml` and `answers.yaml`. It prints what it filled (documents, contacts, pay and personal traits show as
+`[masked, n chars]`, so a saved log holds none of them; the real values stay in the local store), what it left empty on
+purpose and what it could not answer; the screenshot goes to `out/<id>/apply-<adapter>.png`. A job with a required question it cannot answer is
 marked `needs_input`: add the answer to `custom` in `answers.yaml` and run it again.
 
 Some boards ask, after submit, for a code they e-mail to you (Greenhouse's 8-character security code, or any "enter

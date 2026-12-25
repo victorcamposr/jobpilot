@@ -443,7 +443,7 @@ func printResult(out io.Writer, r apply.Result) {
 	if len(r.Filled) > 0 {
 		fmt.Fprintln(tw, "\nFILLED\tVALUE\tFROM")
 		for _, f := range r.Filled {
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", cut(f.Label, 60), cut(oneLine(f.Value), 70), f.Source)
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", cut(f.Label, 60), cut(oneLine(f.Masked()), 70), f.Source)
 		}
 	}
 	if len(r.Skipped) > 0 {
@@ -459,12 +459,12 @@ func printResult(out io.Writer, r apply.Result) {
 			if note == "" && len(q.Options) > 0 {
 				note = "options: " + cut(strings.Join(q.Options, " | "), 80)
 			}
-			fmt.Fprintf(tw, "%s\t%v\t%s\n", cut(q.Label, 60), q.Required, note)
+			fmt.Fprintf(tw, "%s\t%v\t%s\n", cut(q.Label, 60), q.Required, apply.MaskText(note))
 		}
 	}
 	tw.Flush()
 	if r.Note != "" {
-		fmt.Fprintf(out, "\nnote: %s\n", r.Note)
+		fmt.Fprintf(out, "\nnote: %s\n", apply.MaskText(r.Note))
 	}
 	if r.Screenshot != "" {
 		fmt.Fprintf(out, "screenshot: %s\n", r.Screenshot)
