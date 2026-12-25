@@ -15,7 +15,7 @@ var (
 // CompanyKey normalizes a company name so the spellings of one employer
 // compare equal: lowercase, accents and punctuation gone, "&" read as "and",
 // the legal suffix (Inc, Ltda, S.A.) and a recruiter after " | " dropped,
-// then only letters and digits ("CI&T" and "Ciandt" give "ciandt").
+// then only letters and digits ("PO&K" and "Poandk" give "poandk").
 func CompanyKey(company string) string {
 	if i := strings.Index(company, " | "); i > 0 {
 		company = company[:i]

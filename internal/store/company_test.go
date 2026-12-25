@@ -4,7 +4,7 @@ import "testing"
 
 func TestCompanyKey(t *testing.T) {
 	same := [][]string{
-		{"CI&T", "Ciandt", "ci and t", "CI & T"},
+		{"PO&K", "Poandk", "po and k", "PO & K"},
 		{"XP Inc.", "XP"},
 		{"Grupo QuintoAndar", "QuintoAndar", "Quinto Andar"},
 		{"Stefanini Group", "Stefanini"},
@@ -25,8 +25,8 @@ func TestCompanyKey(t *testing.T) {
 			}
 		}
 	}
-	if got := CompanyKey("CI&T"); got != "ciandt" {
-		t.Errorf("CompanyKey(CI&T) = %q, want ciandt", got)
+	if got := CompanyKey("PO&K"); got != "poandk" {
+		t.Errorf("CompanyKey(PO&K) = %q, want poandk", got)
 	}
 	if EmployerKey("Jobbol", "Go Developer") == EmployerKey("Jobbol", "Backend Developer") {
 		t.Error("two jobs of a board count as one employer")

@@ -83,21 +83,21 @@ func TestCompanyLimit(t *testing.T) {
 	}
 	// Score order, as store.List returns it.
 	list := []store.ListRow{
-		row(1, 90, "CI&T", "Senior Java Developer", store.StatusNew),
+		row(1, 90, "PO&K", "Senior Java Developer", store.StatusNew),
 		row(2, 85, "Acme", "Backend Engineer", store.StatusNew),
-		row(3, 80, "Ciandt", "Golang Developer", store.StatusTailored),
+		row(3, 80, "Poandk", "Golang Developer", store.StatusTailored),
 		row(4, 75, "Acme", "Platform Engineer", ""),
 		row(5, 70, "Done Inc", "Go Engineer", store.StatusNew),
 		row(6, 65, "Jobgether", "Go Developer", store.StatusNew),
 		row(7, 60, "Jobgether", "Backend Developer (Go)", store.StatusNew),
 		row(11, 58, "Jobgether", "Go Developer (Remote)", store.StatusNew),
-		row(8, 55, "CI&T", "Go-to-market Engineer", store.StatusNew),
+		row(8, 55, "PO&K", "Go-to-market Engineer", store.StatusNew),
 		row(9, 50, "Solo", "Engineer", store.StatusNew),
 		row(10, 50, "Acme", "Old one", store.StatusSkipped),
 	}
 	keep, drop := companyLimit(list, map[string]int64{store.CompanyKey("Done"): 99}, 1)
 	want := map[int64]int64{
-		1: 3, 8: 3, // CI&T keeps its Go job over the higher score
+		1: 3, 8: 3, // PO&K keeps its Go job over the higher score
 		4:  2,  // no Go title: the higher score stays
 		5:  99, // the company was applied to already
 		11: 6,  // a job board: only the same title is the same job

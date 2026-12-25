@@ -120,7 +120,7 @@ func TestSamePace(t *testing.T) {
 		{"linkedin", "Acme", "linkedin", "Initech", true},      // one account
 		{"gupy", "Acme", "gupy", "Initech", true},              // one account
 		{"greenhouse", "Acme", "greenhouse", "Initech", false}, // two companies' boards
-		{"greenhouse", "CI&T", "greenhouse", "Ciandt", true},   // the same board
+		{"greenhouse", "PO&K", "greenhouse", "Poandk", true},   // the same board
 		{"ashby", "Acme", "greenhouse", "Acme", false},         // two sites
 		{"linkedin", "Acme", "gupy", "Acme", false},
 	} {
