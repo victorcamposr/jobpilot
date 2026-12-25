@@ -166,7 +166,8 @@ type (CLT or PJ).
    jobs the owner decided are not a fit.
 8. More platforms. Done: Programathor signed in with LinkedIn (retry when
    its OAuth callback fails), board links resolved in the browser when the
-   board refuses HTTP, inhire.app career pages in the employer finder.
+   board refuses HTTP, inhire.app career pages in the employer finder,
+   Sólides prepared up to the review page for the owner to send.
    Blocked on the owner: Indeed search, Himalayas and Glassdoor show a
    Cloudflare checkbox to the jobpilot browser; Catho has no LinkedIn
    button and refused the stored password; GeekHunter has no LinkedIn
