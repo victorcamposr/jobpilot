@@ -213,7 +213,8 @@ type fakeSSO struct {
 	srv           *httptest.Server
 	redirect      string // redirect_uri the site asks for ("" = its own callback)
 	signedOut     bool   // the provider shows its sign-in form
-	loseConsent   bool   // the first consent ends on the sign-in form again
+	loseConsents  int32  // the first consents end on the sign-in form again
+	loseSession   bool   // a lost consent also signs the user out
 	allowed       atomic.Int32
 	formPosted    atomic.Int32
 	providerPosts atomic.Int32
@@ -261,7 +262,8 @@ func (f *fakeSSO) handler() http.Handler {
 		fmt.Fprint(w, page("Acme ID", `<p>Welcome back</p><form method="post"><input type="email" name="session_key"><input type="password" name="session_password"><button type="submit">Sign in</button></form>`))
 	})
 	mux.HandleFunc("/oauth/allow", func(w http.ResponseWriter, r *http.Request) {
-		if f.allowed.Add(1) == 1 && f.loseConsent {
+		if f.allowed.Add(1) <= f.loseConsents {
+			f.signedOut = f.loseSession
 			http.Redirect(w, r, "/oauth/login", http.StatusFound)
 			return
 		}
@@ -281,16 +283,21 @@ func TestSSO(t *testing.T) {
 		signedOut      bool
 		want           Status
 		allowed        int32
+		typed          int32 // passwords sent to the provider; 0: none stored
+		lose           int32 // consents lost
+		loseSession    bool
 	}{
-		{"consent", "", false, StatusSignedIn, 1},
-		{"foreign client", "https://evil.example/callback", false, StatusNeedsOwner, 0},
-		{"provider signed out", "", true, StatusNeedsOwner, 0},
-		{"provider asks its password again", "", true, StatusSignedIn, 1},
-		{"provider loses the consent", "", true, StatusSignedIn, 2},
+		{"consent", "", false, StatusSignedIn, 1, 0, 0, false},
+		{"foreign client", "https://evil.example/callback", false, StatusNeedsOwner, 0, 0, 0, false},
+		{"provider signed out", "", true, StatusNeedsOwner, 0, 0, 0, false},
+		{"provider asks its password again", "", true, StatusSignedIn, 1, 1, 0, false},
+		{"provider loses the consent", "", true, StatusSignedIn, 2, 1, 1, false},
+		{"provider loses the consent and the session", "", true, StatusSignedIn, 2, 2, 1, true},
+		{"provider keeps losing them", "", true, StatusNeedsOwner, 2, 2, 9, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fs := &fakeSSO{redirect: c.redirect, signedOut: c.signedOut, loseConsent: c.name == "provider loses the consent"}
+			fs := &fakeSSO{redirect: c.redirect, signedOut: c.signedOut, loseConsents: c.lose, loseSession: c.loseSession}
 			fs.srv = httptest.NewServer(fs.handler())
 			defer fs.srv.Close()
 			if err := b.SetCookies(nil); err != nil {
@@ -299,7 +306,7 @@ func TestSSO(t *testing.T) {
 			mem := secret.NewMemory()
 			mem.Set(secret.Credential{Site: "fake", User: testUser, Password: testPass})
 			provider := ""
-			if c.name == "provider asks its password again" || c.name == "provider loses the consent" {
+			if c.typed > 0 {
 				provider = "acme-id"
 				mem.Set(secret.Credential{Site: "acme-id", User: testUser, Password: "provider-pass-1"})
 			}
@@ -318,8 +325,8 @@ func TestSSO(t *testing.T) {
 			if n := fs.formPosted.Load(); n != 0 {
 				t.Fatalf("the site's own form was sent %d times", n)
 			}
-			if n := fs.providerPosts.Load(); (provider == "" && n != 0) || (provider != "" && n != 1) {
-				t.Fatalf("the provider's form was sent %d times", n)
+			if n := fs.providerPosts.Load(); n != c.typed {
+				t.Fatalf("the provider's form was sent %d times, want %d", n, c.typed)
 			}
 		})
 	}

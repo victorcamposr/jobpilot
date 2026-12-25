@@ -247,7 +247,9 @@ stops that site with `needs_owner`, a screenshot in `out/login/` and a pause; so
 not retried. A site with a "sign in with <provider>" button (Gupy and Programathor, with LinkedIn) is signed in through it: the site's
 own form is never filled, the provider's password (its own stored sign-in) is typed only on the provider's page when
 it asks for it again, and the consent page is accepted only for the site's own domain. When the site says the provider
-sign-in failed on its side ("Invalid credentials" from its OAuth callback), the button is tried again, twice at most. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
+sign-in failed on its side ("Invalid credentials" from its OAuth callback), the button is tried again, twice at most. When
+the provider accepts the password, shows the consent and then loses the request, the sign-in starts again from the site
+once, typing the provider's password a second and last time. Passkey requests fail inside the browser (no Windows Hello dialog on your screen).
 
 `apply` picks the adapter from the apply URL (Greenhouse, Lever, Ashby, Gupy, LinkedIn Easy Apply, and a few careers pages of
 their own listed in `apply.Sites`: CloudWalk, Jobbol, and every company page on inhire.app; a careers page with `?gh_jid=` or

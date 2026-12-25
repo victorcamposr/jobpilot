@@ -160,8 +160,9 @@ func (r *run) providerSignIn(f form) (Result, bool, bool) {
 		if r.consents > 0 && !r.ssoRestarted {
 			// The consent page came after the password, so the provider took
 			// it and lost the request on the way back. Start again from the
-			// site; the password is still typed only once.
-			r.ssoRestarted = true
+			// site, once, like a new sign-in: the provider mostly asks for
+			// the password again there, and takes it.
+			r.ssoRestarted, r.providerTyped = true, false
 			r.ssoClicked, r.backFromSSO, r.ssoBack, r.ssoPages = false, false, 0, 0
 			r.env.logf("%s: %s lost the request after the consent, starting again from the site", r.site.Name, s.Provider)
 			start := r.site.Login
