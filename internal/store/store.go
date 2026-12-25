@@ -186,6 +186,10 @@ var migrations = []string{
 
 	// 5: what jobpilot does about an e-mail, and what came of it (inbox.go).
 	inboxActionMigration,
+
+	// 6: run.per_company used to skip for good the other jobs of a company;
+	// now each run decides again. The next score makes them new.
+	`UPDATE applications SET note = '' WHERE status = 'skipped' AND note LIKE 'not a fit: one job per company: kept #%'`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

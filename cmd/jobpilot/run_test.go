@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/victorcamposr/jobpilot/internal/apply"
 	"github.com/victorcamposr/jobpilot/internal/guard"
 	"github.com/victorcamposr/jobpilot/internal/linkedin"
 	"github.com/victorcamposr/jobpilot/internal/source"
@@ -89,6 +90,7 @@ func TestCompanyLimit(t *testing.T) {
 		row(5, 70, "Done Inc", "Go Engineer", store.StatusNew),
 		row(6, 65, "Jobgether", "Go Developer", store.StatusNew),
 		row(7, 60, "Jobgether", "Backend Developer (Go)", store.StatusNew),
+		row(11, 58, "Jobgether", "Go Developer (Remote)", store.StatusNew),
 		row(8, 55, "CI&T", "Go-to-market Engineer", store.StatusNew),
 		row(9, 50, "Solo", "Engineer", store.StatusNew),
 		row(10, 50, "Acme", "Old one", store.StatusSkipped),
@@ -96,9 +98,9 @@ func TestCompanyLimit(t *testing.T) {
 	keep, drop := companyLimit(list, map[string]int64{store.CompanyKey("Done"): 99}, 1)
 	want := map[int64]int64{
 		1: 3, 8: 3, // CI&T keeps its Go job over the higher score
-		4: 2,  // no Go title: the higher score stays
-		5: 99, // the company was applied to already
-		7: 6,  // an aggregator is one company
+		4:  2,  // no Go title: the higher score stays
+		5:  99, // the company was applied to already
+		11: 6,  // a job board: only the same title is the same job
 	}
 	if len(drop) != len(want) {
 		t.Fatalf("drop = %v, want %v", drop, want)
@@ -112,10 +114,10 @@ func TestCompanyLimit(t *testing.T) {
 	for _, r := range keep {
 		ids = append(ids, r.ID)
 	}
-	if fmt.Sprint(ids) != "[2 3 6 9 10]" {
+	if fmt.Sprint(ids) != "[2 3 6 7 9 10]" {
 		t.Errorf("keep = %v", ids)
 	}
-	if keep, drop = companyLimit(list, nil, 2); len(drop) != 1 || drop[8] != 3 || len(keep) != 9 {
+	if keep, drop = companyLimit(list, nil, 2); len(drop) != 1 || drop[8] != 3 || len(keep) != 10 {
 		t.Errorf("limit 2: drop = %v", drop)
 	}
 }
@@ -169,4 +171,69 @@ func TestGiveUp(t *testing.T) {
 	if got, _, _ := st.Application(ctx, 1); got != store.StatusFailed {
 		t.Errorf("a new score brought it back: %s", got)
 	}
+}
+
+// The place of a company goes to its next job when the kept one is no
+// longer pending, and never comes back once an application was sent.
+func TestCompanyPlaceIsFreed(t *testing.T) {
+	setup(t)
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbPath(os.Getenv("JOBPILOT_HOME")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e := &env{store: st}
+	var ids []int64
+	for i, title := range []string{"Go Developer", "Backend Developer", "API Developer"} {
+		n := fmt.Sprint(10 + i)
+		id, _, err := st.UpsertJob(ctx, source.Job{Source: "remoteok", ExternalID: n, Company: "Hooli", Title: title, ApplyURL: "https://example.com/" + n})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SaveScore(ctx, store.Score{JobID: id, Passed: true, Score: 90 - i}); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	check := func(when string, want ...int64) {
+		t.Helper()
+		list, err := st.List(ctx, store.ListFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep, _, err := onePerCompany(ctx, e, list, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, r := range keep {
+			if runnable(r.Status) {
+				got = append(got, r.ID)
+			}
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s: keep %v, want %v", when, got, want)
+		}
+	}
+	check("fresh", ids[0])
+	if err := st.SaveScore(ctx, store.Score{JobID: ids[0], Passed: false, Reason: "level: lead"}); err != nil {
+		t.Fatal(err)
+	}
+	check("the kept job fails the filter", ids[1])
+	if err := st.SetStatus(ctx, ids[1], store.StatusNeedsInput, "required questions without an answer: Years?"); err != nil {
+		t.Fatal(err)
+	}
+	check("the kept job waits for an answer")
+	if err := st.SetStatus(ctx, ids[1], store.StatusSkipped, store.NotAFitPrefix+"closed posting"); err != nil {
+		t.Fatal(err)
+	}
+	check("the kept job closed", ids[2])
+	if err := st.SetStatus(ctx, ids[1], store.StatusNeedsInput, apply.QuestionnaireNote+"required questions without an answer: Years?"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveScore(ctx, store.Score{JobID: ids[1], Passed: false, Reason: "level: lead"}); err != nil {
+		t.Fatal(err)
+	}
+	check("the company has an application with a questionnaire")
 }

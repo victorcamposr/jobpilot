@@ -344,9 +344,11 @@ A resume already in `out/<id>/` is reused, unless `profile.yaml` changed after i
 and if that fails the default resume goes instead of the old one.
 Applying to many jobs of one company looks bad, so `run` applies to `per_company` jobs of a company (1 by default, 0
 for no limit): a company already applied to gets no other, and among its pending jobs the one with Go in the title
-stays, else the best score; the others are skipped with the note `not a fit: one job per company: kept #<id>`.
+stays, else the best score. The others wait: each run decides again, so when that job closes, fails the filter or is
+given up, the next one takes its place.
 Company names compare lowercased, letters and digits only, `&` read as "and" and the legal suffix dropped ("CI&T" is
-"Ciandt"); a job board posting for many employers (Jobgether, Jobbol) counts as one company.
+"Ciandt"); on a job board that posts for many employers under its own name (Jobgether, Jobbol) only the same title counts
+as the same employer.
 A job you decided is not a fit (a role you have no time in, a work authorization you lack) is marked with
 `jobpilot skip <id> --reason "..."`: `run` never tries a skipped job again, and the reason stays in its note.
 A posting that is gone is skipped the same way, with the note `not a fit: closed posting`: Greenhouse and Ashby

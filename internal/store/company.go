@@ -15,8 +15,7 @@ var (
 // CompanyKey normalizes a company name so the spellings of one employer
 // compare equal: lowercase, accents and punctuation gone, "&" read as "and",
 // the legal suffix (Inc, Ltda, S.A.) and a recruiter after " | " dropped,
-// then only letters and digits ("CI&T" and "Ciandt" give "ciandt"). A job
-// board posting for many employers (Jobgether, Jobbol) is one company.
+// then only letters and digits ("CI&T" and "Ciandt" give "ciandt").
 func CompanyKey(company string) string {
 	if i := strings.Index(company, " | "); i > 0 {
 		company = company[:i]
@@ -38,4 +37,19 @@ func CompanyKey(company string) string {
 		c = n
 	}
 	return strings.ReplaceAll(c, " ", "")
+}
+
+// boardCompanies are job boards that post other employers' jobs under their
+// own name, by CompanyKey.
+var boardCompanies = map[string]bool{"jobgether": true, "jobbol": true}
+
+// EmployerKey identifies the employer of a job, for limits per employer. It
+// is the CompanyKey, except on a job board that hides the employer: there
+// the title is all that tells two employers apart.
+func EmployerKey(company, title string) string {
+	k := CompanyKey(company)
+	if boardCompanies[k] {
+		return k + ":" + TitleKey(company, title)
+	}
+	return k
 }

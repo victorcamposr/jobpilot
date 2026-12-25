@@ -103,7 +103,7 @@ run:
   top: 3
   # One job per company (0: no limit): a company already applied to gets no
   # other; among its pending jobs the one with Go in the title stays, else
-  # the best score, and the others are skipped for good.
+  # the best score, and the others wait while that one can be applied to.
   per_company: 1
   # Jobs tailored at the same time, ahead of the one being applied to.
   tailor_workers: 3

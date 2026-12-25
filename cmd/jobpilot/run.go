@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -30,7 +32,7 @@ type runSettings struct {
 	MinScore int `yaml:"min_score"` // jobs below it are left alone
 	Top      int `yaml:"top"`       // applications per run
 	// PerCompany is how many jobs of one company are applied to (0: no
-	// limit). The others are skipped for good.
+	// limit). The others wait while that one can still be applied to.
 	PerCompany int `yaml:"per_company"`
 	// TailorWorkers tailor the next picked jobs while one is applied to.
 	TailorWorkers int `yaml:"tailor_workers"`
@@ -248,8 +250,12 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 		return nil, nil, err
 	}
 	if rs.PerCompany > 0 {
-		if list, err = onePerCompany(ctx, e, list, rs.PerCompany); err != nil {
+		var held map[int64]int64
+		if list, held, err = onePerCompany(ctx, e, list, rs.PerCompany); err != nil {
 			return nil, nil, err
+		}
+		if len(held) > 0 {
+			fmt.Fprintf(ap.out, "%d job(s) held back, their company has another one:%s\n", len(held), heldList(held))
 		}
 	}
 	seen := map[string]bool{}
@@ -333,30 +339,46 @@ func runnable(s store.Status) bool {
 	return s == "" || s == store.StatusNew || s == store.StatusTailored
 }
 
-// onePerCompany applies run.per_company: it skips for good every pending job
-// of a company already applied to, and of each other company keeps the
-// limit best (a Go title first, then the higher score), skipping the rest.
-// It returns the list without the skipped jobs.
-func onePerCompany(ctx context.Context, e *env, list []store.ListRow, limit int) ([]store.ListRow, error) {
+// onePerCompany applies run.per_company: it leaves out every pending job of
+// a company already applied to, and of each other company keeps the limit
+// best (a Go title first, then the higher score). The jobs left out stay
+// pending: each run decides again, so when the job a company kept is closed,
+// rejected by the filter or given up, the next one takes its place.
+func onePerCompany(ctx context.Context, e *env, list []store.ListRow, limit int) ([]store.ListRow, map[int64]int64, error) {
 	taken := map[string]int64{}
-	for _, st := range []store.Status{store.StatusApplied, store.StatusNeedsOwner} {
+	for _, st := range []store.Status{store.StatusApplied, store.StatusNeedsOwner, store.StatusNeedsInput} {
 		done, err := e.store.List(ctx, store.ListFilter{MinScore: math.MinInt32, Status: st, All: true})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range done {
-			if k := store.CompanyKey(r.Company); k != "" && taken[k] == 0 {
+			if st == store.StatusNeedsInput {
+				// Only a questionnaire waits after the application was sent.
+				_, note, err := e.store.Application(ctx, r.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if !strings.HasPrefix(note, apply.QuestionnaireNote) {
+					continue
+				}
+			}
+			if k := store.EmployerKey(r.Company, r.Title); k != "" && taken[k] == 0 {
 				taken[k] = r.ID
 			}
 		}
 	}
 	keep, drop := companyLimit(list, taken, limit)
-	for id, kept := range drop {
-		if err := e.store.SetStatus(ctx, id, store.StatusSkipped, store.NotAFitPrefix+"one job per company: kept #"+itoa(kept)); err != nil {
-			return nil, err
-		}
+	return keep, drop, nil
+}
+
+// heldList prints the jobs left out as " #12 (kept #7)", in id order.
+func heldList(held map[int64]int64) string {
+	ids := slices.Sorted(maps.Keys(held))
+	var b strings.Builder
+	for _, id := range ids {
+		fmt.Fprintf(&b, " #%d (kept #%d)", id, held[id])
 	}
-	return keep, nil
+	return b.String()
 }
 
 // pendingStatus is a job the run may still apply to (needs_input waits for
@@ -369,8 +391,8 @@ func pendingStatus(s store.Status) bool {
 var goTitle = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:golang|go)(?:$|[^a-z0-9-])`)
 
 // companyLimit is the rule of onePerCompany on a list in score order. taken
-// maps a company key to its job already applied to. drop maps each skipped
-// job to the job its company kept.
+// maps an employer key to its job already applied to. drop maps each job
+// left out to the job its company kept.
 func companyLimit(list []store.ListRow, taken map[string]int64, limit int) (keep []store.ListRow, drop map[int64]int64) {
 	drop = map[int64]int64{}
 	byCompany := map[string][]int{} // pending rows per company, in score order
@@ -378,7 +400,7 @@ func companyLimit(list []store.ListRow, taken map[string]int64, limit int) (keep
 		if !r.Passed || !pendingStatus(r.Status) {
 			continue
 		}
-		if k := store.CompanyKey(r.Company); k != "" {
+		if k := store.EmployerKey(r.Company, r.Title); k != "" {
 			byCompany[k] = append(byCompany[k], i)
 		}
 	}
@@ -386,7 +408,9 @@ func companyLimit(list []store.ListRow, taken map[string]int64, limit int) (keep
 	for k, rows := range byCompany {
 		if id, ok := taken[k]; ok {
 			for _, i := range rows {
-				drop[list[i].ID], gone[i] = id, true
+				if list[i].ID != id {
+					drop[list[i].ID], gone[i] = id, true
+				}
 			}
 			continue
 		}

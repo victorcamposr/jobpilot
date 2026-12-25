@@ -128,6 +128,10 @@ var (
 	inhireSend  = `^(enviar|submit|send|finalizar|concluir)\b`
 )
 
+// QuestionnaireNote starts the note of an application the company already
+// has, held by a questionnaire that comes after it.
+const QuestionnaireNote = "questionnaire: "
+
 // field turns the question on screen into what the resolver answers.
 func (b inhireBlock) field() (answer.Field, error) {
 	f := answer.Field{Label: inhireRequired.ReplaceAllString(b.Label, ""), Required: inhireRequired.MatchString(b.Label), Options: b.Options}
@@ -224,7 +228,7 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 		f, err := b.field()
 		if err != nil {
 			res.Unanswered = append(res.Unanswered, Question{Label: f.Label, Required: true, Note: err.Error()})
-			return stop(StatusNeedsInput, "questionnaire: "+err.Error())
+			return stop(StatusNeedsInput, QuestionnaireNote+""+err.Error())
 		}
 		a, ok, err := fl.res.Resolve(ctx, f)
 		if err != nil {
@@ -233,7 +237,7 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 		if !ok || a.Skip {
 			if f.Required {
 				res.Unanswered = append(res.Unanswered, Question{Label: f.Label, Kind: f.Kind, Required: true, Options: f.Options})
-				return stop(StatusNeedsInput, "questionnaire: required questions without an answer: "+f.Label)
+				return stop(StatusNeedsInput, QuestionnaireNote+"required questions without an answer: "+f.Label)
 			}
 			res.Skipped = append(res.Skipped, Filled{Label: f.Label, Source: "questionnaire, optional"})
 		} else {
@@ -242,7 +246,7 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 			}
 			if err := inhireAnswer(ctx, fl, f, a); err != nil {
 				res.Unanswered = append(res.Unanswered, Question{Label: f.Label, Kind: f.Kind, Required: f.Required, Options: f.Options, Note: err.Error()})
-				return stop(StatusNeedsInput, "questionnaire: "+err.Error())
+				return stop(StatusNeedsInput, QuestionnaireNote+""+err.Error())
 			}
 			res.Filled = append(res.Filled, Filled{Label: f.Label, Value: a.Display(), Source: a.Source + " (questionnaire)"})
 		}
@@ -251,7 +255,7 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 		_ = guard.Sleep(ctx, 1500*time.Millisecond)
 		if cur, err := inhireBlockNow(frame); err == nil && cur.ID == b.ID && cur.Index == b.Index {
 			if err := inhireClick(ctx, frame, inhireMarkJS, inhireOK, true); err != nil {
-				return stop(StatusNeedsInput, "questionnaire: no button to confirm "+f.Label)
+				return stop(StatusNeedsInput, QuestionnaireNote+"no button to confirm "+f.Label)
 			}
 		}
 		if last {
@@ -275,7 +279,7 @@ func inhireQuestionnaire(ctx context.Context, page *rod.Page, c common, in Input
 			next, err = inhireWaitBlock(ctx, frame, b.ID, false)
 		}
 		if err != nil {
-			return stop(StatusNeedsInput, fmt.Sprintf("questionnaire: the page kept %s (%v, on screen: %q %q); it shows why in the screenshot", f.Label, err, next.ID, next.Label))
+			return stop(StatusNeedsInput, fmt.Sprintf(QuestionnaireNote+"the page kept %s (%v, on screen: %q %q); it shows why in the screenshot", f.Label, err, next.ID, next.Label))
 		}
 		b = next
 	}
