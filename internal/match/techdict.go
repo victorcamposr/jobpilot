@@ -111,6 +111,9 @@ var TechDict = []Tech{
 type term struct {
 	name string
 	res  []*regexp.Regexp
+	// must holds, for each of res, a lower-case word every match contains:
+	// a plain search for it spares most of the regular expressions.
+	must []string
 	isGo bool
 }
 
@@ -142,6 +145,7 @@ func newTerm(name string, aliases []string, caseSensitive bool) term {
 		}
 		re := regexp.MustCompile(flags + `(?:^|[^` + wordChar + `])(` + pat + `)(?:$|[^` + wordChar + `])`)
 		t.res = append(t.res, re)
+		t.must = append(t.must, longestWord(a))
 	}
 	return t
 }
@@ -158,13 +162,27 @@ func pluralizable(a string) bool {
 	return unicode.IsLower(last) && last != 's'
 }
 
-func (t term) in(text string) bool {
+// longestWord returns the longest word of an alias, in lower case.
+func longestWord(alias string) string {
+	best := ""
+	for _, w := range strings.FieldsFunc(strings.ToLower(alias), func(r rune) bool { return r == ' ' || r == '-' }) {
+		if len(w) > len(best) {
+			best = w
+		}
+	}
+	return best
+}
+
+func (t term) in(text string) bool { return t.inFolded(text, strings.ToLower(text)) }
+
+// inFolded is in for a caller that already has text in lower case.
+func (t term) inFolded(text, lower string) bool {
 	if t.isGo {
 		ok, _ := goIn(text)
 		return ok
 	}
-	for _, re := range t.res {
-		if re.MatchString(text) {
+	for i, re := range t.res {
+		if strings.Contains(lower, t.must[i]) && re.MatchString(text) {
 			return true
 		}
 	}

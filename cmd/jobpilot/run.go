@@ -123,20 +123,34 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 	}
 	defer ap.Close()
 
+	scored := false // a fetch scores every stored job
 	if !*noFetch {
 		if _, err := fetchJobs(ctx, e, fetchOptions{Only: *only, Mode: mode, Page: ap.page}, out); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			fmt.Fprintf(out, "warning: fetch: %v (going on with the stored jobs)\n", err)
+		} else {
+			scored = true
 		}
 	}
-	jobs, err := e.store.Jobs(ctx)
-	if err != nil {
-		return err
+	if !scored {
+		jobs, err := e.store.Jobs(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := e.rescore(ctx, jobs); err != nil {
+			return err
+		}
 	}
-	if _, err := e.rescore(ctx, jobs); err != nil {
+
+	// The questions of jobs that no longer wait for an answer go.
+	if waiting, err := e.store.List(ctx, store.ListFilter{MinScore: math.MinInt32, Status: store.StatusNeedsInput}); err != nil {
 		return err
+	} else if n, err := pruneQuestions(e.dir, waitingJobs(waiting)); err != nil {
+		fmt.Fprintf(out, "warning: %s: %v\n", filepath.Base(questionsPath(e.dir)), err)
+	} else if n > 0 {
+		fmt.Fprintf(out, "%d question(s) of jobs no longer waiting removed from questions.yaml\n", n)
 	}
 
 	picked, skipped, err := pickJobs(ctx, e, ap, rs, *only)

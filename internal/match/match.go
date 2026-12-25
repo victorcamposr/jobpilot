@@ -192,7 +192,9 @@ func (m *Matcher) score(j source.Job, r *Result) {
 	parts := []part{{SectionTitle, j.Title}, {SectionTags, strings.Join(j.Tags, "\n")}}
 	parts = append(parts, splitSections(j.Description)...)
 	hasRequired := false
-	for _, p := range parts {
+	lower := make([]string, len(parts))
+	for i, p := range parts {
+		lower[i] = strings.ToLower(p.text)
 		if p.section == SectionRequired {
 			hasRequired = true
 		}
@@ -202,7 +204,7 @@ func (m *Matcher) score(j source.Job, r *Result) {
 	for _, t := range m.vocab.terms {
 		best := ""
 		bestW := 0.0
-		for _, p := range parts {
+		for i, p := range parts {
 			if p.text == "" {
 				continue
 			}
@@ -210,7 +212,7 @@ func (m *Matcher) score(j source.Job, r *Result) {
 			if p.section == SectionOther && !hasRequired {
 				w = sectionWeight[SectionRequired]
 			}
-			if w > bestW && t.in(p.text) {
+			if w > bestW && t.inFolded(p.text, lower[i]) {
 				best, bestW = p.section, w
 			}
 		}

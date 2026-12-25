@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,21 +75,33 @@ func openEnv(ctx context.Context) (*env, error) {
 
 // rescore evaluates the given jobs and stores the results.
 func (e *env) rescore(ctx context.Context, jobs []store.JobRecord) (map[int64]match.Result, error) {
+	results := make([]match.Result, len(jobs))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range max(1, runtime.NumCPU()/2) {
+		wg.Go(func() {
+			for i := range next {
+				results[i] = e.matcher.Evaluate(jobs[i].Job)
+			}
+		})
+	}
+	for i := range jobs {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+
 	out := make(map[int64]match.Result, len(jobs))
-	for _, j := range jobs {
-		r := e.matcher.Evaluate(j.Job)
+	scores := make([]store.Score, len(jobs))
+	for i, r := range results {
 		detail, err := json.Marshal(r)
 		if err != nil {
 			return nil, err
 		}
-		if err := e.store.SaveScore(ctx, store.Score{
-			JobID: j.ID, Passed: r.Passed, Reason: r.Reason, Score: r.Score, Detail: detail, Gaps: r.GapTerms(),
-		}); err != nil {
-			return nil, err
-		}
-		out[j.ID] = r
+		scores[i] = store.Score{JobID: jobs[i].ID, Passed: r.Passed, Reason: r.Reason, Score: r.Score, Detail: detail, Gaps: r.GapTerms()}
+		out[jobs[i].ID] = r
 	}
-	return out, nil
+	return out, e.store.SaveScores(ctx, scores)
 }
 
 type fetchResult struct {

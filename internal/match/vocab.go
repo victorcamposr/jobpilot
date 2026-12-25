@@ -107,6 +107,7 @@ func NewVocab(p *profile.Profile) *Vocab {
 				linked[s.Name] = true
 				extra := newTerm(s.Name, s.Terms()[1:], false)
 				t.res = append(t.res, extra.res...)
+				t.must = append(t.must, extra.must...)
 				t.isGo = t.isGo || extra.isGo
 				break
 			}

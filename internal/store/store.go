@@ -500,16 +500,30 @@ const NotAFitPrefix = "not a fit: "
 // line: a job that passes the filter is "new", one that does not is
 // "skipped". Any other status was set by a later step and is left alone.
 func (s *Store) SaveScore(ctx context.Context, sc Score) error {
-	now := ts(s.now())
-	detail := string(sc.Detail)
-	if detail == "" {
-		detail = "{}"
-	}
+	return s.SaveScores(ctx, []Score{sc})
+}
+
+// SaveScores is SaveScore for many jobs, in one transaction.
+func (s *Store) SaveScores(ctx context.Context, scs []Score) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	now := ts(s.now())
+	for _, sc := range scs {
+		if err := saveScore(ctx, tx, sc, now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func saveScore(ctx context.Context, tx *sql.Tx, sc Score, now string) error {
+	detail := string(sc.Detail)
+	if detail == "" {
+		detail = "{}"
+	}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO scores (job_id, passed, reason, score, detail, gaps, scored_at) VALUES (?,?,?,?,?,?,?)
 		ON CONFLICT (job_id) DO UPDATE SET passed = excluded.passed, reason = excluded.reason, score = excluded.score,
@@ -523,7 +537,7 @@ func (s *Store) SaveScore(ctx context.Context, sc Score) error {
 	}
 	var cur string
 	var note sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT status, note FROM applications WHERE job_id = ?`, sc.JobID).Scan(&cur, &note)
+	err := tx.QueryRowContext(ctx, `SELECT status, note FROM applications WHERE job_id = ?`, sc.JobID).Scan(&cur, &note)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		if _, err := tx.ExecContext(ctx, `INSERT INTO applications (job_id, status, updated_at) VALUES (?,?,?)`, sc.JobID, want, now); err != nil {
@@ -542,7 +556,7 @@ func (s *Store) SaveScore(ctx context.Context, sc Score) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // GetScore returns the stored score of a job.
