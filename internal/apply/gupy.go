@@ -2,11 +2,13 @@ package apply
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,11 +54,38 @@ func gupyTarget(raw string) (string, bool) {
 	if !ok || sub == "" || strings.Contains(sub, ".") || gupyHosts[sub] {
 		return "", false
 	}
-	m := gupyJobPath.FindStringSubmatch(u.Path)
-	if m == nil {
+	id := gupySharedJob(u.Path)
+	if m := gupyJobPath.FindStringSubmatch(u.Path); m != nil {
+		id = m[1]
+	}
+	if id == "" {
 		return "", false
 	}
-	return "https://" + h + "/candidates/jobs/" + m[1] + "/apply?jobBoardSource=gupy_public_page", true
+	return "https://" + h + "/candidates/jobs/" + id + "/apply?jobBoardSource=gupy_public_page", true
+}
+
+// gupySharedJob reads the job id of the link Gupy gives to other boards,
+// /job/<base64 of {"jobId":123,"source":"linkedin"}>. Empty when the path
+// is not one.
+func gupySharedJob(path string) string {
+	code, ok := strings.CutPrefix(path, "/job/")
+	if !ok {
+		return ""
+	}
+	code = strings.TrimRight(code, "/=")
+	raw, err := base64.RawStdEncoding.DecodeString(code)
+	if err != nil {
+		if raw, err = base64.RawURLEncoding.DecodeString(code); err != nil {
+			return ""
+		}
+	}
+	var v struct {
+		JobID int64 `json:"jobId"`
+	}
+	if json.Unmarshal(raw, &v) != nil || v.JobID <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(v.JobID, 10)
 }
 
 var gupySpec = FormSpec{
