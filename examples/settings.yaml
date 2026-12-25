@@ -72,6 +72,11 @@ render_timeout_s: 15
 resume_default_pdf: resume.pdf
 resume_default_docx: resume.docx
 
+# Sources that fetch and run leave out, by the name fetch prints (greenhouse,
+# lever, ashby, workable, remotive...). "fetch --source <name>" still runs one.
+# LinkedIn has its own switch, linkedin.enabled.
+sources_off: []
+
 # Gupy search (jobpilot fetch --source gupy): portal.gupy.io, remote jobs,
 # one page per term, no sign-in.
 gupy:
@@ -100,6 +105,7 @@ linkedin:
   # cards the matcher then drops.
   easy_apply_pass: false
   easy_apply_pages: 1 # its first page is where it differs from the plain search
+  easy_apply_queries: [] # the queries of that pass (empty: all of them)
 
 # jobpilot run: apply to the top best jobs scoring at least min_score.
 run:

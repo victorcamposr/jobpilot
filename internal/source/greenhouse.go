@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,9 @@ type Greenhouse struct {
 	Client    *Client
 	Companies []string
 	BaseURL   string // default https://boards-api.greenhouse.io
+	// RemoteOnly drops the other jobs: a board lists every opening of the
+	// company, sales and offices included.
+	RemoteOnly bool
 }
 
 func (g *Greenhouse) Name() string { return "greenhouse" }
@@ -31,7 +35,11 @@ func (g *Greenhouse) Fetch(ctx context.Context) ([]Job, error) {
 		if err != nil {
 			return nil, err
 		}
-		return parseGreenhouse(body, co)
+		jobs, err := parseGreenhouse(body, co)
+		if g.RemoteOnly {
+			jobs = slices.DeleteFunc(jobs, func(j Job) bool { return !j.Remote })
+		}
+		return jobs, err
 	})
 }
 

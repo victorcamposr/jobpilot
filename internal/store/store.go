@@ -193,6 +193,9 @@ var migrations = []string{
 
 	// 7: e-mails read and found to be about no application (inbox.go).
 	inboxSeenMigration,
+
+	// 8: the search that found a posting, to tell the queries that pay off.
+	`ALTER TABLE job_sources ADD COLUMN query TEXT NOT NULL DEFAULT ''`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -394,12 +397,47 @@ func (s *Store) UpsertJob(ctx context.Context, j source.Job) (id int64, created 
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO job_sources (source, external_id, job_id, apply_url, last_seen) VALUES (?,?,?,?,?)
+		INSERT INTO job_sources (source, external_id, job_id, apply_url, last_seen, query) VALUES (?,?,?,?,?,?)
 		ON CONFLICT (source, external_id) DO UPDATE SET apply_url = excluded.apply_url, last_seen = excluded.last_seen`,
-		j.Source, j.ExternalID, id, j.ApplyURL, now); err != nil {
+		j.Source, j.ExternalID, id, j.ApplyURL, now, j.Query); err != nil {
 		return 0, false, err
 	}
 	return id, created, tx.Commit()
+}
+
+// QueryYield is what a search of a source has given since it is recorded.
+type QueryYield struct {
+	Read   int // postings it opened
+	Passed int // of them, the ones that pass the filter now
+	Good   int // passing with at least the asked score
+	Sent   int // applied to
+}
+
+// QueryYields adds up the postings of a source by the search that found them
+// first.
+func (s *Store) QueryYields(ctx context.Context, src string, minScore int) (map[string]QueryYield, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT js.query, COUNT(*), COALESCE(SUM(sc.passed), 0), COALESCE(SUM(sc.passed AND sc.score >= ?), 0),
+			COALESCE(SUM(a.status IN ('applied', 'needs_owner')), 0)
+		FROM job_sources js
+		LEFT JOIN scores sc ON sc.job_id = js.job_id
+		LEFT JOIN applications a ON a.job_id = js.job_id
+		WHERE js.source = ? AND js.query != ''
+		GROUP BY js.query`, minScore, src)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]QueryYield{}
+	for rows.Next() {
+		var q string
+		var y QueryYield
+		if err := rows.Scan(&q, &y.Read, &y.Passed, &y.Good, &y.Sent); err != nil {
+			return nil, err
+		}
+		out[q] = y
+	}
+	return out, rows.Err()
 }
 
 // aggregatorHosts list job boards whose apply link is their own posting

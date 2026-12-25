@@ -180,6 +180,13 @@ func TestSearchURL(t *testing.T) {
 	if u := SearchURL(s.WithEasyApply(), "golang", 0); !strings.Contains(u, "f_AL=true") {
 		t.Errorf("Easy Apply pass: %s", u)
 	}
+	if got := s.WithEasyApply().Queries; len(got) != len(s.Queries) {
+		t.Errorf("Easy Apply pass searches %v, want every query", got)
+	}
+	s.EasyApplyQueries = []string{"golang"}
+	if got := s.WithEasyApply().Queries; len(got) != 1 || got[0] != "golang" || len(s.Queries) < 2 {
+		t.Errorf("Easy Apply pass searches %v, plain one %v", got, s.Queries)
+	}
 	if s.MaxPages = 3; s.WithEasyApply().MaxPages != 1 {
 		t.Errorf("Easy Apply pass reads %d pages, want 1", s.WithEasyApply().MaxPages)
 	}

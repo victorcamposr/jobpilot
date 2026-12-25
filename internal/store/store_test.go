@@ -323,3 +323,40 @@ func TestAggregatorLink(t *testing.T) {
 		t.Error("AggregatorURL")
 	}
 }
+
+func TestQueryYields(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	add := func(id, query string, score int, sent bool) {
+		t.Helper()
+		j := job("linkedin", id, "Co "+id, "Go Dev "+id, "https://www.linkedin.com/jobs/view/"+id)
+		j.Query = query
+		jobID, _, err := s.UpsertJob(ctx, j)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveScore(ctx, Score{JobID: jobID, Passed: score > 0, Score: score}); err != nil {
+			t.Fatal(err)
+		}
+		if sent {
+			if err := s.SetStatus(ctx, jobID, StatusApplied, "sent"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	add("1", "golang", 60, true)
+	add("2", "golang", 40, false)
+	add("3", "golang", 0, false)
+	add("4", "backend golang", 0, false)
+	add("5", "", 70, false) // stored before the query was kept
+	// Seen again by another search: the first one keeps it.
+	add("1", "backend golang", 60, false)
+
+	got, err := s.QueryYields(ctx, "linkedin", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["golang"] != (QueryYield{Read: 3, Passed: 2, Good: 1, Sent: 1}) || got["backend golang"] != (QueryYield{Read: 1}) {
+		t.Fatalf("yields: %+v", got)
+	}
+}

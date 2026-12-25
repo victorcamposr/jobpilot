@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
@@ -236,4 +237,25 @@ func TestCompanyPlaceIsFreed(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("the company has an application with a questionnaire")
+}
+
+func TestSourcesOff(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.yaml")
+	if off, err := sourcesOff(path); err != nil || off != nil {
+		t.Fatalf("no file: %v %v", off, err)
+	}
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("sources_off: [ashby, remotive]\n")
+	if off, err := sourcesOff(path); err != nil || len(off) != 2 {
+		t.Fatalf("two sources: %v %v", off, err)
+	}
+	write("sources_off: [ashbi]\n")
+	if _, err := sourcesOff(path); err == nil || !strings.Contains(err.Error(), `"ashbi"`) {
+		t.Fatalf("a misspelled source must be refused: %v", err)
+	}
 }

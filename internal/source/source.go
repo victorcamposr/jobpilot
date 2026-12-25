@@ -56,7 +56,9 @@ type Job struct {
 	// LocalCompany is true for jobs from companies.yaml, which lists
 	// Brazilian and Latin American employers.
 	LocalCompany bool
-	Raw          json.RawMessage
+	// Query is the search that found the job, on the sources that search.
+	Query string
+	Raw   json.RawMessage
 }
 
 // ErrQuota is returned by a source that skipped its call to stay within the
@@ -113,6 +115,8 @@ type Config struct {
 	// boards searched by term (backend-br, Gupy, Remotar, Jobicy) search
 	// each one.
 	Languages []string
+	// Off names the sources left out.
+	Off []string
 }
 
 // langTerms joins the search terms of each accepted language: goTerms for
@@ -133,15 +137,19 @@ func langTerms(languages []string, goTerms, nodeTerms []string) []string {
 	return out
 }
 
-// All returns every source, in a stable order.
+// All returns every source but the ones in cfg.Off, in a stable order.
 func All(cfg Config) []Source {
+	return slices.DeleteFunc(every(cfg), func(s Source) bool { return slices.Contains(cfg.Off, s.Name()) })
+}
+
+func every(cfg Config) []Source {
 	c := cfg.Client
 	gupyTerms := cfg.GupyTerms
 	if len(gupyTerms) == 0 {
 		gupyTerms = langTerms(cfg.Languages, DefaultGupyTerms, NodeGupyTerms)
 	}
 	return []Source{
-		&Greenhouse{Client: c, Companies: cfg.Companies.Greenhouse},
+		&Greenhouse{Client: c, Companies: cfg.Companies.Greenhouse, RemoteOnly: true},
 		&Lever{Client: c, Companies: cfg.Companies.Lever},
 		&Ashby{Client: c, Companies: cfg.Companies.Ashby},
 		&Workable{Client: c, Companies: cfg.Companies.Workable},

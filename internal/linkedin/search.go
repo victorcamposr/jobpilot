@@ -174,7 +174,7 @@ func (s *Search) Fetch(ctx context.Context) ([]source.Job, error) {
 			if easy {
 				at = at.WithEasyApply()
 			}
-			for _, q := range s.Settings.Queries {
+			for _, q := range at.Queries {
 				label := q
 				if i > 0 {
 					label = q + " @ " + pl.Location
@@ -247,7 +247,9 @@ func (s *Search) query(ctx context.Context, page *rod.Page, at Settings, q, labe
 				continue
 			}
 			st.Read++
-			jobs = append(jobs, p.Job())
+			j := p.Job()
+			j.Query = label
+			jobs = append(jobs, j)
 		}
 		if len(cards) < PageSize {
 			break

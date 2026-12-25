@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -183,14 +184,22 @@ func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetc
 	if err != nil {
 		return sum, err
 	}
-	all := source.All(source.Config{
+	cfg := source.Config{
 		Client:      source.NewClient(),
 		Companies:   companies,
 		GitHubToken: os.Getenv("GITHUB_TOKEN"),
 		Calls:       e.store,
 		GupyTerms:   gupyTerms(settingsPath(e.dir)),
 		Languages:   languageNames(e.languages),
-	})
+	}
+	off, err := sourcesOff(settingsPath(e.dir))
+	if err != nil {
+		return sum, err
+	}
+	if o.Only == "" { // a source asked for by name runs even when it is off
+		cfg.Off = off
+	}
+	all := source.All(cfg)
 	li, liNote, err := newLinkedInSource(ctx, e, o, out)
 	if err != nil {
 		return sum, err
@@ -306,7 +315,15 @@ func fetchJobs(ctx context.Context, e *env, o fetchOptions, out io.Writer) (fetc
 	}
 	for _, r := range results {
 		if s, ok := r.src.(*linkedin.Search); ok {
-			printLinkedInStats(out, s, r.jobs, sum.IDs[linkedin.SourceName], scores, r.took)
+			rs, err := loadRunSettings(settingsPath(e.dir))
+			if err != nil {
+				return sum, err
+			}
+			yields, err := e.store.QueryYields(ctx, linkedin.SourceName, rs.MinScore)
+			if err != nil {
+				return sum, err
+			}
+			printLinkedInStats(out, s, r.jobs, sum.IDs[linkedin.SourceName], scores, yields, r.took)
 		}
 	}
 	total := 0
@@ -545,6 +562,34 @@ func languageNames(langs []match.Language) []string {
 		out[i] = string(l)
 	}
 	return out
+}
+
+// sourcesOff reads sources_off from settings.yaml: the sources fetch and run
+// leave out. LinkedIn has its own switch, linkedin.enabled.
+func sourcesOff(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var s struct {
+		Off []string `yaml:"sources_off"`
+	}
+	if err := yaml.Unmarshal(data, &s); err != nil {
+		return nil, fmt.Errorf("settings.yaml: %w", err)
+	}
+	var names []string
+	for _, src := range source.All(source.Config{}) {
+		names = append(names, src.Name())
+	}
+	for _, n := range s.Off {
+		if !slices.Contains(names, n) {
+			return nil, fmt.Errorf("settings.yaml sources_off: unknown source %q; sources: %s", n, strings.Join(names, ", "))
+		}
+	}
+	return s.Off, nil
 }
 
 // gupyTerms reads gupy.terms from settings.yaml (nil: the defaults).

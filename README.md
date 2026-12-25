@@ -83,14 +83,19 @@ platform. `run` does the same before it picks jobs, so a board job with an emplo
 `linkedin:` block of `settings.yaml` it opens the remote, Brazil, last-week search, scrolls the list and opens every
 card it has not stored yet, 3 to 8 seconds apart, at most `max_pages` pages of 25. With `easy_apply_pass: true` it
 searches every query and place again with the Easy Apply filter (`f_AL=true`), which LinkedIn ranks differently, reading
-`easy_apply_pages` pages (default 1); `fetch` prints the total time of the search. The signed-in search is an AI
+`easy_apply_pages` pages (default 1) of the queries in `easy_apply_queries` (default: all); `fetch` prints the total time of the search. The signed-in search is an AI
 search: it ignores `AND` / `OR` / `NOT`, so one boolean query cannot stand in for several, and near-duplicate queries
 ("golang developer", "go engineer") mostly return cards already stored. Broad queries ("backend", "software engineer")
 cost the most time and bring mostly postings the matcher drops; keep a few specific ones. It keeps the title, company, place,
 workplace type, posted date, applicant count and the apply channel: Easy Apply, or the company's own apply URL (read
-from the button's redirect link, never clicked). `fetch` prints the cards per query, the Easy Apply and external split
-and the external hosts with the adapter that will take them. A checkpoint, captcha or "unusual activity" page stops
+from the button's redirect link, never clicked). Each posting keeps the search that found it, and `fetch`
+prints, per query, the cards of this run and what the query has given so far: postings read, passing the filter, passing
+with at least `run.min_score`, applied to. Drop the queries that read a lot and give nothing. It also prints the Easy
+Apply and external split and the external hosts with the adapter that will take them. A checkpoint, captcha or "unusual activity" page stops
 the search and pauses LinkedIn. `--no-browser` skips it.
+
+`sources_off` in `settings.yaml` leaves sources out of `fetch` and `run`; `fetch --source <name>` still runs one.
+Greenhouse boards list every opening of a company, so only their remote jobs are stored.
 
 The same job seen twice is stored once: the key is the canonical apply URL (no tracking parameters, no `/apply`),
 and a hash of the normalized company and title merges the same opening posted on two boards.

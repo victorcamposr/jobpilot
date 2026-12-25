@@ -18,6 +18,7 @@ import (
 	"github.com/victorcamposr/jobpilot/internal/linkedin"
 	"github.com/victorcamposr/jobpilot/internal/match"
 	"github.com/victorcamposr/jobpilot/internal/source"
+	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
 // newLinkedInSource builds the LinkedIn search when the fetch wants it. A
@@ -82,7 +83,7 @@ func pauseLinkedIn(ctx context.Context, e *env, c guard.Challenge) (time.Time, e
 
 // printLinkedInStats prints the per-query counts, the Easy Apply / external
 // split and the external hosts, with the adapter each one goes to.
-func printLinkedInStats(out io.Writer, s *linkedin.Search, jobs []source.Job, ids []int64, scores map[int64]match.Result, took time.Duration) {
+func printLinkedInStats(out io.Writer, s *linkedin.Search, jobs []source.Job, ids []int64, scores map[int64]match.Result, yields map[string]store.QueryYield, took time.Duration) {
 	var pages, cards, read int
 	for _, q := range s.Stats {
 		pages, cards, read = pages+q.Pages, cards+q.Cards, read+q.Read
@@ -91,9 +92,12 @@ func printLinkedInStats(out io.Writer, s *linkedin.Search, jobs []source.Job, id
 		len(s.Stats), pages, cards, read, took.Round(time.Second))
 	fmt.Fprintln(out, "LinkedIn queries")
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "QUERY\tPAGES\tCARDS\tKNOWN\tREAD\tFAILED")
+	// The last columns add up every run: what tells a query worth keeping.
+	fmt.Fprintln(tw, "QUERY\tPAGES\tCARDS\tKNOWN\tREAD\tFAILED\tALL READ\tPASSED\tGOOD\tSENT")
 	for _, q := range s.Stats {
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\n", q.Query, q.Pages, q.Cards, q.Known, q.Read, q.Failed)
+		y := yields[q.Query]
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\n", q.Query, q.Pages, q.Cards, q.Known, q.Read, q.Failed,
+			y.Read, y.Passed, y.Good, y.Sent)
 	}
 	_ = tw.Flush()
 	if len(jobs) == 0 {

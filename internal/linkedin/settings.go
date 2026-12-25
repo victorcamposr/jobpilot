@@ -71,6 +71,8 @@ type Settings struct {
 	// EasyApplyPages caps the result pages of the Easy Apply pass (default
 	// 1: its first page is where it differs from the plain search).
 	EasyApplyPages int `yaml:"easy_apply_pages"`
+	// EasyApplyQueries are the queries of the Easy Apply pass (default: all).
+	EasyApplyQueries []string `yaml:"easy_apply_queries"`
 
 	easyApply bool // this search adds f_AL=true (set per pass by Fetch)
 }
@@ -80,6 +82,9 @@ func (s Settings) WithEasyApply() Settings {
 	s.easyApply = true
 	if s.EasyApplyPages > 0 {
 		s.MaxPages = s.EasyApplyPages
+	}
+	if len(s.EasyApplyQueries) > 0 {
+		s.Queries = s.EasyApplyQueries
 	}
 	return s
 }

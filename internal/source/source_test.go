@@ -85,6 +85,10 @@ func TestGreenhouse(t *testing.T) {
 	if office.Remote {
 		t.Fatal("an office job in São Paulo is not remote")
 	}
+	g.RemoteOnly = true
+	if remote, _ := g.Fetch(context.Background()); len(remote) != 2 || !remote[0].Remote || !remote[1].Remote {
+		t.Fatalf("got %d jobs, want the 2 remote ones", len(remote))
+	}
 	if ua, _ := srv.agents.Load().(string); !strings.HasPrefix(ua, "jobpilot/") {
 		t.Fatalf("user agent %q", ua)
 	}
@@ -581,5 +585,20 @@ func TestJobicy(t *testing.T) {
 	if j.ExternalID != "154677" || j.Company != "Five" || !j.Remote || j.ApplyURL != "https://jobicy.com/jobs/154677-backend-go" ||
 		!slices.Equal(j.Countries, []string{"LATAM", "Canada"}) || j.Salary != "USD 60000 - 80000 a year" || j.PostedAt.IsZero() {
 		t.Errorf("job: %+v", j)
+	}
+}
+
+func TestAllLeavesOffSourcesOut(t *testing.T) {
+	names := func(cfg Config) []string {
+		var out []string
+		for _, s := range All(cfg) {
+			out = append(out, s.Name())
+		}
+		return out
+	}
+	all := names(Config{})
+	got := names(Config{Off: []string{"ashby", "remotive"}})
+	if len(got) != len(all)-2 || slices.Contains(got, "ashby") || slices.Contains(got, "remotive") || !slices.Contains(got, "greenhouse") {
+		t.Fatalf("sources: %v", got)
 	}
 }
