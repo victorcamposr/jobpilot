@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/cdp"
 	"github.com/go-rod/rod/lib/proto"
 
 	"github.com/victorcamposr/jobpilot/internal/apply/answer"
@@ -263,10 +264,34 @@ func navigate(ctx context.Context, page *rod.Page, target string) error {
 	if err := p.Navigate(target); err != nil {
 		return fmt.Errorf("open %s: %w", target, err)
 	}
-	if err := p.WaitLoad(); err != nil {
+	if err := waitLoad(p); err != nil {
 		return fmt.Errorf("load %s: %w", target, err)
 	}
 	return nil
+}
+
+// waitLoad waits for the page to load. A script redirect in the middle of it
+// (Gupy sends the form through its sign-in and back) destroys the context the
+// wait runs in: the page it lands on is waited for instead.
+func waitLoad(p *rod.Page) error {
+	var err error
+	for range 6 {
+		if err = p.WaitLoad(); !navigatedAway(err) {
+			return err
+		}
+		if err := guard.Sleep(p.GetContext(), 300*time.Millisecond); err != nil {
+			return err
+		}
+	}
+	return err
+}
+
+// navigatedAway reports a call cut short by the page moving on. Chrome words it
+// in more than one way, always with the same code.
+func navigatedAway(err error) bool {
+	var ce *cdp.Error
+	return errors.Is(err, cdp.ErrCtxDestroyed) || errors.Is(err, cdp.ErrCtxNotFound) ||
+		(errors.As(err, &ce) && strings.HasPrefix(ce.Message, "Inspected target navigated"))
 }
 
 // run opens the form, fills it, screenshots it and (live only) submits.
