@@ -20,10 +20,13 @@ levels: [mid, unspecified]
 languages: [go]
 
 # English you can work in: any (default, no filter) or basic. With basic, a
-# job written in English or asking for fluent, advanced or spoken English
+# job a foreign company wrote in English, or one asking for fluent, advanced or spoken English
 # fails; "inglês técnico", English for reading and English as a nice-to-have
-# pass.
+# pass. A Brazilian or Latin American company can post in English and pass, as
+# long as it does not ask for spoken English: those are the companies with a
+# board in companies.yaml and the ones named in local_companies.
 english: any
+local_companies: []
 
 # Apply engine settings. Copy to JOBPILOT_HOME/settings.yaml; every key is
 # optional and falls back to the values below.

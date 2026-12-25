@@ -321,7 +321,7 @@ type English string
 
 const (
 	EnglishAny   English = "any"   // no filter
-	EnglishBasic English = "basic" // jobs in English or asking for spoken English fail
+	EnglishBasic English = "basic" // jobs asking for spoken English fail, and foreign companies' jobs in English
 )
 
 // ParseEnglish reads the english key of settings.yaml. Empty gives
@@ -351,16 +351,21 @@ var (
 		`|\bfal(?:ar|e|a)\s+ingl[êe]s|\b(?:bom|boa|[óo]timo|s[óo]lido)\s+(?:n[íi]vel\s+de\s+)?ingl[êe]s` +
 		`|\bnivel\s+(?:de\s+)?ingl[ée]s\s+(?:avanzado|alto|fluido)` +
 		// EN: advanced English, strong written and verbal English.
-		`|\b(?:advanced|fluent|fluency|proficient|business|professional|conversational|excellent|strong|good|upper[- ]intermediate)\s+(?:(?:level|command)\s+(?:of\s+)?)?(?:(?:written\s+and\s+(?:spoken|verbal)|(?:spoken|verbal)\s+and\s+written|spoken|verbal|written)\s+)?english\b` +
+		`|\b(?:advanced|fluent|fluency|proficient|business|professional|conversational|excellent|strong|good|(?:upper[- ])?intermediate)\s+(?:(?:level|command)\s+(?:of\s+)?)?(?:(?:written\s+and\s+(?:spoken|verbal)|(?:spoken|verbal)\s+and\s+written|spoken|verbal|written)\s+)?english\b` +
 		// EN: English (C1), English fluency, English is required.
-		`|\benglish\s*[(:,\-–]?\s*(?:level\s*)?(?:fluency|proficiency|fluent|advanced|(?:b2|c1|c2)\b)` +
+		`|\benglish(?:\s+language)?\s*(?:at\s+(?:a\s+)?)?[(:,\-–]?\s*(?:level\s*[(:,\-–]?\s*)?(?:fluency|proficiency|fluent|advanced|(?:upper[- ])?intermediate|(?:b2|c1|c2)\b)` +
+		// EN: B2+ English, an English-speaking team, interviews in English.
+		`|\b(?:b2|c1|c2)\+?\s+(?:level\s+(?:of\s+)?)?english\b|\benglish[- ]speaking\b` +
+		`|\b(?:interviews?|meetings|calls)\s+(?:\w+\s+){0,3}in\s+english\b` +
 		`|\benglish\s+(?:is\s+)?(?:required|mandatory|a must)\b` +
 		// EN: fluent in English, communication skills in English.
-		`|\b(?:fluency|proficiency|fluent|communicate|communication(?:\s+skills)?)\s+in\s+english\b`)
+		`|\b(?:fluency|proficiency|proficient|fluent|communicate|communication(?:\s+skills)?)\s+in\s+(?:the\s+|written\s+|spoken\s+)?english\b`)
 
 	// englishReadingRe, right after a match, makes it a reading requirement
 	// ("inglês intermediário para leitura de documentação"), which passes.
 	englishReadingRe = regexp.MustCompile(`(?i)^.{0,40}?(t[ée]cnico|leitura|lectura|reading|documenta)`)
+	// englishWritingRe undoes it: "fluent in English for written documentation".
+	englishWritingRe = regexp.MustCompile(`(?i)^.{0,40}?(written|writing|escrit[ao]|escrever|escribir)`)
 
 	// englishOptionalRe makes a sentence that asks for English a nice-to-have
 	// ("inglês avançado é um diferencial"), which passes.
@@ -398,10 +403,13 @@ func writtenInEnglish(desc string) bool {
 }
 
 // AsksEnglish reports whether a job needs more English than reading: its
-// description is written in English, or it asks for fluent, advanced or
-// spoken English outside a nice-to-have. The string shows why.
+// description is written in English by a foreign company, or it asks for
+// fluent, advanced or spoken English outside a nice-to-have. A Brazilian or
+// Latin American company (LocalCompany) often posts in English and
+// interviews in the local language, so there the text alone does not fail.
+// The string shows why.
 func AsksEnglish(j source.Job) (bool, string) {
-	if writtenInEnglish(j.Description) {
+	if !j.LocalCompany && writtenInEnglish(j.Description) {
 		return true, "description in English"
 	}
 	if ev := englishAsk(j.Title); ev != "" {
@@ -427,7 +435,7 @@ func englishAsk(text string) string {
 				continue
 			}
 			for _, loc := range englishAskRe.FindAllStringIndex(sent, -1) {
-				if !englishReadingRe.MatchString(sent[loc[1]:]) {
+				if rest := sent[loc[1]:]; !englishReadingRe.MatchString(rest) || englishWritingRe.MatchString(rest) {
 					return snippet(sent, loc[0])
 				}
 			}

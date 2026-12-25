@@ -13,6 +13,7 @@ type filterSettings struct {
 	Levels    []string `yaml:"levels"`
 	Languages []string `yaml:"languages"`
 	English   string   `yaml:"english"`
+	Local     []string `yaml:"local_companies"`
 }
 
 // readSettings reads the matcher keys of a settings file. A missing file
@@ -58,6 +59,13 @@ func LoadLanguages(path string) ([]Language, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return langs, nil
+}
+
+// LoadLocalCompanies reads the local_companies list of a settings file: the
+// names of Brazilian and Latin American companies.
+func LoadLocalCompanies(path string) ([]string, error) {
+	s, err := readSettings(path)
+	return s.Local, err
 }
 
 // LoadEnglish reads the english key of a settings file. A missing file or

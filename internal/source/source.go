@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -70,6 +71,11 @@ type Companies struct {
 	Workable   []string `yaml:"workable"`
 	Inhire     []string `yaml:"inhire"` // tenants of <tenant>.inhire.app
 	Gupy       []string `yaml:"gupy"`   // career pages <company>.gupy.io
+}
+
+// Slugs returns every slug, of all the ATS.
+func (c Companies) Slugs() []string {
+	return slices.Concat(c.Greenhouse, c.Lever, c.Ashby, c.Workable, c.Inhire, c.Gupy)
 }
 
 // LoadCompanies reads companies.yaml. A missing file is an empty list.

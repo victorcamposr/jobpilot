@@ -136,6 +136,18 @@ func TestAsksEnglish(t *testing.T) {
 		{"avançado diferencial", source.Job{Description: ptJob + "- Inglês avançado será um diferencial\n"}, false},
 		{"nice-to-have section", source.Job{Description: ptJob + "\nDiferenciais\n- Inglês avançado\n- AWS\n"}, false},
 		{"bare inglês", source.Job{Description: ptJob + "- Inglês\n"}, false},
+		{"local company posting in English", source.Job{LocalCompany: true, Description: enJob}, false},
+		{"local company, advanced English", source.Job{LocalCompany: true, Description: enJob + "- Advanced English\n"}, true},
+		{"local company, spoken English", source.Job{LocalCompany: true, Description: enJob + "- Strong written and spoken communication skills in English\n"}, true},
+		{"local company, intermediate or higher", source.Job{LocalCompany: true, Description: enJob + "- Intermediate English or higher is required\n"}, true},
+		{"local company, level field", source.Job{LocalCompany: true, Description: enJob + "- English level: B2 or higher\n"}, true},
+		{"local company, B2+", source.Job{LocalCompany: true, Description: enJob + "- B2+ English\n"}, true},
+		{"local company, at B2 level", source.Job{LocalCompany: true, Description: enJob + "- English at B2 level or higher\n"}, true},
+		{"local company, proficient in the language", source.Job{LocalCompany: true, Description: enJob + "- Proficient in the English language\n"}, true},
+		{"local company, English-speaking team", source.Job{LocalCompany: true, Description: enJob + "- Comfortable in an English-speaking team\n"}, true},
+		{"local company, English is a plus", source.Job{LocalCompany: true, Description: enJob + "- Advanced English is a plus\n"}, false},
+		{"local company, English classes", source.Job{LocalCompany: true, Description: enJob + "- English classes paid by the company\n"}, false},
+		{"fluent for written docs", source.Job{Description: ptJob + "- Fluency in English is required for written documentation\n"}, true},
 		{"short English text", source.Job{Description: "Go, Postgres, Kafka. Remote."}, false},
 	}
 	for _, tc := range cases {
@@ -165,6 +177,14 @@ func TestEvaluateEnglish(t *testing.T) {
 	job.Description = ptJob
 	if r := m.Evaluate(job); !r.Passed {
 		t.Errorf("portuguese job failed: %q", r.Reason)
+	}
+	job.Company, job.Description = "Acme", enJob
+	if r := m.Evaluate(job); r.Passed {
+		t.Error("job in English by a foreign company passed")
+	}
+	m.SetLocalCompanies(func(c string) bool { return c == "Acme" })
+	if r := m.Evaluate(job); !r.Passed {
+		t.Errorf("job in English by a local company failed: %q", r.Reason)
 	}
 }
 

@@ -113,8 +113,10 @@ and a hash of the normalized company and title merges the same opening posted on
   disabilities ("PcD", "Pessoas com Deficiência"); edit `reservedRe` in `internal/match/filter.go` if that is you.
   Paid tasks and AI-training gigs ("Coding Expert, AI Trainer", "Expert | $25/hr") fail too (`gigRe`, same file).
 - **English.** With `english: basic` in `settings.yaml` (default `any`: no filter) a job fails with "asks for
-  English" when its description is written in English (70% or more of its common function words are English; the
-  title is not read, since many Brazilian jobs have an English title) or when, outside a nice-to-have, it asks for
+  English" when a foreign company wrote its description in English (70% or more of its common function words are English; the
+  title is not read, since many Brazilian jobs have an English title; the companies of `companies.yaml` and of
+  `local_companies` in `settings.yaml` are Brazilian or Latin American, often interview in the local language and are
+  spared this check only) or when, outside a nice-to-have, it asks for
   fluent, advanced, intermediate or spoken English: "inglês avançado", "fluência em inglês", "conversação em
   inglês", "inglês (B2)", "advanced English", "fluent in English", "English (C1)". "Inglês técnico", English for
   reading documentation and "inglês é um diferencial" pass. `show` notes the sentence that failed it. The patterns

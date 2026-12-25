@@ -62,6 +62,10 @@ func openEnv(ctx context.Context) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
+	local, err := localCompanies(dir)
+	if err != nil {
+		return nil, err
+	}
 	st, err := store.Open(ctx, dbPath(dir))
 	if err != nil {
 		return nil, err
@@ -70,7 +74,29 @@ func openEnv(ctx context.Context) (*env, error) {
 	m.SetLevels(levels)
 	m.SetLanguages(langs)
 	m.SetEnglish(english)
+	m.SetLocalCompanies(local)
 	return &env{dir: dir, store: st, matcher: m, profile: p, languages: langs}, nil
+}
+
+// localCompanies returns a test of whether a company is Brazilian or Latin
+// American: named in local_companies of settings.yaml, or with its board in
+// companies.yaml.
+func localCompanies(dir string) (func(string) bool, error) {
+	names, err := match.LoadLocalCompanies(settingsPath(dir))
+	if err != nil {
+		return nil, err
+	}
+	boards, err := source.LoadCompanies(filepath.Join(dir, "companies.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]bool{}
+	for _, n := range append(names, boards.Slugs()...) {
+		if k := store.CompanyKey(n); k != "" {
+			keys[k] = true
+		}
+	}
+	return func(company string) bool { return keys[store.CompanyKey(company)] }, nil
 }
 
 // rescore evaluates the given jobs and stores the results.

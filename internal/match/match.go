@@ -87,6 +87,7 @@ type Matcher struct {
 	levels    []Level
 	languages []Language
 	english   English
+	local     func(company string) bool
 }
 
 // New builds a matcher over the vocabulary of the profile (see NewVocab).
@@ -122,6 +123,11 @@ func (m *Matcher) SetEnglish(e English) {
 	m.english = e
 }
 
+// SetLocalCompanies sets how to tell a Brazilian or Latin American company by
+// its name, for jobs that do not come from its own board. Nil: only the
+// boards of companies.yaml count.
+func (m *Matcher) SetLocalCompanies(local func(company string) bool) { m.local = local }
+
 // Vocab returns the terms the matcher recognizes.
 func (m *Matcher) Vocab() *Vocab { return m.vocab }
 
@@ -129,6 +135,9 @@ func (m *Matcher) Vocab() *Vocab { return m.vocab }
 // filter fails, so `list --all` can still rank rejected jobs.
 func (m *Matcher) Evaluate(j source.Job) Result {
 	r := Result{Passed: true}
+	if m.local != nil && m.local(j.Company) {
+		j.LocalCompany = true
+	}
 	fail := func(reason string) {
 		if r.Passed {
 			r.Passed, r.Reason = false, reason
