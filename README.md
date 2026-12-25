@@ -101,7 +101,9 @@ and a hash of the normalized company and title merges the same opening posted on
   a whole, "anywhere" and companies from `companies.yaml` pass; a location limited to other countries (one Latin
   American country such as Mexico or Chile included, in the location or the title), or a description
   that says "US only" or asks for US work authorization, fails. One of the `languages` of `settings.yaml` (`go`,
-  `node`; default `[go]`) must be asked for, else the reason is "no Go" (or "no Go or Node.js"). Go: "Golang", or a
+  `node`; default `[go]`) must be asked for, else the reason is "no Go" (or "no Go or Node.js"): in
+  the title, a tag, the requirements or a sentence about the work. Named only as a nice-to-have or in passing, the
+  reason is "no Go in the requirements". Go: "Golang", or a
   capitalized "Go" next to tech words, after "with" or "em", or on a skills list; "Go-to-market" and "go above and
   beyond" do not count. Node.js: "Node.js", "NodeJS", "Node JS" or "NestJS", or a capitalized "Node" next to
   JavaScript or back-end words, after "with" or "em", or on a skills list; a "Node" near "cluster", "Kubernetes",
@@ -125,7 +127,10 @@ and a hash of the normalized company and title merges the same opening posted on
   0.8, other text 0.6, nice-to-have 0.4) and earns credit by how you used it (work 1.0, project 0.7, studying
   0.25). Sections are found by their headings in Portuguese, English and Spanish. The score is the weighted share
   of the job's technologies you cover, damped when the job names few of them: one or two recognized terms top out
-  at 63 and 70, six or more count in full.
+  at 63 and 70, six or more count in full. Then the title aims it: a job that names your language there goes 35% of
+  the way to 100; one of another trade (SAP, ADVPL, SRE, QA, security, architecture, front-end without back-end) keeps
+  45%, below the default cut; one that names another main language ("Java Developer") keeps 75%. The lists are in
+  `internal/match/target.go`; edit them if one of those trades is yours.
 - **Gaps.** Technologies from a curated dictionary ([techdict.go](internal/match/techdict.go)) that the job names
   and your profile lacks. `jobpilot gaps` counts them over all matched jobs: a study list.
 

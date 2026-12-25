@@ -122,6 +122,9 @@ func goInLine(line string) (bool, int) {
 		if i > 0 {
 			prev = toks[i-1]
 		}
+		if strings.EqualFold(next(1), "to") && strings.EqualFold(next(2), "market") {
+			continue
+		}
 		if next(1) == "-" {
 			if goHyphenOK[strings.ToLower(next(2))] {
 				return true, at

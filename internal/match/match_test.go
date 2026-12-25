@@ -223,8 +223,9 @@ func TestEvaluate(t *testing.T) {
 		t.Errorf("gaps %v, want AWS (required) then Terraform (nice)", gaps)
 	}
 	// credit 1+1+0.25+0+0.28+0+0.6 = 3.13 over weights 1+1+1+1+0.4+0.4+0.6 = 5.4
-	if r.Score != 58 {
-		t.Errorf("score %d, want 58", r.Score)
+	// = 58, and Go in the title takes it 35% of the way to 100.
+	if r.Score != 73 {
+		t.Errorf("score %d, want 73", r.Score)
 	}
 	if !slices.Contains(r.Notes, "contract clt not in answers") {
 		t.Errorf("notes %v", r.Notes)

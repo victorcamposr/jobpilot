@@ -153,8 +153,11 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	if note != "" {
 		r.Notes = append(r.Notes, note)
 	}
-	m.language(j, &r)
-	if r.Language == "" {
+	d := m.language(j, &r)
+	switch {
+	case r.Language == "" && d > demandNone:
+		fail(noLanguageReason(m.languages) + " in the requirements")
+	case r.Language == "":
 		fail(noLanguageReason(m.languages))
 	}
 	if ok, reason := levelOK(j, m.levels); !ok {
@@ -175,29 +178,38 @@ func (m *Matcher) Evaluate(j source.Job) Result {
 	if m.answers != nil && j.Contract != "" && !m.answers.AcceptsContract(j.Contract) {
 		r.Notes = append(r.Notes, "contract "+j.Contract+" not in answers")
 	}
-	m.score(j, &r)
+	m.score(j, &r, d)
 	return r
 }
 
-// language sets the evidence of the languages and r.Language to the first
-// accepted one the job asks for, Go before Node.js. Go is always looked for,
-// so `show` tells why a Node.js job without Go passed.
-func (m *Matcher) language(j source.Job, r *Result) {
-	hasGo, ev := HasGo(j)
+// language sets the evidence of the languages and r.Language to the accepted
+// one the job asks for most, Go before Node.js, and returns how strongly. A
+// language the job only mentions, or lists as a nice-to-have, is no match. Go
+// is always looked for, so `show` tells why a Node.js job without Go passed.
+func (m *Matcher) language(j source.Job, r *Result) demand {
+	goDemand, ev := demandFor(j, "go", goIn)
 	r.GoEvidence = ev
-	hasNode := false
+	best := demandNone
+	pick := func(d demand, l Language) {
+		if d > best {
+			best = d
+			if d.asks() {
+				r.Language = l
+			}
+		}
+	}
+	if slices.Contains(m.languages, LanguageGo) {
+		pick(goDemand, LanguageGo)
+	}
 	if slices.Contains(m.languages, LanguageNode) {
-		hasNode, r.NodeEvidence = HasNode(j)
+		var d demand
+		d, r.NodeEvidence = demandFor(j, "node", nodeIn)
+		pick(d, LanguageNode)
 	}
-	switch {
-	case hasGo && slices.Contains(m.languages, LanguageGo):
-		r.Language = LanguageGo
-	case hasNode:
-		r.Language = LanguageNode
-	}
+	return best
 }
 
-func (m *Matcher) score(j source.Job, r *Result) {
+func (m *Matcher) score(j source.Job, r *Result, d demand) {
 	parts := []part{{SectionTitle, j.Title}, {SectionTags, strings.Join(j.Tags, "\n")}}
 	parts = append(parts, splitSections(j.Description)...)
 	hasRequired := false
@@ -240,7 +252,11 @@ func (m *Matcher) score(j source.Job, r *Result) {
 		r.Hits = append(r.Hits, h)
 	}
 	if total > 0 {
-		r.Score = int(math.Round(100 * credit / total * damping(len(r.Hits))))
+		f, note := aim(100*credit/total*damping(len(r.Hits)), j.Title, d)
+		r.Score = roundScore(f)
+		if note != "" {
+			r.Notes = append(r.Notes, note)
+		}
 	}
 	sort.SliceStable(r.Hits, func(a, b int) bool { return r.Hits[a].Weight > r.Hits[b].Weight })
 	sort.SliceStable(r.Gaps, func(a, b int) bool {
@@ -265,13 +281,17 @@ var (
 	reqHeadRe    = regexp.MustCompile(`(?i)^(requisitos|requirements?|required|qualifications|qualificaç(ões|ão)|minimum qualifications|basic qualifications|what you('ll| will)? need|what we('re| are)? looking for|what you bring|what you have|o que (você precisa|esperamos|buscamos|procuramos)|o que (é|e) necess[áa]rio|must[- ]haves?|you (have|bring|should have)|who you are|about you|sobre (você|voce)|(technical |key )?skills|habilidades|compet[êe]ncias|conhecimentos|experi[êe]ncias?( necess[áa]rias?)?|(seu |your |nosso |our )?perfil|your profile|(tech )?stack|nossa stack|requisitos e qualificaç(ões|ão)|o que você precisa ter|lo que buscamos|requisitos excluyentes)\b`)
 	otherHeadRe  = regexp.MustCompile(`(?i)^(benef[íi]cios|benefits|perks|about (us|the (company|team|role|job))|sobre (a|o|n[óo]s)\b|responsabilidades|responsibilities|what you('ll| will) do|o que você (vai|ir[áa]) fazer|atividades|the role|a vaga|descriç(ão|ao)|(job )?description|our (team|culture|values)|nossa cultura|why (join|us)|por que|how to apply|como se candidatar|etapas|processo seletivo|(the )?hiring process|compensation|salary|remuneraç(ão|ao)|informaç(ões|ão) adicionais|local|location)`)
 	inlineNiceRe = regexp.MustCompile(`(?i)(is a (big )?plus|are a plus|nice to have|é um diferencial|será um diferencial|são diferenciais|desejável|is a bonus|bonus points|preferred but not required)`)
-	headTrimRe   = regexp.MustCompile(`^[\s#*•\-–:]+|[\s#*•\-–:]+$`)
+	// unmarkedItemRe is a list item without its bullet ("Experiência com Go"),
+	// which would read as a requirements heading.
+	unmarkedItemRe = regexp.MustCompile(`(?i)^(experi[êe]ncias?|experiencia|experience|conhecimentos?|habilidades?|compet[êe]ncias?|skills?)( \p{L}+)? (com|em|no|na|nos|nas|sobre|in|with|on|of)\s`)
+	headTrimRe     = regexp.MustCompile(`^[\s#*•\-–:]+|[\s#*•\-–:]+$`)
 )
 
 // splitSections cuts a description into requirement, nice-to-have and other
 // parts using PT, EN and ES headings. A line that says "is a plus" inline is
 // nice-to-have wherever it is.
 func splitSections(desc string) []part {
+	desc = unglue(desc)
 	cur := SectionOther
 	var out []part
 	var buf []string
@@ -305,11 +325,32 @@ func splitSections(desc string) []part {
 	return out
 }
 
+// Boards that strip the markup glue headings to the text around them
+// ("...resultados.Responsabilidades e atribuiçõesDesenvolver APIs").
+// gluedHeadRe are the headings long enough not to be prose.
+var (
+	gluedHeadRe = regexp.MustCompile(`(Responsabilidades e atribuiç(?:ões|ão)|Requisitos e qualificaç(?:ões|ão)|Requisitos (?:obrigatórios|Obrigatórios|desejáveis|Desejáveis)|` +
+		`Informações adicionais|Descrição da vaga|Principais responsabilidades|(?:(?:Serão|São|Será|Será um|É um) )?[Dd]iferencia(?:is|l)|Benefícios|Etapas do processo)(\p{Lu}|:\s*\p{Lu})`)
+	gluedSentenceRe = regexp.MustCompile(`(\p{Ll}[.;!?])(\p{Lu}\p{Ll})`)
+)
+
+// unglue puts glued headings and sentences back on lines of their own.
+func unglue(desc string) string {
+	desc = gluedHeadRe.ReplaceAllString(desc, "\n$1\n$2")
+	if !gluedSentenceRe.MatchString(desc) {
+		return desc
+	}
+	return gluedSentenceRe.ReplaceAllString(desc, "$1\n$2")
+}
+
 // heading reports whether a line is a section heading and which kind.
 func heading(line string) (string, bool) {
 	line = strings.TrimSpace(line)
 	if strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ") || strings.HasPrefix(line, "•") {
 		return "", false // list item
+	}
+	if unmarkedItemRe.MatchString(line) && !strings.HasSuffix(line, ":") {
+		return "", false
 	}
 	h := headTrimRe.ReplaceAllString(line, "")
 	if h == "" || len([]rune(h)) > 70 || len(strings.Fields(h)) > 9 || strings.HasSuffix(h, ".") {
