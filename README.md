@@ -455,6 +455,7 @@ writes `out/report-YYYY-MM-DD.md` in the data dir:
 - the other attempts of the day (dry runs, failures), one line per job and result;
 - what is blocked: jobs waiting for an answer (`needs_input`, with the required questions), jobs waiting for you
   (`needs_owner`, with what to do), and paused platforms with the date they come back;
+- every good job no adapter takes, by site with the most jobs first, to apply to by hand (`run` prints the same list);
 - the company e-mails read that day (`jobpilot inbox`), with the next steps spelled out;
 - the top study gaps (`gaps` in the `report:` block, 10 by default) and the totals since the first job.
 

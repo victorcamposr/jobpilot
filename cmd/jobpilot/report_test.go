@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/victorcamposr/jobpilot/internal/apply"
+	"github.com/victorcamposr/jobpilot/internal/source"
 	"github.com/victorcamposr/jobpilot/internal/store"
 )
 
@@ -154,5 +155,50 @@ func TestRunLock(t *testing.T) {
 	err := run(context.Background(), []string{"run", "--no-fetch", "--dry-run"}, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "another jobpilot run is going on") {
 		t.Fatalf("want the run lock error, got %v", err)
+	}
+}
+
+func TestReportListsEveryJobWithoutAnAdapter(t *testing.T) {
+	setup(t)
+	dir := os.Getenv("JOBPILOT_HOME")
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(company, link string) {
+		t.Helper()
+		if _, _, err := st.UpsertJob(ctx, source.Job{Source: "remotar", ExternalID: company, Company: company, Title: "Desenvolvedor Go Pleno",
+			Remote: true, Countries: []string{"Brazil"}, ApplyURL: link, Description: "Requisitos\n- Experiência com Go\n- Kafka"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 12 {
+		n := strconv.Itoa(i)
+		add("Soylent "+n, "https://soylent"+n+".vagas.solides.com.br/vaga/"+n)
+	}
+	add("Hooli", "https://careers.hooli.example/jobs/1")
+	add("Umbrella", "https://job-boards.greenhouse.io/umbrella/jobs/1")
+	st.Close()
+	if err := os.WriteFile(filepath.Join(dir, "settings.yaml"), []byte("run:\n  min_score: 0\nreport:\n  lang: pt\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runOut(t, "rescore")
+	runOut(t, "report")
+	data, err := os.ReadFile(filepath.Join(dir, "out", "report-"+time.Now().Format("2006-01-02")+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sec, ok := strings.Cut(string(data), "### Vagas boas sem adaptador (14)")
+	if !ok {
+		t.Fatalf("no section with the 14 jobs (the 13 above and the one of setup):\n%s", data)
+	}
+	sec, _, _ = strings.Cut(sec, "\n###")
+	if !strings.Contains(sec, "- **solides.com.br** (12)") || strings.Count(sec, ".vagas.solides.com.br/vaga/") != 12 ||
+		!strings.Contains(sec, "careers.hooli.example") || strings.Contains(sec, "Umbrella") {
+		t.Fatalf("section:\n%s", sec)
+	}
+	if strings.Index(sec, "solides") > strings.Index(sec, "hooli") {
+		t.Fatal("the site with more jobs comes first")
 	}
 }

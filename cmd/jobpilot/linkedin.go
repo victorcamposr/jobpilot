@@ -187,10 +187,13 @@ func hostKey(raw string) string {
 	parts := strings.Split(h, ".")
 	if len(parts) > 2 {
 		base := strings.Join(parts[len(parts)-2:], ".")
+		if base == "com.br" { // company.vagas.solides.com.br
+			base = strings.Join(parts[len(parts)-3:], ".")
+		}
 		switch base {
 		case "greenhouse.io", "lever.co", "ashbyhq.com", "workable.com", "gupy.io", "myworkdayjobs.com", "smartrecruiters.com",
 			"recruitee.com", "breezy.hr", "teamtailor.com", "bamboohr.com", "jobvite.com", "icims.com", "inhire.app", "kenoby.com",
-			"solides.jobs", "pandape.com.br", "jazzhr.com", "rippling-ats.com", "personio.de", "workday.com":
+			"solides.jobs", "solides.com.br", "pandape.com.br", "jazzhr.com", "rippling-ats.com", "personio.de", "workday.com":
 			return base
 		}
 	}

@@ -22,6 +22,8 @@ import (
 type reportSettings struct {
 	Lang string `yaml:"lang"` // en (default) or pt
 	Gaps int    `yaml:"gaps"` // study gaps listed (default 10)
+
+	noAdapter []hostJobs // the good jobs no adapter takes, by site
 }
 
 func loadReportSettings(path string) (reportSettings, error) {
@@ -69,36 +71,38 @@ var reportText = map[string]map[string]string{
 		"Blocked":                  "Travadas",
 		"Questions to answer (%d)": "Perguntas para responder (%d)",
 		"Answer in answers.yaml `custom` (the entries are ready in questions.yaml), then run `jobpilot apply <id>`.": "Responda em `custom` do answers.yaml (as entradas já estão prontas no questions.yaml) e rode `jobpilot apply <id>`.",
-		"Needs you (%d)":                          "Precisam de você (%d)",
-		"Paused platforms (%d)":                   "Plataformas pausadas (%d)",
-		"paused until %s: %s.":                    "pausada até %s: %s.",
-		"and %d optional question(s), left empty": "e %d pergunta(s) opcional(is), deixada(s) em branco",
+		"Needs you (%d)":                    "Precisam de você (%d)",
+		"Good jobs without an adapter (%d)": "Vagas boas sem adaptador (%d)",
+		"The run cannot apply to these: open the link and apply by hand, or `jobpilot skip <id>`.": "A rodada não envia estas: abra o link e candidate-se à mão, ou `jobpilot skip <id>`.",
+		"Paused platforms (%d)":                                          "Plataformas pausadas (%d)",
+		"paused until %s: %s.":                                           "pausada até %s: %s.",
+		"and %d optional question(s), left empty":                        "e %d pergunta(s) opcional(is), deixada(s) em branco",
 		"the last dry run passed: it waits for live.%s in settings.yaml": "o último dry run passou: espera o live.%s no settings.yaml",
 		"`jobpilot unpause %s` lifts it once solved.":                    "`jobpilot unpause %s` libera depois de resolver.",
-		"Study gaps (top %d)":    "Lacunas para estudar (top %d)",
-		"Skill":                  "Competência",
-		"Jobs":                   "Vagas",
-		"Share":                  "Fatia",
-		"Totals since %s":        "Totais desde %s",
-		"Jobs stored: %d":        "Vagas guardadas: %d",
-		"Passing the filter: %d": "Passam no filtro: %d",
-		"Applications sent: %d":  "Candidaturas enviadas: %d",
-		"Marked applied (sent, or applied before): %d": "Marcadas como aplicadas (enviadas ou já aplicadas antes): %d",
-		"Dry runs: %d":                   "Dry runs: %d",
-		"Attempts that failed: %d":       "Tentativas com falha: %d",
-		"Waiting for an answer: %d":      "Esperando resposta: %d",
-		"Waiting for you: %d":            "Esperando você: %d",
-		"(optional)":                     "(opcional)",
-		"no question recorded; note: %s": "nenhuma pergunta registrada; nota: %s",
-		"submitted":                      "enviada",
-		"dry_run_ok":                     "dry run ok",
-		"needs_input":                    "falta resposta",
-		"needs_owner":                    "precisa de você",
-		"failed":                         "falhou",
-		"challenge":                      "desafio (captcha, bloqueio)",
-		"already_applied":                "já aplicada antes",
-		"dry run":                        "dry run",
-		"live":                           "envio",
+		"Study gaps (top %d)":                                            "Lacunas para estudar (top %d)",
+		"Skill":                                                          "Competência",
+		"Jobs":                                                           "Vagas",
+		"Share":                                                          "Fatia",
+		"Totals since %s":                                                "Totais desde %s",
+		"Jobs stored: %d":                                                "Vagas guardadas: %d",
+		"Passing the filter: %d":                                         "Passam no filtro: %d",
+		"Applications sent: %d":                                          "Candidaturas enviadas: %d",
+		"Marked applied (sent, or applied before): %d":                   "Marcadas como aplicadas (enviadas ou já aplicadas antes): %d",
+		"Dry runs: %d":                                                   "Dry runs: %d",
+		"Attempts that failed: %d":                                       "Tentativas com falha: %d",
+		"Waiting for an answer: %d":                                      "Esperando resposta: %d",
+		"Waiting for you: %d":                                            "Esperando você: %d",
+		"(optional)":                                                     "(opcional)",
+		"no question recorded; note: %s":                                 "nenhuma pergunta registrada; nota: %s",
+		"submitted":                                                      "enviada",
+		"dry_run_ok":                                                     "dry run ok",
+		"needs_input":                                                    "falta resposta",
+		"needs_owner":                                                    "precisa de você",
+		"failed":                                                         "falhou",
+		"challenge":                                                      "desafio (captcha, bloqueio)",
+		"already_applied":                                                "já aplicada antes",
+		"dry run":                                                        "dry run",
+		"live":                                                           "envio",
 	},
 }
 
@@ -133,6 +137,13 @@ func cmdReport(ctx context.Context, args []string, out io.Writer) error {
 	defer e.store.Close()
 	rs, err := loadReportSettings(filepath.Join(e.dir, "settings.yaml"))
 	if err != nil {
+		return err
+	}
+	run, err := loadRunSettings(settingsPath(e.dir))
+	if err != nil {
+		return err
+	}
+	if rs.noAdapter, err = withoutAdapter(ctx, e, run, ""); err != nil {
 		return err
 	}
 	path, err := writeReport(ctx, e.store, e.dir, day, rs)
@@ -300,6 +311,21 @@ func buildReport(ctx context.Context, st *store.Store, from, now time.Time, rs r
 	} else {
 		for _, p := range owner {
 			fmt.Fprintf(&b, "- **#%d %s**, %s (%s): %s\n", p.JobID, p.Title, p.Company, orDash(p.Platform), p.Note)
+		}
+		b.WriteString("\n")
+	}
+	if len(rs.noAdapter) > 0 {
+		n := 0
+		for _, h := range rs.noAdapter {
+			n += len(h.jobs)
+		}
+		fmt.Fprintf(&b, "### %s\n\n%s\n\n", trf(l, "Good jobs without an adapter (%d)", n),
+			tr(l, "The run cannot apply to these: open the link and apply by hand, or `jobpilot skip <id>`."))
+		for _, h := range rs.noAdapter {
+			fmt.Fprintf(&b, "- **%s** (%d)\n", h.host, len(h.jobs))
+			for i, j := range h.jobs {
+				fmt.Fprintf(&b, "  - [#%d %s](%s), %s (%s %d)\n", j.ID, cell(j.Title), j.ApplyURL, j.Company, strings.ToLower(tr(l, "Score")), h.scores[i])
+			}
 		}
 		b.WriteString("\n")
 	}

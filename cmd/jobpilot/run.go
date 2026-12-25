@@ -166,7 +166,7 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 	if len(picked) == 0 {
 		fmt.Fprintf(out, "nothing to apply to: no job with score >= %d that was not applied to (or every platform is paused or capped)\n", rs.MinScore)
 		printRunRows(out, skipped)
-		return nil
+		return printNoAdapter(ctx, e, rs, *only, out)
 	}
 
 	if *plan {
@@ -174,7 +174,7 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 			picked[i].result = "would apply"
 		}
 		printRunRows(out, append(picked, skipped...))
-		return nil
+		return printNoAdapter(ctx, e, rs, *only, out)
 	}
 
 	opts, model, err := runTailorOptions(e, *noLLM)
@@ -235,11 +235,84 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 	}
 	fmt.Fprintln(out)
 	printRunRows(out, append(rows, skipped...))
-	return nil
+	return printNoAdapter(ctx, e, rs, *only, out)
+}
+
+// hostJobs are the good jobs of one site no adapter takes.
+type hostJobs struct {
+	host string
+	jobs []store.JobRecord
+	// scores and the jobs are in the same order, best first.
+	scores []int
+}
+
+// withoutAdapter lists every pending job with at least run.min_score that no
+// adapter takes, by site, the sites with more jobs first. The company limit
+// holds: a company already applied to is not listed again.
+func withoutAdapter(ctx context.Context, e *env, rs runSettings, only string) ([]hostJobs, error) {
+	list, err := e.store.List(ctx, store.ListFilter{MinScore: rs.MinScore})
+	if err != nil {
+		return nil, err
+	}
+	if rs.PerCompany > 0 {
+		if list, _, err = onePerCompany(ctx, e, list, rs.PerCompany); err != nil {
+			return nil, err
+		}
+	}
+	var out []hostJobs
+	at := map[string]int{}
+	for _, r := range list {
+		if !r.Passed || !runnable(r.Status) {
+			continue
+		}
+		job, err := e.store.Job(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if only != "" && !hasSource(job.Sources, only) {
+			continue
+		}
+		if _, ok := apply.For(job.ApplyURL); ok {
+			continue
+		}
+		h := hostOf(job.ApplyURL)
+		i, ok := at[h]
+		if !ok {
+			i = len(out)
+			at[h] = i
+			out = append(out, hostJobs{host: h})
+		}
+		out[i].jobs = append(out[i].jobs, job)
+		out[i].scores = append(out[i].scores, r.Score)
+	}
+	sort.SliceStable(out, func(a, b int) bool { return len(out[a].jobs) > len(out[b].jobs) })
+	return out, nil
+}
+
+// printNoAdapter prints the good jobs left for the owner to apply to by hand.
+func printNoAdapter(ctx context.Context, e *env, rs runSettings, only string, out io.Writer) error {
+	hosts, err := withoutAdapter(ctx, e, rs, only)
+	if err != nil || len(hosts) == 0 {
+		return err
+	}
+	n := 0
+	for _, h := range hosts {
+		n += len(h.jobs)
+	}
+	fmt.Fprintf(out, "\n%d good job(s) on %d site(s) without an adapter\n", n, len(hosts))
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "SITE\tID\tSCORE\tJOB\tLINK")
+	for _, h := range hosts {
+		for i, j := range h.jobs {
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\n", h.host, j.ID, h.scores[i], cut(j.Company+": "+j.Title, 60), j.ApplyURL)
+		}
+	}
+	return tw.Flush()
 }
 
 // pickJobs returns the best jobs to apply to, one per company and title,
-// and the passed jobs no adapter can take (for the summary).
+// and the ones a paused or capped platform or repeated failures hold back
+// (for the summary).
 func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only string) (picked, skipped []runRow, err error) {
 	list, err := e.store.List(ctx, store.ListFilter{MinScore: rs.MinScore})
 	if err != nil {
@@ -284,11 +357,7 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 		row := runRow{id: r.ID, score: r.Score, job: cut(job.Company+": "+job.Title, 48), channel: jobChannel(job)}
 		ad, err := adapterFor(job)
 		if err != nil {
-			if len(skipped) < 10 {
-				row.result = "not applied: " + hostOf(job.ApplyURL)
-				skipped = append(skipped, row)
-			}
-			continue
+			continue // printNoAdapter lists them all
 		}
 		if refused[ad.Name()] {
 			continue
