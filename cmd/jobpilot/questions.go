@@ -87,11 +87,69 @@ func saveQuestions(dir string, job store.JobRecord, res apply.Result) (int, erro
 	if n == 0 {
 		return 0, nil
 	}
+	return n, writeQuestions(path, list)
+}
+
+func writeQuestions(path string, list []pendingQuestion) error {
 	out, err := yaml.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append([]byte(questionsHeader), out...), 0o600)
+}
+
+// jobRef finds the job id saveQuestions puts at the end of a job reference.
+var jobRef = regexp.MustCompile(`\(#(\d+)\)$`)
+
+// pruneQuestions drops from questions.yaml the jobs waiting does not hold,
+// then the questions left with no job. It returns how many questions went.
+func pruneQuestions(dir string, waiting map[int64]bool) (int, error) {
+	path := questionsPath(dir)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
 	if err != nil {
 		return 0, err
 	}
-	return n, os.WriteFile(path, append([]byte(questionsHeader), out...), 0o600)
+	var list, keep []pendingQuestion
+	if err := yaml.Unmarshal(data, &list); err != nil {
+		return 0, err
+	}
+	changed := false
+	for _, q := range list {
+		var jobs []string
+		for _, ref := range q.Jobs {
+			if m := jobRef.FindStringSubmatch(ref); m != nil {
+				if id, _ := strconv.ParseInt(m[1], 10, 64); !waiting[id] {
+					changed = true
+					continue
+				}
+			}
+			jobs = append(jobs, ref)
+		}
+		if len(jobs) == 0 {
+			changed = true
+			continue
+		}
+		q.Jobs = jobs
+		keep = append(keep, q)
+	}
+	if !changed {
+		return 0, nil
+	}
+	return len(list) - len(keep), writeQuestions(path, keep)
+}
+
+// waitingJobs are the jobs an answer in answers.yaml can still move.
+func waitingJobs(list []store.ListRow) map[int64]bool {
+	out := map[int64]bool{}
+	for _, r := range list {
+		if r.Passed && r.Status == store.StatusNeedsInput {
+			out[r.ID] = true
+		}
+	}
+	return out
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

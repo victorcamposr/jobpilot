@@ -34,10 +34,13 @@ type runSettings struct {
 	PerCompany int `yaml:"per_company"`
 	// TailorWorkers tailor the next picked jobs while one is applied to.
 	TailorWorkers int `yaml:"tailor_workers"`
+	// MaxFailures is how many live attempts in a row may fail the same way
+	// before the job is given up (0: never).
+	MaxFailures int `yaml:"max_failures"`
 }
 
 func loadRunSettings(path string) (runSettings, error) {
-	s := runSettings{MinScore: 45, Top: 3, PerCompany: 1, TailorWorkers: 3}
+	s := runSettings{MinScore: 45, Top: 3, PerCompany: 1, TailorWorkers: 3, MaxFailures: 3}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -52,8 +55,8 @@ func loadRunSettings(path string) (runSettings, error) {
 	if err := yaml.Unmarshal(data, &top); err != nil {
 		return s, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	if s.MinScore < 0 || s.MinScore > 100 || s.Top < 1 || s.PerCompany < 0 || s.TailorWorkers < 1 {
-		return s, fmt.Errorf("settings.yaml run: min_score must be 0-100, top and tailor_workers at least 1, per_company 0 or more")
+	if s.MinScore < 0 || s.MinScore > 100 || s.Top < 1 || s.PerCompany < 0 || s.TailorWorkers < 1 || s.MaxFailures < 0 {
+		return s, fmt.Errorf("settings.yaml run: min_score must be 0-100, top and tailor_workers at least 1, per_company and max_failures 0 or more")
 	}
 	return s, nil
 }
@@ -77,6 +80,7 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 	noFetch := fs.Bool("no-fetch", false, "skip the fetch and use the stored jobs")
 	noLLM := fs.Bool("no-llm", false, "no LLM: plain tailoring and open text questions left for you")
 	noWait := fs.Bool("no-wait", false, "skip the pause between two applications")
+	plan := fs.Bool("plan", false, "print the jobs the run would apply to, then stop")
 	browserMode := browserFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -163,6 +167,14 @@ func cmdRun(ctx context.Context, args []string, out io.Writer) error {
 		return nil
 	}
 
+	if *plan {
+		for i := range picked {
+			picked[i].result = "would apply"
+		}
+		printRunRows(out, append(picked, skipped...))
+		return nil
+	}
+
 	opts, model, err := runTailorOptions(e, *noLLM)
 	if err != nil {
 		return err
@@ -231,6 +243,10 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 	if err != nil {
 		return nil, nil, err
 	}
+	// Before the company limit: a job given up frees its company's place.
+	if list, skipped, err = giveUp(ctx, e, list, rs.MaxFailures); err != nil {
+		return nil, nil, err
+	}
 	if rs.PerCompany > 0 {
 		if list, err = onePerCompany(ctx, e, list, rs.PerCompany); err != nil {
 			return nil, nil, err
@@ -242,7 +258,7 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 		if len(picked) >= rs.Top {
 			break
 		}
-		if !r.Passed || (r.Status != "" && r.Status != store.StatusNew && r.Status != store.StatusTailored) {
+		if !r.Passed || !runnable(r.Status) {
 			continue
 		}
 		job, err := e.store.Job(ctx, r.ID)
@@ -285,6 +301,38 @@ func pickJobs(ctx context.Context, e *env, ap *applier, rs runSettings, only str
 	return picked, skipped, nil
 }
 
+// giveUp marks failed, with the reason, every job of list whose last limit
+// live attempts failed the same way: it would fail again and take the place
+// of another job in every run. It returns the list without them and one
+// summary row for each. `jobpilot apply <id>` still tries such a job.
+func giveUp(ctx context.Context, e *env, list []store.ListRow, limit int) (keep []store.ListRow, rows []runRow, err error) {
+	if limit <= 0 {
+		return list, nil, nil
+	}
+	streaks, err := e.store.FailureStreaks(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range list {
+		st := streaks[r.ID]
+		if !r.Passed || !runnable(r.Status) || st.Count < limit {
+			keep = append(keep, r)
+			continue
+		}
+		note := fmt.Sprintf("gave up after %d attempts: %s", st.Count, st.Note)
+		if err := e.store.SetStatus(ctx, r.ID, store.StatusFailed, note); err != nil {
+			return nil, nil, err
+		}
+		rows = append(rows, runRow{id: r.ID, score: r.Score, job: cut(r.Company+": "+r.Title, 48), channel: "-", result: cut(note, 90)})
+	}
+	return keep, rows, nil
+}
+
+// runnable is a status the run applies to.
+func runnable(s store.Status) bool {
+	return s == "" || s == store.StatusNew || s == store.StatusTailored
+}
+
 // onePerCompany applies run.per_company: it skips for good every pending job
 // of a company already applied to, and of each other company keeps the
 // limit best (a Go title first, then the higher score), skipping the rest.
@@ -314,7 +362,7 @@ func onePerCompany(ctx context.Context, e *env, list []store.ListRow, limit int)
 // pendingStatus is a job the run may still apply to (needs_input waits for
 // an answer but holds its company's place).
 func pendingStatus(s store.Status) bool {
-	return s == "" || s == store.StatusNew || s == store.StatusTailored || s == store.StatusNeedsInput
+	return runnable(s) || s == store.StatusNeedsInput
 }
 
 // goTitle finds Go named in a job title.

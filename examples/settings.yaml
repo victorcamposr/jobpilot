@@ -107,6 +107,9 @@ run:
   per_company: 1
   # Jobs tailored at the same time, ahead of the one being applied to.
   tailor_workers: 3
+  # Live attempts in a row that fail the same way before a job is given up
+  # (0: never); its status becomes failed, with the reason.
+  max_failures: 3
 
 # jobpilot report: the day's Markdown report in out/report-YYYY-MM-DD.md.
 report:

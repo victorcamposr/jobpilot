@@ -330,12 +330,14 @@ A work format question ("formato de trabalho") gets its remote option; the curre
 expectation.
 
 **Unanswered questions** land in `$JOBPILOT_HOME/questions.yaml` with a ready `match` regex and the jobs that asked
-them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it.
+them: write the answer, move the entry to `custom` in `answers.yaml`, and the next run uses it. Each run drops the
+questions of jobs that no longer wait for an answer.
 
 **`jobpilot run`** fetches every source (or `--source linkedin`), rescores, takes the `top` best jobs scoring at least
 `min_score` (the `run:` block of `settings.yaml`, 3 and 45 by default) that were not applied to, tailors each and
 applies, and prints a table with the job, score, channel, result and screenshot. `--dry-run`
-forces dry run everywhere, `--no-fetch` uses the stored jobs, and the daily caps and pauses hold as for `apply`.
+forces dry run everywhere, `--plan` prints that table and stops before the first form, `--no-fetch` uses the stored
+jobs, and the daily caps and pauses hold as for `apply`.
 The applications go one by one in score order while `tailor_workers` (3 by default) tailor the next jobs, at most
 that many ahead, so the LLM call of the next resume runs during the current form.
 A resume already in `out/<id>/` is reused, unless `profile.yaml` changed after it was made: then it is tailored again,
@@ -350,6 +352,8 @@ A job you decided is not a fit (a role you have no time in, a work authorization
 A posting that is gone is skipped the same way, with the note `not a fit: closed posting`: Greenhouse and Ashby
 postings are checked on the board's public API (`boards-api.greenhouse.io`, Ashby's `posting-api/job-board`) before
 the browser opens and again when the form does not render, an inhire.app page by its own "link is not valid" page.
+A job whose last `max_failures` live attempts (3 by default, 0 for no limit) failed the same way gets the status
+`failed` with that reason and leaves the runs, so it takes no other job's turn; `jobpilot apply <id>` still tries it.
 A loaded page has `render_timeout_s` (15 by default) to show its form; the run prints how long each one took.
 
 An adapter submits only when `live.<adapter>` is true in `settings.yaml` and `--dry-run` is not given. The daily

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -115,5 +117,56 @@ func TestCompanyLimit(t *testing.T) {
 	}
 	if keep, drop = companyLimit(list, nil, 2); len(drop) != 1 || drop[8] != 3 || len(keep) != 9 {
 		t.Errorf("limit 2: drop = %v", drop)
+	}
+}
+
+func TestGiveUp(t *testing.T) {
+	setup(t)
+	runOut(t, "rescore")
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbPath(os.Getenv("JOBPILOT_HOME")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	e := &env{store: st}
+	attempt := func(live bool, status, note string) {
+		t.Helper()
+		d, _ := json.Marshal(map[string]string{"note": note})
+		if _, err := st.RecordApplyRun(ctx, store.ApplyRun{JobID: 1, Platform: "gupy", Live: live, Status: status, Detail: d}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(when string, wantKept int, want store.Status) {
+		t.Helper()
+		list, err := st.List(ctx, store.ListFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keep, rows, err := giveUp(ctx, e, list, 3)
+		if err != nil || len(keep) != wantKept || len(rows) != len(list)-wantKept {
+			t.Fatalf("%s: keep %d rows %d of %d, %v", when, len(keep), len(rows), len(list), err)
+		}
+		if got, note, _ := st.Application(ctx, 1); got != want {
+			t.Fatalf("%s: status %s (%s), want %s", when, got, note, want)
+		}
+	}
+	attempt(true, "failed", "no button")
+	attempt(true, "failed", "no button")
+	check("two failures", 1, store.StatusNew)
+	attempt(true, "failed", "form not shown after 15s")
+	check("another failure starts over", 1, store.StatusNew)
+	attempt(true, "failed", "form not shown after 20s")
+	attempt(false, "dry_run_ok", "")
+	attempt(false, "failed", "form not shown after 15s")
+	check("dry runs do not count", 1, store.StatusNew)
+	attempt(true, "failed", "form not shown after 31s")
+	check("three alike", 0, store.StatusFailed)
+	if _, note, _ := st.Application(ctx, 1); note != "gave up after 3 attempts: form not shown after 31s" {
+		t.Errorf("note = %q", note)
+	}
+	runOut(t, "rescore")
+	if got, _, _ := st.Application(ctx, 1); got != store.StatusFailed {
+		t.Errorf("a new score brought it back: %s", got)
 	}
 }

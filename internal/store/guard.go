@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"time"
 )
 
@@ -137,4 +138,52 @@ func (s *Store) LastApplyRun(ctx context.Context) (LastApply, error) {
 	}
 	last.At = parseTS(at)
 	return last, err
+}
+
+// FailureStreak is how many live attempts in a row, up to the latest one,
+// failed with the same note.
+type FailureStreak struct {
+	Count int
+	Note  string // of the latest attempt
+}
+
+// FailureStreaks returns the streak of every job whose latest live attempt
+// failed. Dry runs neither count nor break a streak; numbers in a note
+// (seconds, step ids) do not make it another failure.
+func (s *Store) FailureStreaks(ctx context.Context) (map[int64]FailureStreak, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT job_id, status, coalesce(json_extract(detail, '$.note'), '')
+		FROM apply_runs WHERE live = 1 AND job_id IS NOT NULL ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]FailureStreak{}
+	over := map[int64]bool{} // jobs whose streak ended
+	for rows.Next() {
+		var id int64
+		var status, note string
+		if err := rows.Scan(&id, &status, &note); err != nil {
+			return nil, err
+		}
+		if over[id] {
+			continue
+		}
+		st, seen := out[id]
+		if status != "failed" || (seen && !sameFailure(st.Note, note)) {
+			over[id] = true
+			continue
+		}
+		if !seen {
+			st.Note = note
+		}
+		st.Count++
+		out[id] = st
+	}
+	return out, rows.Err()
+}
+
+var digits = regexp.MustCompile(`\d+`)
+
+func sameFailure(a, b string) bool {
+	return digits.ReplaceAllString(a, "0") == digits.ReplaceAllString(b, "0")
 }

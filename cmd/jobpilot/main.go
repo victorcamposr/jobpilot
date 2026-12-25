@@ -50,6 +50,7 @@ Usage:
   jobpilot apply <id> [--dry-run] [--visible]       fill the application form (dry run unless live in settings.yaml)
   jobpilot run [--dry-run] [--top N] [--source s]   fetch, rescore, then tailor and apply to the N best jobs
                [--min-score N] [--no-fetch]         (run: min_score and top in settings.yaml; caps apply)
+               [--plan]                             (--plan: print the jobs it would apply to and stop)
   jobpilot browser import --from edge|chrome        copy your browser sessions into jobpilot's profile
   jobpilot browser check [--site name]              which job sites the jobpilot browser is signed in to
   jobpilot secret set <site> --user u               store a site sign-in (password read from stdin, never shown)

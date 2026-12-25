@@ -46,3 +46,39 @@ func TestSaveQuestions(t *testing.T) {
 		t.Errorf("match %q does not match the question", list[0].Match)
 	}
 }
+
+func TestPruneQuestions(t *testing.T) {
+	dir := t.TempDir()
+	if n, err := pruneQuestions(dir, nil); n != 0 || err != nil {
+		t.Fatalf("no file: %d %v", n, err)
+	}
+	for id, qs := range map[int64][]string{7: {"Both", "Only seven"}, 8: {"Both", "Only eight"}} {
+		var res apply.Result
+		for _, q := range qs {
+			res.Unanswered = append(res.Unanswered, apply.Question{Label: q, Kind: "text", Required: true})
+		}
+		if _, err := saveQuestions(dir, store.JobRecord{ID: id, Company: "Acme", Title: "Go Developer"}, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waiting := waitingJobs([]store.ListRow{
+		{ID: 7, Passed: true, Status: store.StatusNeedsInput},
+		{ID: 8, Passed: false, Status: store.StatusNeedsInput}, // the filter dropped it
+	})
+	if n, err := pruneQuestions(dir, waiting); n != 1 || err != nil {
+		t.Fatalf("pruned %d %v, want 1", n, err)
+	}
+	data, _ := os.ReadFile(questionsPath(dir))
+	var list []pendingQuestion
+	if err := yaml.Unmarshal(data, &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("list: %+v", list)
+	}
+	for _, q := range list {
+		if len(q.Jobs) != 1 || !strings.HasSuffix(q.Jobs[0], "(#7)") {
+			t.Errorf("%s: jobs %v", q.Question, q.Jobs)
+		}
+	}
+}
